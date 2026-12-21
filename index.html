@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" href="./calyx.svg" />
-    <script type="module" crossorigin src="./assets/index-DA8ya5pv.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CRpynZl3.css">
+    <script type="module" crossorigin src="./assets/index-DnMmw3AV.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CHhMXFRQ.css">
   </head>
   <body>
     <main>
@@ -37,7 +37,7 @@
           <button id="arrange" aria-label="Build a bouquet" title="Build a bouquet">
             <i data-icon="Flower2"></i><span>Arrange</span>
           </button>
-          <button id="create" aria-label="Create a flower" title="Create a flower">
+          <button id="create" aria-label="Create a flower or plant" title="Create a flower or plant">
             <i data-icon="Sparkles"></i><span>Create</span>
           </button>
           <button id="collection" aria-label="My gallery" title="My gallery">
@@ -172,7 +172,10 @@
       <div class="studio-layout">
         <section class="stage-wrap">
           <div class="worktop">
-            <canvas id="work" aria-label="Drag to move the selected item"></canvas>
+            <canvas id="work" aria-label="Select and drag items. Drag corners to resize."></canvas>
+            <div id="selection" hidden>
+              <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i>
+            </div>
             <button id="turn" aria-pressed="false"><i data-icon="RotateCcw"></i> Turn view</button>
             <button id="clear-items">Clear</button>
             <div id="studio-status" role="status"></div>
@@ -194,6 +197,9 @@
               <button id="remove-layer" aria-label="Remove item" title="Remove">
                 <i data-icon="Trash2"></i>
               </button>
+            </div>
+            <div class="stack-actions">
+              <button id="front-layer">Bring to front</button><button id="back-layer">Send to back</button>
             </div>
             <div class="studio-row" id="material">
               <label>Style<select id="style-layer"></select></label>
@@ -235,9 +241,19 @@
     </dialog>
     <dialog id="designer" aria-labelledby="design-title">
       <div class="panelHead" id="design-title">
-        Create a flower<button data-close aria-label="Close"><i data-icon="X"></i></button>
+        Create a plant<button data-close aria-label="Close"><i data-icon="X"></i></button>
       </div>
-      <p>Describe a flower in English. Try a color, petal count, shape, or a contrasting center.</p>
+      <p>Describe a flower or plant, or start from a photo.</p>
+      <input type="file" accept="image/*" id="reference" hidden />
+      <div class="reference-row">
+        <canvas id="preview-plant" width="224" height="224" hidden></canvas
+        ><button id="choose-plant"><i data-icon="Images"></i>Use a plant photo</button>
+      </div>
+      <small id="plant-help" role="status"
+        >Photos stay on your device. First use downloads the 89 MB vision model.</small
+      >
+      <div id="suggestions"></div>
+      <div id="swatches"></div>
       <textarea
         id="description"
         aria-label="Flower description"
@@ -247,13 +263,13 @@
       ></textarea>
       <div id="ideas">
         <button>A golden flower with orbiting stars, shooting comets and a fiery glow</button>
-        <button>A cascade of lilac wisteria with silver tips</button>
+        <button>A reed and cattail with fireflies</button>
         <button>An icy crystal lotus in a galaxy of falling snow</button>
       </div>
-      <label class="ai-option">AI flower design<input type="checkbox" id="ai" checked /></label>
+      <label class="ai-option">AI plant design<input type="checkbox" id="ai" checked /></label>
       <small>MiniLM runs on this device. First use downloads about 23 MB plus the shared runtime.</small>
       <small id="recipe" aria-live="polite"></small>
-      <button class="primary" id="generate"><i data-icon="Sparkles"></i>Grow flower</button>
+      <button class="primary" id="generate"><i data-icon="Sparkles"></i>Grow design</button>
     </dialog>
     <dialog id="compose" aria-labelledby="compose-title">
       <div class="panelHead" id="compose-title">
