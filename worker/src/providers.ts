@@ -2,7 +2,7 @@ import { recipeSchema, instructions } from './schema.ts'
 
 // Provider adapters for genuinely free tiers. Each returns raw JSON text or a
 // classified failure; the worker validates and decides whether to fall back.
-export type Failure = { kind: 'quota' | 'auth' | 'refused' | 'transient' | 'invalid'; retryAfter?: number }
+export type Failure = { kind: 'quota' | 'auth' | 'refused' | 'transient' | 'invalid'; retryAfter?: number; status?: number }
 export type Attempt = { ok: true; text: string } | ({ ok: false } & Failure)
 export type Provider = {
   name: string
@@ -50,7 +50,7 @@ export const gemini: Provider = {
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: recipeSchema, temperature: 0.7, maxOutputTokens: 8192 },
       }),
     })
-    if (!res.ok) return { ok: false, ...classify(res.status, res.headers) }
+    if (!res.ok) return { ok: false, ...classify(res.status, res.headers), status: res.status }
     const body = (await res.json()) as {
       promptFeedback?: { blockReason?: string }
       candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]
@@ -61,29 +61,38 @@ export const gemini: Provider = {
     return out ? { ok: true, text: out } : { ok: false, kind: 'invalid' }
   },
 }
+function groqBody(model: string, text: string, strict: boolean) {
+  return JSON.stringify({
+    model,
+    temperature: 0.7,
+    // gpt-oss reasons before answering; medium keeps within free token limits.
+    reasoning_effort: 'medium',
+    max_completion_tokens: 8192,
+    messages: [
+      { role: 'system', content: strict ? instructions : instructions + '\nReturn one JSON object matching this JSON Schema: ' + JSON.stringify(recipeSchema) },
+      { role: 'user', content: text },
+    ],
+    response_format: strict
+      ? { type: 'json_schema', json_schema: { name: 'calyx_recipe', strict: true, schema: recipeSchema } }
+      : { type: 'json_object' },
+  })
+}
 export const groq: Provider = {
   name: 'Groq',
   enabled: (env) => env.GROQ_ENABLED === 'true' && !!env.GROQ_API_KEY,
   async run(text, env, signal, fetcher) {
-    const model = /^[a-z0-9./-]{3,64}$/.test(env.GROQ_MODEL ?? '') ? env.GROQ_MODEL : 'openai/gpt-oss-120b'
-    const res = await fetcher(`https://${hosts[1]}/openai/v1/chat/completions`, {
-      method: 'POST',
-      signal,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY },
-      body: JSON.stringify({
-        model,
-        temperature: 0.7,
-        // gpt-oss reasons before answering; medium keeps within free token limits.
-        reasoning_effort: 'medium',
-        max_completion_tokens: 8192,
-        messages: [
-          { role: 'system', content: instructions },
-          { role: 'user', content: text },
-        ],
-        response_format: { type: 'json_schema', json_schema: { name: 'calyx_recipe', strict: true, schema: recipeSchema } },
-      }),
-    })
-    if (!res.ok) return { ok: false, ...classify(res.status, res.headers) }
+    const model = /^[a-z0-9./-]{3,64}$/.test(env.GROQ_MODEL ?? '') ? env.GROQ_MODEL! : 'openai/gpt-oss-120b'
+    const call = (strict: boolean) =>
+      fetcher(`https://${hosts[1]}/openai/v1/chat/completions`, {
+        method: 'POST',
+        signal,
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY },
+        body: groqBody(model, text, strict),
+      })
+    let res = await call(true)
+    // If strict constrained decoding rejects the schema, retry once in JSON mode.
+    if (res.status === 400) res = await call(false)
+    if (!res.ok) return { ok: false, ...classify(res.status, res.headers), status: res.status }
     const body = (await res.json()) as { choices?: { message?: { content?: string; refusal?: string } }[] }
     const m = body.choices?.[0]?.message
     if (m?.refusal) return { ok: false, kind: 'refused' }

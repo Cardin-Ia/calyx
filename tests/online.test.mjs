@@ -240,3 +240,31 @@ test('the worker passes the model’s reasoning and the scene to providers', asy
   assert.match(prompt, /^Current scene:/)
   assert.match(prompt, /Change requested: make it taller$/)
 })
+test('strict-mode rejections retry in JSON mode and imperfect designs are salvaged', async () => {
+  resetState()
+  const modes = []
+  const fetch = async (url, init) => {
+    const b = JSON.parse(init.body)
+    modes.push(b.response_format.type)
+    if (b.response_format.type === 'json_schema') return json(400, { error: { message: 'schema not supported' } })
+    const design = {
+      art_direction: 'x', v: 1, units: 'calyx', seed: 2, title: 'Mixed',
+      nodes: [
+        { id: 'Good Bloom', kind: 'part', part: { shape: 'bloom', material: 'matte', petals: 7 } },
+        { id: 'bad', kind: 'part', part: { shape: 'hologram' } },
+        { id: 'leaf', kind: 'part', parent: 'missing', part: { shape: 'leaf', material: 'matte' }, count: 40 },
+      ],
+    }
+    return providerReply(JSON.stringify(design)).groq
+  }
+  const res = await handle(ask('a mixed scene'), env({ GEMINI_ENABLED: 'false' }), { fetch, now: () => 0 })
+  assert.equal(res.status, 200)
+  assert.deepEqual(modes, ['json_schema', 'json_object'])
+  const nodes = (await res.json()).recipe.nodes
+  assert.deepEqual(nodes.map((n) => n.id), ['good-bloom', 'leaf'])
+  assert.equal(nodes[1].parent, undefined)
+  assert.ok(nodes[1].count <= 24)
+  resetState()
+  const failing = await handle(ask('a vase'), env({ GEMINI_ENABLED: 'false' }), { fetch: async () => json(401, {}), now: () => 0 })
+  assert.deepEqual((await failing.json()).tried, ['Groq: auth 401'])
+})

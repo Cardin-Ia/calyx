@@ -1,42 +1,40 @@
 import { partShapes, materials, effectNames } from '../../src/part.ts'
-import { nodeKinds, anchors, recipeVersion } from '../../src/recipe.ts'
+import { nodeKinds, recipeVersion } from '../../src/recipe.ts'
 
 // A strict JSON Schema for structured output. Every property is required and
 // nullable so providers with strict modes accept it; nulls are dropped before
 // Calyx's own validator, which remains the authority.
 const n = (type: string) => ({ type: [type, 'null'] })
-const vec = { type: ['array', 'null'], items: { type: 'number' }, minItems: 3, maxItems: 3 }
+const vec = { type: ['array', 'null'], items: { type: 'number' } }
 export const recipeSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['art_direction', 'v', 'units', 'seed', 'title', 'nodes'],
   properties: {
     // Written first, so the model reasons about the subject before building.
-    art_direction: { type: 'string', maxLength: 1500 },
+    art_direction: { type: 'string' },
     v: { type: 'integer', enum: [recipeVersion] },
     units: { type: 'string', enum: ['calyx'] },
     seed: { type: 'integer' },
     title: { type: 'string' },
     nodes: {
       type: 'array',
-      minItems: 1,
-      maxItems: 32,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['id', 'kind', 'name', 'parent', 'anchor', 'attach', 'at', 'rot', 'scale', 'count', 'color', 'style', 'prompt', 'part', 'text', 'layer'],
         properties: {
-          id: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,23}$' },
+          id: { type: 'string' },
           kind: { type: 'string', enum: [...nodeKinds] },
           name: n('string'),
           parent: n('string'),
-          anchor: { type: ['string', 'null'], enum: [...anchors, null] },
-          attach: { type: ['string', 'null'], enum: [...anchors, null] },
+          anchor: n('string'),
+          attach: n('string'),
           at: vec,
           rot: vec,
           scale: n('number'),
           count: n('integer'),
-          color: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' },
+          color: n('string'),
           style: n('integer'),
           prompt: n('string'),
           text: n('string'),
@@ -48,15 +46,15 @@ export const recipeSchema = {
             properties: {
               shape: { type: 'string', enum: [...partShapes] },
               material: { type: 'string', enum: [...materials] },
-              accent: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' },
+              accent: n('string'),
               count: n('integer'),
               height: n('number'),
               radius: n('number'),
-              tip: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' },
+              tip: n('string'),
               width: n('number'),
               size: vec,
-              profile: { type: ['array', 'null'], items: { type: 'number' }, maxItems: 16 },
-              path: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, maxItems: 8 },
+              profile: { type: ['array', 'null'], items: { type: 'number' } },
+              path: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' } } },
               petals: n('integer'),
               layers: n('integer'),
               cup: n('number'),

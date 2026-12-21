@@ -44,6 +44,32 @@ function stripNulls(value: unknown): unknown {
     return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, stripNulls(v)]))
   return value
 }
+// Keep every valid piece of an imperfect design rather than discarding it all:
+// drop pieces that fail on their own, detach missing parents, and trim repeats.
+function salvage(raw: unknown) {
+  const r = raw as { nodes?: unknown[] }
+  if (!r || typeof r !== 'object' || !Array.isArray(r.nodes)) return
+  const base = { ...(raw as object), v: 1, units: 'calyx' }
+  const seen = new Set<string>()
+  let total = 0
+  const nodes = r.nodes.flatMap((item, i) => {
+    if (!item || typeof item !== 'object') return []
+    const n = { ...(item as Record<string, unknown>) }
+    let id = String(n.id ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 24)
+    if (!id || seen.has(id)) id = 'piece-' + (i + 1)
+    n.id = id
+    const one = validateRecipe({ ...base, nodes: [{ ...n, parent: undefined }] }).recipe
+    if (!one) return []
+    const count = Math.min(one.nodes[0].count ?? 1, 32 - total)
+    if (count < 1) return []
+    total += count
+    seen.add(id)
+    if (count !== (one.nodes[0].count ?? 1)) n.count = count
+    return [n]
+  })
+  for (const n of nodes) if (typeof n.parent !== 'string' || !seen.has(n.parent as string)) delete n.parent
+  return validateRecipe({ ...base, nodes }).recipe
+}
 export function parseRecipe(text: string) {
   const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
   let raw: unknown
@@ -57,7 +83,7 @@ export function parseRecipe(text: string) {
   const notes = (raw as { art_direction?: unknown })?.art_direction
   return {
     refused: false,
-    recipe: validateRecipe(raw).recipe,
+    recipe: validateRecipe(raw).recipe ?? salvage(raw),
     // The model's own reasoning, as plain text only.
     notes: typeof notes === 'string' ? notes.replace(/<[^>]*>/g, ' ').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600) : '',
   }
@@ -132,6 +158,9 @@ export async function handle(request: Request, env: Env, deps: Deps = platform) 
   }
   const deadline = now + 30000
   let wait = 3600
+  // Outcome per provider (status codes only) so failures can be diagnosed
+  // without logging anyone's text.
+  const tried: string[] = []
   for (const p of providers) {
     if (disabled.has(p.name)) continue
     const until = cooldown.get(p.name) ?? 0
@@ -156,8 +185,10 @@ export async function handle(request: Request, env: Env, deps: Deps = platform) 
       const parsed = parseRecipe(attempt.text)
       if (parsed.refused) return reply(422, { error: 'refused' }, origin)
       if (parsed.recipe) return reply(200, { recipe: parsed.recipe, provider: p.name, notes: parsed.notes }, origin)
+      tried.push(p.name + ': unusable design')
       continue
     }
+    tried.push(p.name + ': ' + attempt.kind + (attempt.status ? ' ' + attempt.status : ''))
     if (attempt.kind === 'refused') return reply(422, { error: 'refused' }, origin)
     if (attempt.kind === 'auth') disabled.add(p.name)
     if (attempt.kind === 'quota' || attempt.kind === 'transient') {
@@ -166,6 +197,6 @@ export async function handle(request: Request, env: Env, deps: Deps = platform) 
       wait = Math.min(wait, seconds)
     }
   }
-  return reply(503, { error: 'unavailable' }, origin, { 'retry-after': String(Math.max(30, wait)) })
+  return reply(503, { error: 'unavailable', tried }, origin, { 'retry-after': String(Math.max(30, wait)) })
 }
 export default { fetch: (request: Request, env: Env) => handle(request, env) }
