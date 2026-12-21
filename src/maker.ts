@@ -71,7 +71,7 @@ export function setupMaker(host: Host) {
             : e.kind === 'cancelled'
               ? ''
               : e.kind === 'refused'
-                ? ' Try different wording.'
+                ? ' This can be a mistake. Try again, or use different wording.'
                 : ' Nothing was built. Try again in a few minutes.'),
       )
       el('maker-account').classList.toggle('nudge', e.kind === 'quota' && !account())

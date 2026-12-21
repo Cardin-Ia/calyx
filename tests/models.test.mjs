@@ -81,6 +81,9 @@ test('the worker draws a picture from fixed wording and reports the model used',
   assert.equal(model, pictureModels.klein)
   assert.deepEqual([form.get('prompt'), form.get('seed'), form.get('width'), form.get('height')], [picturePrompt('a green mug'), '9', '1024', '1024'])
   assert.equal((await res.arrayBuffer()).byteLength, 7)
+  let plain
+  await handle(ask({ v: 1, text: 'a green mug', seed: 9, model: 'schnell' }), ai(async (_, input) => ((plain = input), { image: jpeg })))
+  assert.deepEqual(Object.keys(plain).sort(), ['prompt', 'steps'], 'the live schema rejects anything else')
 })
 test('the picture route is narrow, capped and never tries to get around an empty allowance', async () => {
   resetState()

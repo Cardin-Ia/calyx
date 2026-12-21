@@ -15,7 +15,8 @@ export const picturesOn = (env: Env) => !!env.AI && env.PICTURES_ENABLED !== 'fa
 type Drawn = { ok: true; image: Uint8Array<ArrayBuffer>; type: string } | ({ ok: false } & Failure)
 
 function input(model: PictureModel, prompt: string, seed: number) {
-  if (model === 'schnell') return { prompt, seed, steps: 8 }
+  // This one rejects a seed (error 5006), so its pictures cannot be repeated.
+  if (model === 'schnell') return { prompt, steps: 8 }
   const form = new FormData()
   for (const [k, v] of Object.entries({ prompt, seed, width: 1024, height: 1024 })) form.append(k, String(v))
   const packed = new Response(form)
