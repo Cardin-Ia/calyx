@@ -1,0 +1,16 @@
+<!doctype html><body style="margin:0;background:#000"><canvas id="c" style="width:100vw;height:100vh;display:block"></canvas>
+<script type="module">
+import { Stage } from '../src/light.ts'
+import { meshParticles } from '../src/glb.ts'
+const q = new URLSearchParams(location.search)
+try {
+  const t = performance.now()
+  const m = await meshParticles(await (await fetch(q.get('glb'))).arrayBuffer(), Number(q.get('n') || 600000))
+  const g = m.points, stage = new Stage(document.getElementById('c'), g)
+  stage.cloud.add(...m.body(stage))
+  stage.resize(innerWidth, innerHeight, 2, 8.2)
+  stage.composite.bloom.value = Number(q.get('glow') || 0.22)
+  window.view = (yaw, pitch = 0) => { stage.cloud.rotation.set(pitch, yaw, 0, 'YXZ'); stage.render() }
+  window.view(0); window.ready = Math.round(performance.now() - t) + 'ms ' + g.getAttribute('position').count
+} catch (e) { window.ready = 'ERR ' + e.stack }
+</script>

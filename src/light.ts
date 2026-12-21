@@ -4,10 +4,22 @@ import { atlas as microAtlas, glyphs } from './micro'
 import * as T from 'three'
 import { Cloud, rgb, v } from './particles'
 
-const vertexShader = `
+// Shared by a mesh's particles and the solid body beneath them.
+const lighting = `
+vec3 solidLight(vec3 base, vec3 N, vec3 V){
+  vec3 L = normalize(vec3(-.48,.66,.58));
+  float key = max(0.,dot(N,L));
+  float fill = .5+.5*dot(N,normalize(vec3(.72,.12,.4)));
+  float edge = pow(1.-max(0.,dot(N,V)),3.);
+  float gloss = pow(max(0.,dot(N,normalize(L+V))),36.);
+  // Lift near-black materials just enough to separate from the backdrop.
+  return base*(.4+.62*key+.2*fill)+edge*(.055+.2*base)+gloss*.07+.012;
+}`
+const vertexShader = lighting + `
 attribute vec3 tint;
 attribute vec2 info;
 attribute float pigment;
+attribute vec3 facing;
 uniform float ascii;
 varying vec3 col;
 varying float spark;
@@ -18,10 +30,15 @@ void main(){
   if(info.y>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
   vec3 p = position;
   float seed = info.y*135.68;
+  // Meshes carry a surface normal. They stay rigid and take
+  // real light. Petals and photographs have no normal and are unchanged.
+  bool solid = dot(facing,facing)>.2;
+  vec3 N = solid ? normalize(normalMatrix*facing) : vec3(0.);
+  float still = solid ? 0. : 1.;
   float sway = sin(1.25*time+p.y*.83+p.z*.5);
-  p.x += .044*sway*breeze;
-  p.y += .029*sin(time+p.x*1.9)*breeze;
-  p.z += .054*sin(time*.97+p.y*2.+p.x)*breeze;
+  p.x += .044*sway*breeze*still;
+  p.y += .029*sin(time+p.x*1.9)*breeze*still;
+  p.z += .054*sin(time*.97+p.y*2.+p.x)*breeze*still;
   vec3 noise = vec3(sin(seed),cos(seed*9.),cos(seed*5.+time));
   float dust = smoothstep(.962,1.,info.y);
   p += noise*(scatter*4.+dust*.43*(.65+.35*sway)*breeze);
@@ -46,6 +63,7 @@ void main(){
     float luma = dot(tint, vec3(.2126,.7152,.0722));
     base = max(vec3(0.), tint + .095*(tint - vec3(luma)));
   }
+  if(solid) base = solidLight(base,N,normalize(-eye.xyz));
   col = base*light+vec3(.24,.103,.051)*glow;
   float size = grainSize*pixels*abs(info.x)*20./(-eye.z);
   float shine = pow(max(0.,sin(time*2.+seed)),6.);
@@ -140,6 +158,50 @@ function stars() {
     )
   }
   return c.geometry()
+}
+// The mesh itself, drawn just under its particles. It hides the far side and
+// fills the gaps between points, and steps aside when points are scattered.
+export function solidBody(geometry: T.BufferGeometry, map: T.Texture | null, tint: T.Color, stage: Stage) {
+  const u = stage.uniforms
+  const material = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: {
+      map: { value: map },
+      textured: { value: map ? 1 : 0 },
+      dye: { value: tint },
+      scatter: u.scatter,
+      drift: u.drift,
+      density: u.density,
+      touch: u.touch,
+      pointer: u.pointer,
+      aspect: u.aspect,
+    },
+    vertexShader: `attribute vec3 color;
+varying vec2 st;varying vec3 n,e,tone;varying vec4 at;
+void main(){
+  st=uv;tone=color;n=normalMatrix*normal;
+  vec4 eye=modelViewMatrix*vec4(position,1.);
+  e=eye.xyz;
+  // Sit slightly behind the particles.
+  eye.z-=.022;
+  gl_Position=at=projectionMatrix*eye;
+}`,
+    fragmentShader: lighting + `
+uniform sampler2D map;uniform float textured,scatter,drift,density,touch,aspect;uniform vec3 dye;uniform vec2 pointer;
+varying vec2 st;varying vec3 n,e,tone;varying vec4 at;
+void main(){
+  if(scatter>.02||drift>0.)discard;
+  // Open up beneath the cursor so displaced particles read as depth.
+  vec2 delta=(at.xy/at.w-pointer)*vec2(aspect,1.);
+  float open=exp(-dot(delta,delta)*27.)*touch;
+  vec3 N=normalize(n);if(dot(N,e)>0.)N=-N;
+  vec3 base=textured>.5?texture2D(map,st).rgb:dye*tone;
+  gl_FragColor=vec4(solidLight(base,N,normalize(-e))*mix(.05,.74,density)*(1.-.7*open),1.);
+}`,
+  })
+  const mesh = new T.Mesh(geometry, material)
+  mesh.renderOrder = -0.5
+  return mesh
 }
 export class Stage {
   renderer: T.WebGLRenderer
