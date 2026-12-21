@@ -1,4 +1,10 @@
-import { InterleavedBuffer, InterleavedBufferAttribute, BufferGeometry, Vector3 } from 'three'
+import {
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
+  BufferGeometry,
+  BufferAttribute,
+  Vector3,
+} from 'three'
 
 export const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
 export type V = Vector3
@@ -24,24 +30,30 @@ export function frame(axis: V) {
 }
 export class Cloud {
   private data: Float32Array
+  private pigment: Uint8Array
   private offset = 0
-  constructor(
-    public density = 1,
-    private seed = 179,
-    capacity = 524288,
-  ) {
+  density: number
+  private seed: number
+  constructor(density = 1, seed = 179, capacity = 524288) {
+    this.density = density
+    this.seed = seed
     this.data = new Float32Array(capacity * 8)
+    this.pigment = new Uint8Array(capacity)
   }
   rand = () => (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0) / 4294967296
   jitter = () => this.rand() * 2 - 1
-  put(p: V, c: V, r = 1, l = 1) {
+  put(p: V, c: V, r = 1, l = 1, part?: 'petal' | 'stem') {
     // Write straight into GPU-ready storage to avoid a second copy of every particle.
     const i = this.offset
     if (i === this.data.length) {
       const larger = new Float32Array(i * 2)
       larger.set(this.data)
       this.data = larger
+      const pigment = new Uint8Array(larger.length / 8)
+      pigment.set(this.pigment)
+      this.pigment = pigment
     }
+    if (part) this.pigment[i / 8] = 1
     const data = this.data
     data[i] = p.x
     data[i + 1] = p.y
@@ -83,6 +95,7 @@ export class Cloud {
     g.setAttribute('position', new InterleavedBufferAttribute(buffer, 3, 0))
     g.setAttribute('tint', new InterleavedBufferAttribute(buffer, 3, 3))
     g.setAttribute('info', new InterleavedBufferAttribute(buffer, 2, 6))
+    g.setAttribute('pigment', new BufferAttribute(this.pigment.subarray(0, this.offset / 8), 1))
     return g
   }
 }

@@ -1,0 +1,119 @@
+export type Note = { to: string; message: string; from: string }
+export type Gift = {
+  note: Note
+  prompt?: string
+  specimen: number
+  ascii: boolean
+  moonlight: boolean
+  spin: boolean
+  settings: Record<string, string>
+  rotation: [number, number]
+  zoom: number
+}
+
+// Only explicitly selected display settings go into a link. Never include
+// upload data, thumbnails, gallery IDs or text from an inactive ASCII field.
+export function giftLink(gift: Gift, base: string) {
+  const url = new URL(base)
+  const { to, message, from } = gift.note
+  const params = new URLSearchParams({ to, message, from, flower: String(gift.specimen) })
+  for (const key of ['ascii', 'spin', 'moonlight'] as const) if (gift[key]) params.set(key, '1')
+  for (const key of ['hue', 'glow', 'speed', ...(gift.ascii ? ['glyph', 'letters'] : [])])
+    params.set(key, gift.settings[key])
+  if (gift.prompt) params.set('design', gift.prompt)
+  params.set('x', gift.rotation[0].toFixed(3))
+  params.set('y', (gift.rotation[1] % (2 * Math.PI)).toFixed(3))
+  params.set('z', gift.zoom.toFixed(2))
+  url.hash = 'gift=' + params.toString()
+  return url.href
+}
+export function parseGift(hash: string, ids: number[], designedId: number): Gift | undefined {
+  if (!hash.startsWith('#gift=') || hash.length > 8192) return
+  const p = new URLSearchParams(hash.slice(6))
+  const specimen = Number(p.get('flower'))
+  const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
+  if (!p.get('flower') || (!ids.includes(specimen) && !prompt)) return
+  const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
+  const number = (key: string, min: number, max: number, fallback: number) => {
+    const v = Number(p.get(key))
+    return p.has(key) && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback
+  }
+  const settings: Record<string, string> = {}
+  for (const key of ['hue', 'glow', 'speed', 'glyph', 'letters']) {
+    if (p.has(key)) settings[key] = p.get(key)!.slice(0, 48)
+  }
+  return {
+    specimen,
+    settings,
+    prompt,
+    note: { to: read('to', 40), message: read('message', 300), from: read('from', 40) },
+    moonlight: p.get('moonlight') === '1',
+    spin: p.get('spin') === '1',
+    ascii: p.get('ascii') === '1',
+    rotation: [number('x', -1.6, 1.6, 0), number('y', -6.3, 6.3, 0)],
+    zoom: number('z', 0.56, 3.8, 1),
+  }
+}
+
+export const greeting = (note: Note) => (note.to ? 'For ' + note.to : 'For you')
+
+// Wrap names, explicit line breaks and long words. Grow the card vertically
+// for longer messages so the downloadable version never truncates the note.
+export function drawCard(canvas: HTMLCanvasElement, flower: HTMLCanvasElement, note: Note) {
+  const ctx = canvas.getContext('2d')!
+  const pink = '#ffc4d4'
+  const lines: { text: string; font: string; color: string; y: number }[] = []
+  let y = 1510
+  function block(text: string, font: string, color: string, height: number) {
+    if (!text) return
+    ctx.font = font
+    const add = (line: string) => {
+      lines.push({ text: line, font, color, y: y + height * 0.5 })
+      y += height
+    }
+    for (const para of text.replace(/\n{3,}/g, '\n\n').split('\n')) {
+      let line = ''
+      for (const word of para.split(/(\s+)/)) {
+        if (ctx.measureText(line + word).width > 1240 && line) {
+          add(line)
+          line = ''
+        }
+        for (const ch of word) {
+          if (ctx.measureText(line + ch).width > 1240) {
+            add(line)
+            line = ''
+          }
+          if (line || ch.trim()) line += ch
+        }
+      }
+      add(line)
+    }
+    y += 32
+  }
+  block(greeting(note), '500 106px "Cormorant Garamond",serif', pink, 120)
+  block(note.message, '500 52px "Manrope Variable", sans-serif', '#fff5f9', 76)
+  block(note.from && '— ' + note.from, 'italic 400 80px "Cormorant Garamond",serif', pink, 96)
+  canvas.width = 1600
+  canvas.height = Math.max(1920, y + 136)
+  ctx.fillStyle = '#08060c'
+  ctx.fillRect(0, 0, 1600, canvas.height)
+  ctx.drawImage(flower, 0, 0, 1600, 1600)
+  const fade = ctx.createLinearGradient(0, 1340, 0, 1540)
+  fade.addColorStop(0, '#08060c00')
+  fade.addColorStop(1, '#08060c')
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 1340, 1600, 260)
+  ctx.strokeStyle = '#ffc4d459'
+  ctx.lineWidth = 3
+  ctx.strokeRect(42, 42, 1516, canvas.height - 84)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const line of lines) {
+    ctx.font = line.font
+    ctx.fillStyle = line.color
+    ctx.fillText(line.text, 800, line.y)
+  }
+  ctx.fillStyle = pink
+  ctx.font = '500 36px "Cormorant Garamond",serif'
+  ctx.fillText('✧   C A L Y X   ✧', 800, canvas.height - 102)
+}

@@ -13,7 +13,13 @@ export function download(blob: Blob, name: string) {
 // Always capture the model without interface elements. An 8K frame is made
 // from overlapping views. The padding covers the bloom kernel, and global
 // pixel coordinates keep ASCII cells and the vignette aligned at tile seams.
-function capture(stage: Stage, width: number, height: number, restore: () => void) {
+export function capture(
+  stage: Stage,
+  width: number,
+  height: number,
+  restore: () => void,
+  field = stage.height,
+) {
   const image = document.createElement('canvas')
   image.width = width
   image.height = height
@@ -31,7 +37,6 @@ function capture(stage: Stage, width: number, height: number, restore: () => voi
     throw new Error('Texture too large')
   const canvasRatio = renderer.domElement.width / renderer.domElement.clientWidth
   const minCell = c.cell.value.clone().set(6, 9)
-  const field = stage.height
   try {
     stage.resize(w, h, 1, field)
     c.frameSize.value.set(width, height)
@@ -62,8 +67,8 @@ function capture(stage: Stage, width: number, height: number, restore: () => voi
   }
   return image
 }
-export function thumbnail(stage: Stage, restore: () => void) {
-  const image = capture(stage, 720, 720, restore)
+export function thumbnail(stage: Stage, restore: () => void, field = stage.height) {
+  const image = capture(stage, 720, 720, restore, field)
   const preview = document.createElement('canvas')
   preview.width = preview.height = 300
   preview.getContext('2d')!.drawImage(image, 0, 0, 300, 300)

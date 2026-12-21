@@ -12,6 +12,16 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
 
+## Create and send a flower
+
+Select the sparkles button and describe a flower in English. For example, try “a pale lavender daisy with 20 pointed petals and a gold center” or “three peach peonies with ruffled petals.” **Edit description** lets you grow it again. The local procedural generator recognizes flower families, named colors and hex colors, petal counts (3–60 per layer), layers (1–6), edges, stripes, freckles, glow and clusters. Unrecognized species use a generic flower shape. The same description recreates the same model.
+
+Choose the **envelope** to add a name, a message of up to 300 characters and a signature. The card preview updates as you type. Save a PNG, keep the interactive gift in the gallery or copy its link. Compatible devices also offer system sharing. Imported images support cards and local gallery saves only.
+
+Anyone with the link can read the note, custom ASCII characters and any flower description. They are included in the URL fragment, visible in history and to the app you send it through. Calyx keeps no server-side copy. Deleting a gallery entry does not revoke links. Recipients can rotate the flower and save it in their own browser.
+
+Select the **crossed-out eye** or press **H** to hide all controls. Drag to turn, pinch or scroll to zoom. Tap once, press H again or press Escape to restore the interface.
+
 ## Soundtrack
 
 Music starts automatically when supported. If your browser blocks autoplay, tap, click or press a key to begin. The waveform beside Calyx mutes and unmutes sound. Scene settings show the current track, **Volume** and **Next**.
@@ -64,6 +74,7 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 
 ### Source
 
+- `src/design.ts` interprets flower descriptions. `src/note.ts` draws cards and encodes gift links.
 - `src/garden.ts` and `src/particles.ts` generate geometry and bake lighting.
 - `src/light.ts` handles GPU animation, bloom and the ASCII atlas.
 - `src/photo.ts` handles local image reconstruction. `src/cutout.ts`, `src/subject.worker.ts` and `src/editor.ts` handle segmentation and brush edits.

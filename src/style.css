@@ -1174,3 +1174,268 @@ nav button.princess {
     padding: 16px;
   }
 }
+
+/* Flower notes */
+#send {
+  color: var(--pink);
+  border-color: #ffc4d469;
+  background: #462939a6;
+}
+#compose {
+  width: min(94vw, 788px);
+}
+.stationery {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 24px;
+  margin-top: 20px;
+  align-items: center;
+}
+#card {
+  display: block;
+  width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+  border-radius: 16px;
+}
+#note-fields {
+  min-width: 0;
+}
+#note-fields label {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  grid-template-columns: 100%;
+  color: #ebd6e3;
+}
+#note-fields :is(input, textarea) {
+  border: var(--line);
+  background: #0e0b12;
+  width: 100%;
+  font:
+    400 16px/1.4 'Manrope Variable',
+    sans-serif;
+  color: white;
+  border-radius: 11px;
+  padding: 9px 12px;
+  cursor: text;
+  resize: vertical;
+  outline-color: var(--pink);
+}
+.gift-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  justify-content: center;
+}
+.gift-actions button {
+  margin: 0;
+  font-size: 12px;
+  gap: 6px;
+}
+#note-status {
+  color: var(--pink);
+  margin-top: 8px;
+  min-height: 1.6em;
+}
+#manual-copy {
+  margin-top: 10px;
+}
+main:has(#gift:not([hidden])) :is(.modes, .actions, .caption, .tools, footer) {
+  display: none;
+}
+#gift {
+  position: absolute;
+  bottom: max(4dvh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 560px);
+  text-align: center;
+}
+#letter {
+  position: relative;
+  overflow: auto;
+  max-height: 30dvh;
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-line;
+  scrollbar-width: thin;
+}
+#dedication,
+#signature {
+  font: 500 clamp(30px, 5.2dvh, 54px)/1.05 var(--serif);
+  color: var(--pink);
+}
+#words {
+  font:
+    500 clamp(16px, 2.1dvh, 20px)/1.5 'Manrope Variable',
+    sans-serif;
+  margin: 10px auto;
+  max-width: 46ch;
+}
+#signature {
+  font-size: clamp(24px, 3.4dvh, 34px);
+  font-style: italic;
+  font-weight: 400;
+}
+#gift .gift-actions {
+  margin-top: 2.5dvh;
+}
+#gift button {
+  width: auto;
+  padding: 0 18px;
+  background: #211923a6;
+}
+@media (max-width: 680px) {
+  #compose {
+    padding: 16px;
+  }
+  .stationery {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  #card {
+    max-height: 25dvh;
+  }
+  .gift-actions button {
+    font-size: 11px;
+  }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(2, 32px);
+  }
+  #adjust {
+    right: 80px;
+  }
+  #gift {
+    width: 46%;
+    left: 72%;
+    bottom: 10%;
+  }
+  #letter {
+    max-height: 48dvh;
+  }
+}
+main.clean > :not(#garden) {
+  display: none !important;
+}
+main.clean #garden {
+  cursor: none;
+}
+#create {
+  font-size: 13px;
+  font-weight: 600;
+  gap: 7px;
+  color: var(--pink);
+  min-height: 36px;
+}
+#description {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  font:
+    16px/1.5 'Manrope Variable',
+    sans-serif;
+  border-radius: 13px;
+  border: var(--line);
+  background: #0e0b12;
+  resize: vertical;
+  outline-color: var(--pink);
+}
+#ideas {
+  display: grid;
+  gap: 6px;
+  margin: 15px 0;
+}
+#ideas button {
+  border: var(--line);
+  border-radius: 16px;
+  font-size: 12px;
+  padding: 9px 12px;
+  text-align: left;
+  justify-content: start;
+}
+#ideas button:hover {
+  border-color: var(--pink);
+}
+#recipe {
+  margin-bottom: 16px;
+}
+#revise {
+  pointer-events: auto;
+}
+@media (max-width: 1160px) {
+  #create span,
+  #collection span {
+    display: none;
+  }
+}
+@media (max-width: 1040px) {
+  #import span {
+    display: none;
+  }
+  #import {
+    width: 37px;
+    padding: 0;
+  }
+  #create {
+    width: 32px;
+  }
+}
+@media (max-width: 560px) {
+  .actions {
+    gap: 5px;
+  }
+}
+@media (max-width: 380px) {
+  #full {
+    display: none;
+  }
+}
+@media (max-height: 660px) and (orientation: landscape) {
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(2, 32px);
+    gap: 7px;
+  }
+  .tools .round {
+    width: 32px;
+    height: 32px;
+  }
+  #adjust {
+    right: 80px;
+  }
+}
+@media (max-height: 760px) and (orientation: portrait) {
+  .tools {
+    top: 49%;
+    gap: 4px;
+  }
+  .tools .round {
+    width: 32px;
+    height: 32px;
+  }
+}
+main:has(#gift[hidden]) #gift-clean {
+  display: none;
+}
+#generate:disabled {
+  cursor: default;
+}
+@media (max-width: 560px) {
+  #name {
+    max-width: 78vw;
+  }
+  .caption:has(#revise:not([hidden])) h1 {
+    font-size: clamp(28px, 7.5vw, 40px);
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .caption:has(#revise:not([hidden])) h1 {
+    font-size: 4vw;
+  }
+}

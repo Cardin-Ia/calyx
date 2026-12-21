@@ -1,3 +1,4 @@
+import { design, type Design } from './design'
 import { CubicBezierCurve3 } from 'three'
 import { Cloud, rgb, v, frame, abs, sat, pow, sin, cos, PI, tau, sqrt, smooth, type V } from './particles'
 
@@ -20,7 +21,7 @@ const up = v(0, 1, 0),
 const pink = rgb(0xff97bd),
   white = rgb(0xffedf8)
 class Garden extends Cloud {
-  tube(curve: CubicBezierCurve3, r: number, c: V, end: V = c, taper = 1) {
+  tube(curve: CubicBezierCurve3, r: number, c: V, end: V = c, taper = 1, part?: 'stem') {
     const steps = Math.ceil(curve.getLength() * 86)
     for (let i = 0; i <= steps; i++) {
       const t = i / steps,
@@ -36,6 +37,7 @@ class Garden extends Cloud {
           color,
           0.68 + this.rand() * 0.7,
           0.77 + 0.32 * this.rand() + 0.4 * dir.dot(v(-0.6, 0.5, 0.5)),
+          part,
         )
       }
     }
@@ -52,10 +54,10 @@ class Garden extends Cloud {
       p.clone().add(v(bend * 0.55, -d.y * 0.28, 0)),
       p,
     )
-    this.tube(path, r, rgb(0x21674b), rgb(0x8aa642), 0.72)
+    this.tube(path, r, rgb(0x21674b), rgb(0x8aa642), 0.72, 'stem')
     return path
   }
-  leaf(start: V, delta: V, w: number, arch: number, roll = 0) {
+  leaf(start: V, delta: V, w: number, arch: number, roll = 0, tint: number | null = null) {
     const dir = delta.clone().normalize(),
       side = v()
         .crossVectors(v(0, 0, 1), dir)
@@ -63,7 +65,7 @@ class Garden extends Cloud {
         .applyAxisAngle(dir, roll)
     const count = delta.length() * w * 6400 * this.density
     const edge = rgb(0xbade86),
-      green = rgb(0x56dba2)
+      green = rgb(tint ?? 0x56dba2)
     for (let i = 0; i < count; i++) {
       const t = this.rand(),
         s = this.jitter(),
@@ -75,7 +77,10 @@ class Garden extends Cloud {
         .addScaledVector(side, s * w * pow(b, 0.85) * (1.3 - 0.75 * t))
       pos.y += arch * b
       pos.z += w * b * (m * 0.46 + 0.4 * s * sin(t * 5) + 0.2 * cos(s * 3)) + 0.07 * b
-      const c = rgb(0x115545).lerp(green, 0.26 + 0.29 * s + 0.19 * cos(t * 5) + 0.23 * sin(7 * t + s))
+      const c = (tint === null ? rgb(0x115545) : green.clone().multiplyScalar(0.35)).lerp(
+        green,
+        0.26 + 0.29 * s + 0.19 * cos(t * 5) + 0.23 * sin(7 * t + s),
+      )
       c.lerp(edge, 0.53 * pow(m, 18) + 0.48 * Math.exp(-m * 36) + 0.22 * t)
       const l =
         (0.67 + this.rand() * 0.56 + 0.08 * sin(s * 54) + 0.14 * pow(abs(cos(t * 39 - m * 5)), 18)) *
@@ -165,7 +170,7 @@ class Garden extends Cloud {
               break
             }
           }
-        this.put(pos, c, 0.7 + 0.73 * this.rand(), lit)
+        this.put(pos, c, 0.7 + 0.73 * this.rand(), lit, 'petal')
         if (this.rand() < 0.014 + rim * 0.11)
           this.dust(pos, white.clone().lerp(pink, 0.55), 0.19 + 0.09 * rim)
       }
@@ -234,6 +239,7 @@ class Garden extends Cloud {
           c,
           0.7 + 0.66 * this.rand(),
           (0.75 + 0.54 * this.rand()) * (0.86 + 0.21 * sin(angle + 3 * t) + 0.05 * sin(s * 73 + 3 * t)),
+          'petal',
         )
         if (t > 0.94 && this.rand() < 0.45) this.dust(pos, pink, 0.12)
       }
@@ -249,7 +255,7 @@ class Garden extends Cloud {
           .clone()
           .addScaledVector(d, r * 0.32)
           .addScaledVector(n, r * 0.19)
-      this.tube(new CubicBezierCurve3(p, p, q, q), r * 0.018, rgb(0xbf4522), red)
+      this.tube(new CubicBezierCurve3(p, p, q, q), r * 0.018, rgb(0xbf4522), red, 1, 'stem')
       for (let j = 0; j < 6; j++) {
         const b = a + this.jitter() * 1.15,
           dir = ray(b),
@@ -264,7 +270,7 @@ class Garden extends Cloud {
             .addScaledVector(n, length * (0.44 * sin(t * 4) + 0.038 * sin(36 * t + s)))
             .addScaledVector(side, length * (0.09 * s * sin(PI * t) + 0.12 * sin(t * 8 + b)))
           const c = red.clone().lerp(rgb(0xffaaaa), pow(abs(s), 7) * 0.72)
-          this.put(pos, c, 0.85 + this.rand() * 0.55, 0.56 + this.rand() * 0.69)
+          this.put(pos, c, 0.85 + this.rand() * 0.55, 0.56 + this.rand() * 0.69, 'petal')
           if (this.rand() < 0.04) this.dust(pos, red, 0.18)
         }
         const tip = q
@@ -315,6 +321,7 @@ class Garden extends Cloud {
           c,
           0.82 + this.rand() * 0.5,
           (0.77 + this.rand() * 0.4) * (0.82 + 0.07 * (k % 3) + 0.09 * sin(s * 9 + a)),
+          'petal',
         )
         if (this.rand() < 0.039) this.dust(pos, gold, 0.18)
       }
@@ -355,7 +362,13 @@ class Garden extends Cloud {
           .addScaledVector(side, r * 0.51 * s * pow(sin(PI * t), 0.58))
           .addScaledVector(n, r * t * (0.35 + 0.18 * s * s + 0.13 * cos(a)))
         const tint = c.clone().lerp(white, 0.48 * pow(t, 5) + 0.15 * abs(s))
-        this.put(pos, tint, 0.71 + this.rand() * 0.62, (0.56 + 0.47 * this.rand()) * (0.6 + 0.61 * t))
+        this.put(
+          pos,
+          tint,
+          0.71 + this.rand() * 0.62,
+          (0.56 + 0.47 * this.rand()) * (0.6 + 0.61 * t),
+          'petal',
+        )
         if (this.rand() < 0.026) this.dust(pos, tint, 0.09)
       }
     }
@@ -418,7 +431,7 @@ class Garden extends Cloud {
           .lerp(rgb(0xe6fbff), sat(0.7 * layer + 0.53 * pow(m, 5) + 0.54 * t * t))
         c.lerp(rgb(0xaf9bff), 0.82 * smooth(0.82, 1, t))
         const l = (0.71 + this.rand() * 0.4 + 0.07 * cos(s * 42)) * (0.64 + 0.47 * t)
-        this.put(pos, c, 0.67 + this.rand() * 0.67, l)
+        this.put(pos, c, 0.67 + this.rand() * 0.67, l, 'petal')
         if (m > 0.84 && this.rand() < 0.15) this.dust(pos, white, 0.095)
       }
     }
@@ -474,6 +487,7 @@ class Garden extends Cloud {
           color,
           0.68 + this.rand() * 0.68,
           0.87 + 0.19 * this.jitter() + 0.14 * ripple + 0.058 * cos(s * 78 + t),
+          'petal',
         )
         if (t > 0.93 && this.rand() < 0.3) this.dust(pos, color, 0.13)
       }
@@ -525,7 +539,13 @@ class Garden extends Cloud {
           .lerp(rgb(light ? 0xec7199 : 0x9123c3), smooth(0, 0.28, t))
           .lerp(rgb(light ? 0xffcbac : 0xff69ca), 0.67 * t + 0.14 * sin(5 * s + t))
           .lerp(white, sat(0.94 * pow(t, 6) + 0.54 * pow(m, 13) + 0.12 * sin(42 * s + 2 * t)))
-        this.put(pos, c, 0.64 + 0.7 * this.rand(), 0.77 + 0.35 * this.rand() + 0.11 * cos(s * 9 + a + t))
+        this.put(
+          pos,
+          c,
+          0.64 + 0.7 * this.rand(),
+          0.77 + 0.35 * this.rand() + 0.11 * cos(s * 9 + a + t),
+          'petal',
+        )
         if (t > 0.95 && this.rand() < 0.42) this.dust(pos, white, 0.12)
       }
     }
@@ -585,7 +605,7 @@ class Garden extends Cloud {
           .lerp(rgb(0x12768c), 1 - smooth(0.01, 0.24, t))
         const light =
           (0.79 + 0.31 * this.rand()) * (0.66 + 0.44 * smooth(0, 0.56, t) + 0.1 * sin(6 * s + 2 * t + a))
-        this.put(pos, c, 0.62 + 0.64 * this.rand(), light)
+        this.put(pos, c, 0.62 + 0.64 * this.rand(), light, 'petal')
         if (this.rand() < 0.014 + 0.085 * m ** 6) this.dust(pos, sky.clone().lerp(white, t), 0.13)
       }
     }
@@ -617,6 +637,8 @@ class Garden extends Cloud {
       0.071,
       emerald,
       rgb(0x94af4b),
+      1,
+      'stem',
     )
     const q = v(1.53, 0.02, -0.7),
       axis = v(1, -0.39, 0.09)
@@ -625,6 +647,8 @@ class Garden extends Cloud {
       0.047,
       emerald,
       rgb(0x829a42),
+      1,
+      'stem',
     )
     const { n, ray } = frame(axis)
     for (let j = 0; j < 50000; j++) {
@@ -645,14 +669,125 @@ class Garden extends Cloud {
     this.leaf(v(0.07, -3.84, -0.29), v(0.98, 1.49, -1.37), 0.3, 0.31, 0.4)
     this.princess(p, v(-0.48, 0.55, 0.86), 2.48)
   }
-  grow(id: number) {
+  imagined(d: Design, p: V, axis: V, r: number) {
+    const { ray, n } = frame(axis)
+    const stem = this.stem(p, p.x * 0.14, 0.052, p.x * 0.29 - 0.26)
+    if (!d.bare)
+      for (const sign of [-1, 1]) {
+        this.leaf(
+          stem.getPoint(sign < 0 ? 0.21 : 0.075),
+          v(sign * r * 0.84, r * 0.5, 0.48),
+          r * 0.131,
+          0.61,
+          sign * 0.46,
+          d.leaf,
+        )
+      }
+    const pollen = rgb(d.center),
+      rainbow = [0xff2b52, 0xff802c, 0xffec42, 0x5ef897, 0x3bdfff, 0x684bff, 0xff39c6]
+    const edge = d.edge === null ? null : rgb(d.edge)
+    // Stagger concentric whorls, shortening and lifting the inner petals.
+    const budget = 390000 * (r / 2.78) ** 2
+    for (let layer = 0; layer < d.layers; layer++) {
+      const f = layer / d.layers
+      const length = (1 - d.disc * 0.8) * (1 - 0.78 * f)
+      const width = Math.min(0.66, 2.43 / d.petals) * d.width * (d.point > 0.7 ? 1.02 : 0.92)
+      for (let k = 0; k < d.petals; k++) {
+        const angle = (tau * (k + 0.48 * layer + this.jitter() * 0.055)) / d.petals + (d.seed % 67)
+        const rad = ray(angle),
+          side = ray(angle + PI / 2)
+        const body = rgb(d.rainbow ? rainbow[Math.floor((k * rainbow.length) / d.petals)] : d.base)
+        const tip = d.rainbow ? body : rgb(d.tip)
+        const bend = this.jitter() * 0.078,
+          phase = this.rand() * tau
+        const samples = (budget * (1.36 - 0.75 * f)) / d.petals / d.layers
+        for (let i = 0; i < samples; i++) {
+          const t = this.rand(),
+            s = this.jitter(),
+            m = abs(s),
+            b = sin(PI * t)
+          const w = width * pow(b, d.point) * (0.69 + t * 0.57)
+          const fold = 0.096 * s * s - 0.043 * Math.exp(-m * 18) + 0.014 * sin(s * 10 + phase + t * 4)
+          const ripple = d.wave * (pow(m, 3) + t ** 6) * sin(29 * t + 7 * s + phase)
+          const h =
+            d.depth * t ** 1.72 * (1 - 0.41 * f) +
+            f * 0.64 * t +
+            d.curl * (b * 0.54 - t ** 5 * 0.42) +
+            bend * t +
+            b * fold +
+            ripple
+          const radius =
+            d.disc * 0.74 + length * (t * (1 + bend) - 0.075 * m * m * b - d.depth * 0.28 * t ** 4)
+          const pos = p
+            .clone()
+            .addScaledVector(rad, r * radius)
+            .addScaledVector(side, r * length * (s * w + bend * b * 0.61))
+            .addScaledVector(n, r * (h + f * 0.14))
+          const rim = sat(smooth(0.86, 1, m) + smooth(0.88, 1, t))
+          const c = body.clone().lerp(tip, smooth(0.07, 0.95, t))
+          if (d.light > 0) c.lerp(white, d.light)
+          if (d.light < 0) c.multiplyScalar(1 + d.light)
+          c.lerp(pollen, 0.59 * (1 - smooth(0.02, 0.27, t))).lerp(edge ?? white, rim * (edge ? 0.99 : 0.45))
+          const vein = pow(abs(cos(s * 26 + sin(t * 4 + phase))), 20)
+          c.lerp(white, (d.stripes ? 0.49 : 0.096) * vein + 0.21 * Math.exp(-m * 34))
+          let light =
+            (0.53 +
+              0.57 * smooth(0, 0.61, t) +
+              0.09 * sin(8 * s + phase + t * 5) +
+              0.05 * sin(105 * s + 8 * t)) *
+            (0.76 + 0.45 * this.rand())
+          if (d.spots && t < 0.72 && sin(t * 67 + s * 6 + phase) + cos(s * 28 + t * 12) > 1.73) light *= 0.21
+          this.put(pos, c, 0.68 + 0.64 * this.rand(), light, 'petal')
+          if (this.rand() < 0.026 * rim) this.dust(pos, edge ?? c, 0.12)
+        }
+      }
+    }
+    // Pollen spirals on a shallow dome and individual projecting filaments.
+    const disk = r * d.disc
+    const count = Math.ceil(680 * disk * disk + 110)
+    for (let i = 0; i < count; i++) {
+      const t = sqrt(i / count),
+        dir = ray(i * 2.399963)
+      const q = p
+        .clone()
+        .addScaledVector(dir, disk * t)
+        .addScaledVector(n, disk * (0.16 + 0.34 * sqrt(1 - t * t)))
+      this.oval(q, n, 0.045, 0.026, pollen.clone().multiplyScalar(0.6 + 0.64 * this.rand()), 22)
+    }
+    if (d.disc <= 0.15)
+      for (let i = 0; i < 17; i++) {
+        const dir = ray((i * tau) / 17)
+        const tip = p
+          .clone()
+          .addScaledVector(n, r * (0.17 + 0.12 * this.rand()))
+          .addScaledVector(dir, disk * (0.8 + 0.45 * this.rand()))
+        this.tube(
+          new CubicBezierCurve3(
+            p,
+            p.clone().addScaledVector(n, disk),
+            tip.clone().addScaledVector(n, -0.19),
+            tip,
+          ),
+          0.012,
+          pollen,
+        )
+        this.oval(tip, dir, 0.073, 0.034, pollen.clone().lerp(white, 0.27), 200)
+      }
+  }
+  grow(id: number, d?: Design) {
     const stalk = (p: V, base = 0, bend = -0.3) => this.stem(p, base, 0.051, bend)
     function plant(g: Garden, p: V, axis: V, r: number, phase: number, base: number) {
       const s = g.stem(p, base, 0.049, -0.37)
       g.lily(p, axis, r, phase)
       return s
     }
-    if (id === 0) {
+    if (d) {
+      if (d.cluster) {
+        this.imagined(d, v(-1.39, 1.76, -0.72), v(-0.34, 0.41, 1), 1.63)
+        this.imagined(d, v(1.25, 1.17, -0.42), v(0.39, 0.38, 1), 1.8)
+        this.imagined(d, v(-0.46, -0.46, 0.87), v(-0.1, 0.21, 1), 1.6)
+      } else this.imagined(d, v(0, 0.86, 0), v(-0.13, d.depth > 0.6 ? 0.86 : 0.37, 1), 2.78)
+    } else if (id === 0) {
       const q = v(1.05, 1.91, -1.32)
       const branch = stalk(q, 0.16, 0.3)
       this.bud(q, v(0.64, 1, 0.05), 1.58)
@@ -799,4 +934,10 @@ class Garden extends Cloud {
 }
 export function grow(id: number) {
   return new Garden(id === 6 ? 1.58 : 2, 179, id === 6 ? 1980000 : 1100000).grow(id)
+}
+
+export const designedId = 12
+export function generate(prompt: string) {
+  const d = design(prompt)
+  return new Garden(1.6, d.seed, 890000).grow(designedId, d)
 }

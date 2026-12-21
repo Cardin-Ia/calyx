@@ -32,6 +32,9 @@
           <button id="ascii" aria-pressed="false"><i data-icon="CodeXml"></i>ASCII</button>
         </div>
         <div class="actions">
+          <button id="create" aria-label="Create a flower" title="Create a flower">
+            <i data-icon="Sparkles"></i><span>Create</span>
+          </button>
           <button id="collection" aria-label="My gallery" title="My gallery">
             <i data-icon="Images"></i><span>Gallery</span>
           </button>
@@ -40,6 +43,14 @@
           </button>
           <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="Maximize"></i></button>
         </div>
+        <button
+          class="round"
+          id="gift-clean"
+          aria-label="Hide controls"
+          title="Tap or press Escape to restore"
+        >
+          <i data-icon="EyeOff"></i>
+        </button>
       </header>
       <section class="caption" aria-live="polite">
         <div class="counter"><b id="index">01</b> <span></span> <span id="total">11</span></div>
@@ -47,6 +58,9 @@
         <div id="latin">Lilium orientalis</div>
         <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
           <i data-icon="Moon"></i>Moonlight
+        </button>
+        <button id="revise" class="caption-action" hidden>
+          <i data-icon="Sparkles"></i>Edit description
         </button>
         <button id="refine" class="caption-action" hidden><i data-icon="Brush"></i>Edit cutout</button>
         <div class="arrows">
@@ -73,6 +87,15 @@
           <i data-icon="GalleryHorizontalEnd"></i>
         </button>
         <button id="reset" class="round" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
+        <button
+          id="clean"
+          class="round"
+          aria-label="Hide controls (H)"
+          title="Tap or press Escape to restore"
+        >
+          <i data-icon="EyeOff"></i>
+        </button>
+        <button id="send" class="round" aria-label="Send a flower"><i data-icon="Mail"></i></button>
         <button id="save" class="round" aria-label="Save artwork"><i data-icon="Download"></i></button>
         <section id="adjust" hidden>
           <div class="panelHead">
@@ -116,8 +139,73 @@
         </div>
         <nav aria-label="Flower collection"></nav>
       </footer>
+      <section id="gift" hidden aria-label="Your flower">
+        <div id="letter" tabindex="0">
+          <div id="dedication" dir="auto"></div>
+          <div id="words" dir="auto"></div>
+          <div id="signature" dir="auto"></div>
+        </div>
+        <div class="gift-actions">
+          <button id="gift-save" class="secondary"><i data-icon="BookmarkPlus"></i>Save gift</button>
+          <button id="gift-exit" class="secondary">Explore Calyx<i data-icon="ArrowRight"></i></button>
+        </div>
+      </section>
       <div id="status" role="status" hidden></div>
     </main>
+    <dialog id="designer" aria-labelledby="design-title">
+      <div class="panelHead" id="design-title">
+        Create a flower<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <p>Describe a flower in English. Try a color, petal count, shape, or a contrasting center.</p>
+      <textarea
+        id="description"
+        aria-label="Flower description"
+        rows="4"
+        maxlength="200"
+        placeholder="A pale lavender daisy with 20 pointed petals and a gold center"
+      ></textarea>
+      <div id="ideas">
+        <button>A glowing blue lotus with silver tips</button>
+        <button>Three peach peonies with ruffled petals</button>
+        <button>A crimson lily with white edges and freckles</button>
+      </div>
+      <small id="recipe" aria-live="polite"></small>
+      <button class="primary" id="generate"><i data-icon="Sparkles"></i>Grow flower</button>
+    </dialog>
+    <dialog id="compose" aria-labelledby="compose-title">
+      <div class="panelHead" id="compose-title">
+        Send a flower<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="stationery">
+        <canvas id="card" aria-label="Flower card preview"></canvas>
+        <div id="note-fields">
+          <label>To<input id="recipient" maxlength="40" dir="auto" placeholder="Someone special" /></label>
+          <label
+            >Message<textarea
+              id="message"
+              rows="3"
+              maxlength="300"
+              dir="auto"
+              placeholder="I saw this and thought of you…"
+            ></textarea>
+          </label>
+          <label
+            >From<input id="sender" maxlength="40" dir="auto" placeholder="Your name (optional)"
+          /></label>
+          <small id="privacy"></small>
+          <div class="gift-actions">
+            <button id="send-link" class="primary"><i data-icon="Share"></i>Share</button>
+            <button id="copy-link" class="primary">Copy link</button>
+          </div>
+          <input id="manual-copy" readonly aria-label="Flower link" hidden />
+          <div class="gift-actions">
+            <button id="keep-note" class="secondary"><i data-icon="BookmarkPlus"></i>Save to gallery</button>
+            <button id="card-png" class="secondary"><i data-icon="ImageDown"></i>Save PNG</button>
+          </div>
+          <small id="note-status" role="status"></small>
+        </div>
+      </div>
+    </dialog>
     <dialog id="upload" aria-labelledby="uploadTitle">
       <form method="dialog">
         <div class="panelHead" id="uploadTitle">

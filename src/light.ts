@@ -6,6 +6,8 @@ import { Cloud, rgb, v } from './particles'
 const vertexShader = `
 attribute vec3 tint;
 attribute vec2 info;
+attribute float pigment;
+uniform float ascii;
 varying vec3 col;
 varying float spark;
 uniform float time, pixels, scatter, touch, breeze;
@@ -30,7 +32,14 @@ void main(){
   gl_Position = projectionMatrix*eye;
   spark = step(info.x,0.);
   float light = .95+.05*sin(seed+time*2.6)+glow*.43;
-  col = tint*light+vec3(.24,.103,.051)*glow;
+  // Enrich petals and stems before lighting. Preserve the original ASCII
+  // input so brightness-based character selection remains identical.
+  vec3 base = tint;
+  if(pigment > .5 && ascii < .5) {
+    float luma = dot(tint, vec3(.2126,.7152,.0722));
+    base = max(vec3(0.), tint + .095*(tint - vec3(luma)));
+  }
+  col = base*light+vec3(.24,.103,.051)*glow;
   float size = pixels*abs(info.x)*20./(-eye.z);
   float shine = pow(max(0.,sin(time*2.+seed)),6.);
   col += spark*(.32+shine)*vec3(1.,.85,.75);
@@ -189,13 +198,13 @@ export class Stage {
     const material = new T.ShaderMaterial({
       vertexShader,
       fragmentShader,
-      uniforms: this.uniforms,
+      uniforms: { ...this.uniforms, ascii: this.composite.ascii },
       transparent: true,
     })
     this.cloud = new T.Points(geometry, material)
     this.cloud.rotation.order = 'YXZ'
     const backdrop = material.clone()
-    backdrop.uniforms = { ...this.uniforms, touch: { value: 0 }, scatter: { value: 0 } }
+    backdrop.uniforms = { ...material.uniforms, touch: { value: 0 }, scatter: { value: 0 } }
     backdrop.depthWrite = false
     this.pollen = new T.Points(stars(), backdrop)
     this.pollen.renderOrder = -1
