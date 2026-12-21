@@ -176,3 +176,13 @@ test('dandelions and small typos are understood', () => {
   assert.ok(planScene('a terarium with musrooms').recipe, 'typos in object names')
   assert.deepEqual(planScene('a tiny teapot').skipped, ['a tiny teapot'], 'real unknowns still reported')
 })
+test('absolute coordinates under a parent are not offset twice', () => {
+  const { recipe } = validateRecipe({ v: 1, units: 'calyx', seed: 1, title: 't', nodes: [
+    { id: 'body', kind: 'part', at: [1, 2, 0], part: { shape: 'ellipsoid', material: 'matte' } },
+    { id: 'head', kind: 'part', parent: 'body', anchor: 'center', at: [1.2, 2.1, 0], part: { shape: 'ellipsoid', material: 'matte' } },
+    { id: 'hat', kind: 'part', parent: 'body', anchor: 'top', at: [0, 0.1, 0], part: { shape: 'ellipsoid', material: 'matte' } },
+  ] })
+  const [body, head, hat] = compileRecipe(recipe, { frame: false })
+  assert.ok(Math.hypot(head.x - body.x, head.y - body.y) < 0.3, 'absolute position kept')
+  assert.ok(hat.y > body.y, 'small offsets still snap to the anchor')
+})

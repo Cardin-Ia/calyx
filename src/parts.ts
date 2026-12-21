@@ -278,7 +278,8 @@ function bloom(x: Ctx) {
     center = x.accent
   const up = v(0, 1, 0),
     white = rgb(0xffeef8)
-  const budget = Math.min(150000, 70000 * R * R + 20000)
+  // Small blooms keep a fine grain when the camera zooms in on them.
+  const budget = Math.min(150000, Math.max(110000, 70000 * R * R + 20000))
   for (let layer = 0; layer < layers; layer++) {
     const f = layer / layers
     const length = (1 - disc * 0.8) * (1 - 0.6 * f)
@@ -339,7 +340,7 @@ function leafBlade(x: Ctx) {
     w = (s.width ?? 0.25) * L,
     arch = s.curl ?? 0.2
   const edge = s.tip ? hexColor(s.tip) : x.color.clone().lerp(rgb(0xe8ffc0), 0.35)
-  for (let i = 0; i < 26000 * L * (s.width ?? 0.25) * 4 + 2000; i++) {
+  for (let i = 0; i < Math.max(16000, 26000 * L * (s.width ?? 0.25) * 4 + 2000); i++) {
     const t = x.rand(),
       q = x.rand() * 2 - 1,
       b = sin(PI * t),
@@ -359,7 +360,7 @@ function ellipsoid(x: Ctx) {
     return
   }
   const area = 4 * PI * ((a * b + b * c + a * c) / 3)
-  for (let i = 0; i < Math.min(90000, area * 16000); i++) {
+  for (let i = 0; i < Math.min(90000, Math.max(14000, area * 16000)); i++) {
     const z = x.rand() * 2 - 1,
       t = x.rand() * tau,
       r = sqrt(1 - z * z)
@@ -376,8 +377,8 @@ function torus(x: Ctx) {
 }
 function generic(x: Ctx) {
   const s = x.spec,
-    h = s.height ?? 1,
-    r = s.radius ?? 0.5
+    h = s.height ?? 1
+  let r = s.radius ?? 0.5
   const profile = s.profile ?? [0.6, 0.85, 1, 0.9, 0.7, 0.6, 0.75]
   const at = (t: number) => {
     const f = t * (profile.length - 1),
@@ -394,9 +395,12 @@ function generic(x: Ctx) {
       return
     }
     case 'sweep': {
+      // Thin by default: a stem or beak, not a pipe, unless a radius is given.
+      if (s.radius === undefined) r = 0.045
       const path = new T.CatmullRomCurve3((s.path ?? [[0, 0, 0], [0.2, 0.6, 0], [0, 1.2, 0.1]]).map((q) => v(...q).multiplyScalar(h)))
+      const dense = 1400 * Math.max(1, 3 / Math.max(0.1, path.getLength()))
       for (let i = 0; i < 64; i++)
-        line(x, path.getPoint(i / 64), path.getPoint((i + 1) / 64), at(i / 64), x.color.clone().lerp(x.accent, i / 64), 1400)
+        line(x, path.getPoint(i / 64), path.getPoint((i + 1) / 64), at(i / 64), x.color.clone().lerp(x.accent, i / 64), dense)
       return
     }
     case 'cluster':

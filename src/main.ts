@@ -50,7 +50,7 @@ import {
   Crosshair,
   ClipboardPaste,
 } from 'lucide'
-import { Vector2, type BufferGeometry, type Group } from 'three'
+import { Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
 import { infer } from './infer'
 import { validateShape, design } from './design'
@@ -609,6 +609,22 @@ async function showAssembly(items: Layer[], test = () => true, title = sceneTitl
   el('revise').hidden = false
   showTrackers()
   if (title) el('name').textContent = title[0].toUpperCase() + title.slice(1)
+  // Zoom small scenes (often from AI designs) in to fill the view.
+  const box = new Box3()
+  group.updateMatrixWorld(true)
+  // Measure the pieces themselves, not their animated effects.
+  group.traverse((o) => {
+    const g = (o as Points).geometry
+    if (!g || g.getAttribute('motion') || !(o instanceof Points || o instanceof Mesh)) return
+    g.computeBoundingBox()
+    if (g.boundingBox) box.union(g.boundingBox.clone().applyMatrix4(o.matrixWorld))
+  })
+  const size = Math.max(box.max.y - box.min.y, (box.max.x - box.min.x) * 0.8)
+  if (size > 0.05 && size < 4.5) {
+    zoom = clampZoom(6.2 / size)
+    const center = box.getCenter(new Vector3())
+    group.position.sub(center.setZ(0))
+  }
   return true
 }
 async function reopen(scene: Scene) {

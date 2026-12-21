@@ -230,7 +230,11 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
     const scale = node.scale ?? 1
     const parent = node.parent ? placed.get(node.parent) : undefined
     let [x, y, z] = node.at ?? [0, 0, 0]
-    if (parent) {
+    // Models often give absolute coordinates even when naming a parent. If
+    // "at" already lands near the parent itself, treat it as absolute.
+    const near =
+      parent && Math.hypot(x - parent.x, y - parent.y, z - parent.z) < 0.6 * Math.hypot(x, y, z)
+    if (parent && !near && (node.anchor || node.attach)) {
       const a = anchorPoint(parent.node, node.anchor ?? 'center'),
         b = anchorPoint(node, node.attach ?? 'base')
       x += parent.x + a[0] * parent.scale - b[0] * scale
@@ -256,13 +260,23 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
       if (pitch) l.pitch = Math.max(-2, Math.min(2, (pitch * Math.PI) / 180))
       if (yaw) l.yaw = (yaw * Math.PI) / 180
       if (node.layer) l.order = node.layer
-      if (node.color) l.color = node.color
+      // Models sometimes give only tip or accent colors; use them as the body color.
+      const color = node.color ?? node.part?.tip ?? node.part?.accent
+      if (color) l.color = color
       if (node.kind === 'flower') {
         l.prompt = node.prompt
         l.hue = 0
         l.depth = 1
       }
-      if (node.kind === 'part') l.part = structuredClone(node.part!)
+      if (node.kind === 'part') {
+        l.part = structuredClone(node.part!)
+        // A path that starts at the piece's own position was given in scene
+        // coordinates; make it relative so it is not offset twice.
+        const path = l.part.path,
+          at = node.at ?? [0, 0, 0]
+        if (path && Math.hypot(path[0][0] - at[0], path[0][1] - at[1], path[0][2] - at[2]) < 0.05 + 0.25 * Math.hypot(...at) && Math.hypot(...at) > 0.05)
+          l.part.path = path.map((q) => [q[0] - path[0][0], q[1] - path[0][1], q[2] - path[0][2]] as Vec3)
+      }
       if (node.kind === 'card') {
         l.text = node.text ?? l.text
         if (node.ink) l.ink = node.ink

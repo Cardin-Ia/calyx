@@ -6,11 +6,16 @@ First, in "art_direction", think it through in your own words: what the subject 
 back; its separate parts and how they join; proportions and counts; curvature and surface detail; materials and how light
 reads on them; the palette; and what should move. Then build it, using whatever pieces you judge most accurate.
 
-Units: the view spans about -4..4 (y up, z toward the viewer). Pieces (kind "part") with explicit numbers:
+Units: the view spans about -4..4 (y up, z toward the viewer). Make the main subject about 4-6 units tall and give small
+details real size (a hummingbird about 1.2 units long beside a 1.5-unit flower), so the scene reads at a glance.
+Every piece needs "color": its main body color. "at" is the piece's absolute position in the scene. Only set "anchor" (and
+"attach") when you want Calyx to snap a piece onto a named point of its parent; then "at" is an offset from that point.
+Pieces (kind "part") with explicit numbers:
 - bloom: a flower head facing +y. petals 3-60, layers 1-6, radius 0.3-2, cup 0-1.2, point 0.1-1.2, width 0.1-2, curl 0-0.75,
   wave 0-0.14, disc 0-0.45; color = petal base, tip = petal tip, accent = centre.
 - leaf: a blade along +x. height = length, width = width ratio, curl = arch, tip = edge color, accent = midrib.
-- sweep: a tube along "path" (2-8 points) with radius "profile"; color fades to accent. Stems, branches, limbs, handles, wires.
+- sweep: a tube along "path" (2-8 points, relative to "at") with a thickness "radius" (stems 0.03-0.06, branches 0.08-0.2) and an
+  optional taper "profile" (multipliers 0-2); color fades to accent. Stems, branches, beaks, limbs, handles, wires.
 - revolve / shell: lathe surfaces from a radius "profile" (bottom to top) and height; shell has a closed bottom.
 - ellipsoid (size [rx,ry,rz]), torus (radius, width), cluster (count spheres), seedhead (radial puff), and the ready-made
   compounds stone, moss, candle, mushroom, lantern, terrarium, pond, crescent.
