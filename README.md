@@ -2,12 +2,16 @@
 
 An interactive digital herbarium built with TypeScript, Three.js and WebGL 2. [Open the garden](https://cardin-ia.github.io/calyx/).
 
+[![Stargazer lily in the particle viewer](gallery/stargazer.webp)](https://cardin-ia.github.io/calyx/)
+
 Explore a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea or a mixed bouquet. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow. ASCII mode resamples that same moving 3D scene into a grid of keyboard characters.
 
 - Drag to rotate, scroll or pinch to zoom, and touch or hover to scatter and illuminate particles.
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
 - Use the sliders button to change glow, hue, speed and continuous 360° rotation. The default motion gently turns back and forth. Reduced motion preferences start the scene paused.
 - The download button exports the current artwork as a PNG with a 3840-pixel long edge.
+
+![Mixed bouquet in ASCII mode](gallery/ascii.webp)
 
 ## Sculpt a photograph
 

@@ -90,109 +90,175 @@ void main(){
   vec3 bg=vec3(.018,.014,.031)+grain*(n-.5)*.014+vec3(.083,.021,.055)*exp(-dot(uv,uv)*6.);
   gl_FragColor=vec4(color+bg*(1.-cutout),alpha);
 }`
-function atlas(){
-  const canvas=document.createElement('canvas')
-  canvas.width=32*16;canvas.height=48
-  const ctx=canvas.getContext('2d')!
-  ctx.fillStyle='white';ctx.font='bold 44px monospace';ctx.textAlign='center'
-  Array.from(' .:;+*=coxs%#8&@').forEach((g,i)=>ctx.fillText(g,i*32+16,38))
+function atlas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 32 * 16
+  canvas.height = 48
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = 'white'
+  ctx.font = 'bold 44px monospace'
+  ctx.textAlign = 'center'
+  Array.from(' .:;+*=coxs%#8&@').forEach((g, i) => ctx.fillText(g, i * 32 + 16, 38))
   return new T.CanvasTexture(canvas)
 }
-function stars(){
-  const c=new Cloud()
-  for(let i=0;i<2900;i++){
-    const p=v(c.jitter()*11,c.jitter()*6,c.jitter()*5-2)
-    const color=rgb(0xff7396).lerp(rgb(0xffeba7),c.rand())
-    c.put(p,color,c.rand()<.03?-c.rand()*.73:.21+.8*c.rand(),.08+Math.pow(c.rand(),5)*.86)
+function stars() {
+  const c = new Cloud(1, 179, 2900)
+  for (let i = 0; i < 2900; i++) {
+    const p = v(c.jitter() * 11, c.jitter() * 6, c.jitter() * 5 - 2)
+    const color = rgb(0xff7396).lerp(rgb(0xffeba7), c.rand())
+    c.put(
+      p,
+      color,
+      c.rand() < 0.03 ? -c.rand() * 0.73 : 0.21 + 0.8 * c.rand(),
+      0.08 + Math.pow(c.rand(), 5) * 0.86,
+    )
   }
   return c.geometry()
 }
 export class Stage {
-  renderer:T.WebGLRenderer
-  camera=new T.PerspectiveCamera(25,1,.1,75)
-  scene=new T.Scene()
-  cloud:T.Points
-  pollen:T.Points
-  target=new T.WebGLRenderTarget(1,1)
-  buffers=Array.from({length:4},()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false}))
-  uniforms={
-    time:{value:0},pixels:{value:1},touch:{value:0},breeze:{value:1},aspect:{value:1},
-    scatter:{value:0},pointer:{value:new T.Vector2(-3,-3)}
+  renderer: T.WebGLRenderer
+  camera = new T.PerspectiveCamera(25, 1, 0.1, 75)
+  scene = new T.Scene()
+  cloud: T.Points
+  pollen: T.Points
+  target = new T.WebGLRenderTarget(1, 1)
+  buffers = Array.from({ length: 4 }, () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false }))
+  uniforms = {
+    time: { value: 0 },
+    pixels: { value: 1 },
+    touch: { value: 0 },
+    breeze: { value: 1 },
+    aspect: { value: 1 },
+    scatter: { value: 0 },
+    pointer: { value: new T.Vector2(-3, -3) },
   }
-  composite={
-    sceneTex:{value:this.target.texture},halo:{value:this.buffers[1].texture},mist:{value:this.buffers[3].texture},
-    glyphs:{value:atlas()}, res:{value:new T.Vector2()},cell:{value:new T.Vector2()},
-    bloom:{value:.69},hue:{value:0},ascii:{value:0},grain:{value:1},cutout:{value:0}
+  composite = {
+    sceneTex: { value: this.target.texture },
+    halo: { value: this.buffers[1].texture },
+    mist: { value: this.buffers[3].texture },
+    glyphs: { value: atlas() },
+    res: { value: new T.Vector2() },
+    cell: { value: new T.Vector2() },
+    bloom: { value: 0.69 },
+    hue: { value: 0 },
+    ascii: { value: 0 },
+    grain: { value: 1 },
+    cutout: { value: 0 },
   }
-  bloomPass=new T.ShaderMaterial({vertexShader:plane,fragmentShader:blur,uniforms:{
-    stepSize:{value:new T.Vector2()},source:{value:this.target.texture}}})
-  finalPass=new T.ShaderMaterial({vertexShader:plane,fragmentShader:composite,uniforms:this.composite,transparent:true})
-  quad=new T.Mesh(new T.PlaneGeometry(2,2),this.bloomPass)
-  height=9
-  width=9
-  offsetY=0
-  offsetX=0
-  zoom=1
-  constructor(canvas:HTMLCanvasElement, geometry:T.BufferGeometry){
-    this.renderer=new T.WebGLRenderer({canvas,alpha:true,powerPreference:'high-performance'})
-    this.camera.position.z=20
-    this.quad.frustumCulled=false
-    const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:this.uniforms,transparent:true})
-    this.cloud=new T.Points(geometry,material)
-    this.cloud.rotation.order='YXZ'
-    const backdrop=material.clone()
-    backdrop.uniforms={...this.uniforms,touch:{value:0},scatter:{value:0}}
-    backdrop.depthWrite=false
-    this.pollen=new T.Points(stars(),backdrop)
-    this.pollen.renderOrder=-1
-    this.scene.add(this.cloud,this.pollen)
-  }
-  replace(geometry:T.BufferGeometry){
-    this.cloud.geometry.dispose()
-    this.cloud.geometry=geometry
-  }
-  resize(w:number,h:number,dpr:number,viewHeight:number,offsetX=0,offsetY=0){
-    this.height=viewHeight
-    this.width=viewHeight*w/h
-    this.offsetX=offsetX
-    this.offsetY=offsetY
-    this.camera.aspect=w/h
-    this.camera.fov=2*Math.atan(viewHeight/40)*180/Math.PI
-    this.renderer.setSize(Math.round(w*dpr),Math.round(h*dpr),false)
-    const {width,height}=this.renderer.domElement
-    this.target.setSize(width,height)
-    this.buffers.forEach((b,i)=>{
-      const div=i<2?3:10
-      b.setSize(Math.ceil(width/div),Math.ceil(height/div))
+  bloomPass = new T.ShaderMaterial({
+    vertexShader: plane,
+    fragmentShader: blur,
+    uniforms: {
+      stepSize: { value: new T.Vector2() },
+      source: { value: this.target.texture },
+    },
+  })
+  finalPass = new T.ShaderMaterial({
+    vertexShader: plane,
+    fragmentShader: composite,
+    uniforms: this.composite,
+    transparent: true,
+  })
+  quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.bloomPass)
+  height = 9
+  width = 9
+  offsetY = 0
+  offsetX = 0
+  zoom = 1
+  constructor(canvas: HTMLCanvasElement, geometry: T.BufferGeometry) {
+    this.renderer = new T.WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' })
+    this.camera.position.z = 20
+    this.quad.frustumCulled = false
+    const material = new T.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: this.uniforms,
+      transparent: true,
     })
-    this.composite.res.value.set(width,height)
-    this.composite.cell.value.set(5.8,8.7).multiplyScalar(dpr*Math.min(1.2,Math.max(.82,w/1430)))
-    this.uniforms.aspect.value=w/h
+    this.cloud = new T.Points(geometry, material)
+    this.cloud.rotation.order = 'YXZ'
+    const backdrop = material.clone()
+    backdrop.uniforms = { ...this.uniforms, touch: { value: 0 }, scatter: { value: 0 } }
+    backdrop.depthWrite = false
+    this.pollen = new T.Points(stars(), backdrop)
+    this.pollen.renderOrder = -1
+    this.scene.add(this.cloud, this.pollen)
   }
-  render(){
-    const {renderer:r,camera,uniforms:u,composite:c}=this
-    camera.zoom=this.zoom
+  replace(geometry: T.BufferGeometry) {
+    this.cloud.geometry.dispose()
+    this.cloud.geometry = geometry
+  }
+  resize(w: number, h: number, dpr: number, viewHeight: number, offsetX = 0, offsetY = 0) {
+    this.lastFrame = ''
+    this.height = viewHeight
+    this.width = (viewHeight * w) / h
+    this.offsetX = offsetX
+    this.offsetY = offsetY
+    this.camera.aspect = w / h
+    this.camera.fov = (2 * Math.atan(viewHeight / 40) * 180) / Math.PI
+    this.renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false)
+    const { width, height } = this.renderer.domElement
+    this.target.setSize(width, height)
+    this.buffers.forEach((b, i) => {
+      const div = i < 2 ? 3 : 10
+      b.setSize(Math.ceil(width / div), Math.ceil(height / div))
+    })
+    this.composite.res.value.set(width, height)
+    this.composite.cell.value.set(5.8, 8.7).multiplyScalar(dpr * Math.min(1.2, Math.max(0.82, w / 1430)))
+    this.uniforms.aspect.value = w / h
+  }
+  private lastFrame = ''
+  render(paused = false) {
+    // Skip all GPU passes while still. Rotation, input and transitions can
+    // continue settling after pause, so compare the visible state first.
+    if (paused) {
+      const { uniforms: u, composite: c, cloud } = this
+      const state = [
+        cloud.geometry.id,
+        cloud.rotation.x,
+        cloud.rotation.y,
+        cloud.scale.z,
+        this.zoom,
+        u.pointer.value.x,
+        u.pointer.value.y,
+        u.touch.value,
+        u.scatter.value,
+        c.bloom.value,
+        c.hue.value,
+        c.ascii.value,
+      ]
+        .map((value) => value.toFixed(5))
+        .join(',')
+      if (this.lastFrame === state) return
+      this.lastFrame = state
+    } else this.lastFrame = ''
+    const { renderer: r, camera, uniforms: u, composite: c } = this
+    camera.zoom = this.zoom
     camera.updateProjectionMatrix()
-    camera.projectionMatrix.elements[8]=-this.offsetX*2
-    camera.projectionMatrix.elements[9]=this.offsetY*2
-    const size=this.target.height/this.height
-    u.pixels.value=Math.max(1.46,Math.min(8,size*.024*Math.pow(this.zoom,.69)))
-    this.pollen.rotation.z=u.time.value*.006
-    this.pollen.position.y=.34*Math.sin(u.time.value*.33)
+    camera.projectionMatrix.elements[8] = -this.offsetX * 2
+    camera.projectionMatrix.elements[9] = this.offsetY * 2
+    const size = this.target.height / this.height
+    u.pixels.value = Math.max(1.46, Math.min(8, size * 0.024 * Math.pow(this.zoom, 0.69)))
+    this.pollen.rotation.z = u.time.value * 0.006
+    this.pollen.position.y = 0.34 * Math.sin(u.time.value * 0.33)
     r.setRenderTarget(this.target)
-    r.render(this.scene,camera)
-    this.quad.material=this.bloomPass
-    for(let i=0;i<4;i++){
-      const out=this.buffers[i],horiz=i%2===0
-      const scale=i>=2?1.84:1.21
-      this.bloomPass.uniforms.source.value=i===0?this.target.texture:this.buffers[i-1].texture
-      this.bloomPass.uniforms.stepSize.value.set(horiz?scale/out.width:0,horiz?0:scale/out.height)
+    r.render(this.scene, camera)
+    this.quad.material = this.bloomPass
+    for (let i = 0; i < 4; i++) {
+      const out = this.buffers[i],
+        horiz = i % 2 === 0
+      const scale = i >= 2 ? 1.84 : 1.21
+      this.bloomPass.uniforms.source.value = i === 0 ? this.target.texture : this.buffers[i - 1].texture
+      this.bloomPass.uniforms.stepSize.value.set(
+        horiz ? scale / out.width : 0,
+        horiz ? 0 : scale / out.height,
+      )
       r.setRenderTarget(out)
-      r.render(this.quad,camera)
+      r.render(this.quad, camera)
     }
-    c.cutout.value=Number(!this.pollen.visible)
-    this.quad.material=this.finalPass
+    c.cutout.value = Number(!this.pollen.visible)
+    this.quad.material = this.finalPass
     r.setRenderTarget(null)
-    r.render(this.quad,camera)
+    r.render(this.quad, camera)
   }
 }
