@@ -13,9 +13,13 @@ Free Hugging Face accounts get about three GPU runs a day. Each 3D model takes o
 
 Order: mug, cat, dragon, then the rest of `prompts.json`.
 
-## Release bar
+## End of each day
+The owner asked on 21 Dec 2026 for the live site to be updated at the end of each day. Merge to `main` and deploy when:
+- tests and build pass, flowers and photo import work, and there are no console errors on desktop or phone;
+- the day's changes made no earlier result worse.
+
+If there is nothing new for visitors, or a check fails, leave the live site as it is and say so. After deploying, check the live site. If it is broken, put the previous version back.
+
+## Finished when
 - All 12 fixed prompts pass on the current pipeline, retries allowed and reported separately.
 - At least 4 of 5 new, varied prompts pass on the first try. They are written down before the first is run.
-- Tests and build pass; flowers and photo import work; no console errors on desktop or phone.
-
-Below the bar, nothing is released.
