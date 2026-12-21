@@ -2,14 +2,29 @@
 
 An interactive digital herbarium built with TypeScript, Three.js and WebGL 2. [Open the garden](https://cardin-ia.github.io/calyx/).
 
-[![Stargazer lily in the particle viewer](gallery/stargazer.webp)](https://cardin-ia.github.io/calyx/)
+[![Glowing Silent Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
 
-Explore a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea or a mixed bouquet. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow. ASCII mode resamples that same moving 3D scene into a grid of pixel-drawn keyboard characters. Each character uses a 4 × 6 pixel cell at the finest setting. Five samples per cell pick up fine petal edges and thin stems. Increase **Glyph size** in scene settings to see the individual letters more clearly.
+Explore ten flowers and a mixed bouquet. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess in daylight and glowing moonlight. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
 
 - Drag to rotate, scroll or pinch to zoom, and touch or hover to scatter and illuminate particles.
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
 - Use the sliders button to change glow, hue, speed and continuous 360° rotation. The default motion gently turns back and forth. Reduced motion preferences start the scene paused.
-- Select the waveform beside the Calyx logo to start or stop the ambient soundtrack. Every session generates a new arrangement of synth chords, bass, short melodic phrases and brushed percussion. While sound is on, scene settings include **Volume** and **New mix**.
+- Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
+- In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
+
+## Soundtrack
+
+Music starts automatically when supported. If your browser blocks autoplay, tap, click or press a key to begin. The waveform beside Calyx mutes and unmutes sound. Scene settings show the current track, **Volume** and **Next**.
+
+The Web Audio synthesizer opens on a random track and automatically cycles through five arrangements. Key, tempo and melodic details vary on each pass.
+
+| Track | Arrangement |
+| --- | --- |
+| Velvet Rain | Soft lo-fi keys and a relaxed backbeat |
+| Glasswater | Bright music-box arpeggios in triple time |
+| Blue Hour | Wide, slow pads without drums |
+| Apricot Waltz | Plucked strings and an alternating bass |
+| Night Train | Brushed percussion, walking bass and syncopated electric piano |
 
 ## Keep your artwork
 
@@ -21,7 +36,7 @@ Open **Save artwork** with the download icon. Both rendering styles work with bu
 
 The gallery uses IndexedDB on the site’s origin in this browser and device. There is no account or cross-device sync. Clearing site data, private browsing or browser storage eviction can remove saved views. Download anything you want to keep independently.
 
-![Mixed bouquet in ASCII mode](gallery/ascii.webp)
+![Silent Princess in ASCII mode](gallery/ascii.webp)
 
 ## Sculpt a photograph
 
@@ -50,6 +65,6 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 - `src/main.ts` coordinates controls, gestures and the gallery.
 - `src/music.ts` schedules procedural music using the Web Audio API.
 - `src/gallery.ts` and `src/export.ts` manage local persistence and image export.
-- `src/type.ts` contains the custom bitmap font.
+- `src/type.ts` and `src/micro.ts` supply the regular and ultra-dense character sets.
 
 Typography is Cormorant Garamond and Manrope via Fontsource. Interface icons are from Lucide.

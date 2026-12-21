@@ -9,6 +9,11 @@ export const exhibits = [
   ['Lavender', 'Lavender', 'Lavandula angustifolia'],
   ['Hydrangea', 'Hydrangea', 'Hydrangea macrophylla'],
   ['Bouquet', 'Mixed Bouquet', 'Flora composita'],
+  ['Lotus', 'Blue Lotus', 'Nymphaea caerulea'],
+  ['Poppy', 'Iceland Poppy', 'Papaver nudicaule'],
+  ['Tulip', 'Silk Tulip', 'Tulipa gesneriana'],
+  ['Princess', 'Silent Princess', 'Daylight'],
+  ['Glowing', 'Silent Princess', 'Moonlight'],
 ]
 const up = v(0, 1, 0),
   gold = rgb(0xffbb42),
@@ -389,6 +394,258 @@ class Garden extends Cloud {
       }
     }
   }
+  lotus(p: V, axis: V, r: number) {
+    const { ray, n } = frame(axis)
+    for (let k = 0; k < 39; k++) {
+      const a = k * 2.4,
+        dir = ray(a),
+        side = ray(a + PI / 2)
+      const layer = Math.floor(k / 10) / 3
+      const length = r * (0.91 + this.rand() * 0.12) * (1 - 0.64 * layer)
+      const curve = 0.19 + 0.42 * layer + this.jitter() * 0.065
+      for (let i = 0; i < 1340 * r * r * this.density; i++) {
+        const t = this.rand(),
+          s = this.jitter(),
+          m = abs(s),
+          b = sin(PI * t)
+        const width = pow(b, 0.88) * (0.13 + 0.088 * t) * (1 - 0.42 * layer)
+        const pos = p
+          .clone()
+          .addScaledVector(dir, length * (0.058 + t * (1 - 0.29 * layer * t)))
+          .addScaledVector(side, s * r * width)
+          .addScaledVector(n, r * (curve * t * t + 0.13 * t + 0.104 * b * m * m + 0.022 * b * sin(4 * s)))
+        const c = rgb(0x3631bd)
+          .lerp(rgb(0x39caff), smooth(0.05, 0.79, t) * 0.94)
+          .lerp(rgb(0xe6fbff), sat(0.7 * layer + 0.53 * pow(m, 5) + 0.54 * t * t))
+        c.lerp(rgb(0xaf9bff), 0.82 * smooth(0.82, 1, t))
+        const l = (0.71 + this.rand() * 0.4 + 0.07 * cos(s * 42)) * (0.64 + 0.47 * t)
+        this.put(pos, c, 0.67 + this.rand() * 0.67, l)
+        if (m > 0.84 && this.rand() < 0.15) this.dust(pos, white, 0.095)
+      }
+    }
+    this.oval(p.clone().addScaledVector(n, r * 0.17), n, r * 0.14, r * 0.21, gold, 3300 * r)
+    for (let j = 0; j < 84; j++) {
+      const d = ray(j * 2.4),
+        t = this.rand()
+      const q = p
+        .clone()
+        .addScaledVector(n, r * 0.18)
+        .addScaledVector(d, r * 0.13)
+      const tip = q
+        .clone()
+        .addScaledVector(n, r * (0.09 + t * 0.09))
+        .addScaledVector(d, r * (0.13 - 0.06 * t))
+      this.tube(new CubicBezierCurve3(q, q, tip, tip), r * 0.0055, gold, cream)
+      this.oval(tip, n, r * 0.022, r * 0.011, cream, 52)
+    }
+  }
+  poppy(p: V, axis: V, r: number, peach = false) {
+    const { n, ray } = frame(axis)
+    for (let k = 0; k < 6; k++) {
+      const a = (k * PI) / 3 + 0.37,
+        phase = this.rand() * tau,
+        tilt = this.jitter() * 0.07
+      const len = r * (1 + this.jitter() * 0.075)
+      for (let i = 0; i < 7000 * r * r * this.density; i++) {
+        const t = this.rand(),
+          s = this.jitter(),
+          m = abs(s)
+        const edge = pow(t, 0.72) * (1 - 0.19 * m * m)
+        const angle = a + s * (0.54 + 0.33 * sin(t * PI)) + 0.15 * t
+        const ripple = sin(11 * s + phase + t) + 0.48 * sin(22 * s + t * 4) + 0.19 * cos(65 * s + phase)
+        const pos = ray(angle)
+          .multiplyScalar(len * edge * (1 + 0.034 * ripple))
+          .add(p)
+          .addScaledVector(
+            n,
+            len *
+              (0.45 * t +
+                tilt * t +
+                0.19 * sin(t * PI) +
+                0.11 * t * ripple +
+                0.14 * m * m * t +
+                (k % 2) * 0.105),
+          )
+        const color = rgb(0x240d30)
+          .lerp(rgb(peach ? 0xff6d23 : 0xeb2321), smooth(0.085, 0.23, t + 0.11 * m))
+          .lerp(rgb(peach ? 0xffde90 : 0xff8920), 0.72 * t + 0.1 * sin(11 * s + phase))
+          .lerp(cream, 0.56 * pow(t, 19) + 0.31 * pow(m, 20))
+        this.put(
+          pos,
+          color,
+          0.68 + this.rand() * 0.68,
+          0.87 + 0.19 * this.jitter() + 0.14 * ripple + 0.058 * cos(s * 78 + t),
+        )
+        if (t > 0.93 && this.rand() < 0.3) this.dust(pos, color, 0.13)
+      }
+    }
+    for (let i = 0; i < 122; i++) {
+      const d = ray(i * 2.4),
+        t = this.rand()
+      const tip = p
+        .clone()
+        .addScaledVector(n, r * (0.19 + 0.13 * t))
+        .addScaledVector(d, r * (0.3 - 0.15 * t))
+      this.tube(new CubicBezierCurve3(p, p, tip, tip), 0.005 * r, rgb(0x291332), rgb(0x672e53))
+      this.oval(tip, d, 0.032 * r, 0.014 * r, i % 5 === 0 ? gold : rgb(0x392648), 80)
+    }
+    this.oval(p.clone().addScaledVector(n, r * 0.19), n, 0.132 * r, 0.118 * r, rgb(0x9eb561), 4050 * r)
+    for (let j = 0; j < 14; j++)
+      this.oval(
+        p
+          .clone()
+          .addScaledVector(n, r * 0.32)
+          .addScaledVector(ray((j * tau) / 14), 0.05 * r),
+        ray((j * tau) / 14),
+        0.058 * r,
+        0.009 * r,
+        cream,
+        94,
+      )
+  }
+  tulip(p: V, axis: V, r: number, light = false) {
+    const { ray, n } = frame(axis)
+    for (let k = 0; k < 6; k++) {
+      const a = (k * PI) / 3 + 0.15,
+        height = 1.84 + this.jitter() * 0.075,
+        inner = k % 2 === 0
+      for (let j = 0; j < 18100 * r * r * this.density; j++) {
+        const t = this.rand(),
+          s = this.jitter(),
+          m = abs(s)
+        const angle = a + s * (1.07 - 0.46 * t * t) + t * 0.27
+        const radius =
+          (0.86 - 0.14 * Number(inner)) * pow(sin(PI * t * 0.82), 0.47) +
+          0.11 * pow(t, 9) +
+          0.022 * sin(s * 5 + t * 6) * t
+        const pos = ray(angle)
+          .multiplyScalar(radius * r * (1 - 0.15 * m * m))
+          .add(p)
+          .addScaledVector(n, r * (height * t - 0.23 * t * t * m * m + 0.037 * sin(7 * s + a) * t ** 5))
+        const c = rgb(0x473050)
+          .lerp(rgb(light ? 0xec7199 : 0x9123c3), smooth(0, 0.28, t))
+          .lerp(rgb(light ? 0xffcbac : 0xff69ca), 0.67 * t + 0.14 * sin(5 * s + t))
+          .lerp(white, sat(0.94 * pow(t, 6) + 0.54 * pow(m, 13) + 0.12 * sin(42 * s + 2 * t)))
+        this.put(pos, c, 0.64 + 0.7 * this.rand(), 0.77 + 0.35 * this.rand() + 0.11 * cos(s * 9 + a + t))
+        if (t > 0.95 && this.rand() < 0.42) this.dust(pos, white, 0.12)
+      }
+    }
+  }
+  // Five pointed petals, curling sepals and a second stem with a folded bud,
+  // modeled from the supplied Silent Princess reference.
+  princess(p: V, axis: V, r: number) {
+    const { n, ray } = frame(axis)
+    const sky = rgb(0x24dbff),
+      blue = rgb(0x046be8),
+      snow = rgb(0xf5fdff)
+    for (let k = 0; k < 5; k++) {
+      const a = 0.88 + (k * tau) / 5,
+        d = ray(a),
+        side = ray(a + PI / 2)
+      const sepal = ray(a + PI / 5),
+        cross = ray(a + PI / 5 + PI / 2)
+      for (let j = 0; j < 1500 * r * r * this.density; j++) {
+        const t = this.rand(),
+          s = this.jitter(),
+          b = sin(PI * t)
+        const pos = p
+          .clone()
+          .addScaledVector(sepal, r * (0.92 * t + 0.15 * sin(t * PI * 1.23)))
+          .addScaledVector(n, r * (-0.46 * t * t - 0.068 + 0.14 * b))
+          .addScaledVector(cross, r * (0.117 * b * s - 0.11 * t * t))
+        const c = rgb(0x183726).lerp(rgb(0x8ac755), 0.42 + 0.19 * s + 0.27 * t)
+        this.put(pos, c, 0.72 + this.rand() * 0.52, 0.69 + 0.53 * this.rand() + 0.14 * cos(s * 18))
+      }
+      const length = r * (1 + 0.062 * sin(k * 12.13)),
+        curve = [0.39, 0.31, 0.14, 0.34, 0.53][k]
+      for (let j = 0; j < 7350 * r * r * this.density; j++) {
+        const t = this.rand(),
+          s = this.jitter(),
+          m = abs(s),
+          b = sin(PI * t)
+        const width = 0.295 * pow(b, 0.91) * (0.43 + 1.06 * t)
+        const pos = p
+          .clone()
+          .addScaledVector(d, length * (t - 0.078 * m * m * b))
+          .addScaledVector(side, length * (s * width + 0.043 * t * t * sin(a * 3)))
+          .addScaledVector(
+            n,
+            length *
+              (curve * t -
+                0.17 * t * t +
+                0.122 * b * m * m +
+                0.067 * s * b * sin(a * 3) +
+                0.048 * sin(PI * t * 1.64)),
+          )
+        const veins = sin(51 * s + 3 * t) + 0.43 * sin(96 * s - 12 * t)
+        const gradient = smooth(0.41, 0.86, t + 0.29 * m + 0.037 * veins)
+        const c = blue
+          .clone()
+          .lerp(sky, 0.55 + 0.22 * cos(5 * s) + 0.17 * veins)
+          .lerp(snow, sat(gradient + 0.74 * m ** 8 + 0.24 * Math.exp(-m * 51)))
+          .lerp(rgb(0x12768c), 1 - smooth(0.01, 0.24, t))
+        const light =
+          (0.79 + 0.31 * this.rand()) * (0.66 + 0.44 * smooth(0, 0.56, t) + 0.1 * sin(6 * s + 2 * t + a))
+        this.put(pos, c, 0.62 + 0.64 * this.rand(), light)
+        if (this.rand() < 0.014 + 0.085 * m ** 6) this.dust(pos, sky.clone().lerp(white, t), 0.13)
+      }
+    }
+    for (let j = 0; j < 8; j++) {
+      const d = ray((j * tau) / 8 + 0.36),
+        long = j % 3 === 1
+      const end = p
+        .clone()
+        .addScaledVector(n, r * (long ? 0.94 : 0.73))
+        .addScaledVector(d, r * (long ? 0.105 : 0.31))
+      const mid = p.clone().addScaledVector(n, r * 0.32)
+      this.tube(
+        new CubicBezierCurve3(p, mid, end.clone().addScaledVector(n, -0.26 * r), end),
+        0.009 * r,
+        rgb(0xb1bc61),
+        cream,
+        0.51,
+      )
+      this.oval(end, n, 0.054 * r, 0.029 * r, long ? gold : rgb(0x25ffed), 900)
+      for (let i = 0; i < 54; i++) this.dust(end, long ? gold : sky, 0.19)
+    }
+  }
+  princessSpray() {
+    const p = v(-0.62, 1.16, 0)
+    const base = v(0.1, -4, -0.36)
+    const emerald = rgb(0x387054)
+    this.tube(
+      new CubicBezierCurve3(base, v(0.38, -1.35, -0.2), v(-0.07, 0.6, 0), p),
+      0.071,
+      emerald,
+      rgb(0x94af4b),
+    )
+    const q = v(1.53, 0.02, -0.7),
+      axis = v(1, -0.39, 0.09)
+    this.tube(
+      new CubicBezierCurve3(base, v(-0.24, -0.48, -0.74), v(0.97, 0.39, -0.72), q),
+      0.047,
+      emerald,
+      rgb(0x829a42),
+    )
+    const { n, ray } = frame(axis)
+    for (let j = 0; j < 50000; j++) {
+      const t = this.rand(),
+        a = this.rand() * tau,
+        b = pow(sin(PI * t), 0.78)
+      const pos = ray(a)
+        .multiplyScalar(0.48 * b * (1 - 0.24 * t + 0.081 * cos(a * 5)))
+        .add(q)
+        .addScaledVector(n, 1.33 * t)
+      const c = rgb(0x124f68)
+        .lerp(white, smooth(0.25, 0.88, t) * 0.87)
+        .lerp(rgb(0x83aa4a), smooth(0.1, 0.3, cos(5 * a) - 1.78 * t + 0.93))
+      this.put(pos, c, 0.68 + this.rand() * 0.63, 0.68 + 0.22 * ray(a).y + 0.31 * this.rand())
+    }
+    this.leaf(v(0.16, -3.57, -0.32), v(-2.11, 1.76, 0.16), 0.23, 0.29, 0.34)
+    this.leaf(v(0.11, -3.68, -0.3), v(1.95, 1.64, 0.53), 0.38, 0.69, -0.63)
+    this.leaf(v(0.07, -3.84, -0.29), v(0.98, 1.49, -1.37), 0.3, 0.31, 0.4)
+    this.princess(p, v(-0.48, 0.55, 0.86), 2.48)
+  }
   grow(id: number) {
     const stalk = (p: V, base = 0, bend = -0.3) => this.stem(p, base, 0.051, bend)
     function plant(g: Garden, p: V, axis: V, r: number, phase: number, base: number) {
@@ -450,6 +707,38 @@ class Garden extends Cloud {
         this.hydrangea(p, r, h)
       }
       this.leaf(v(0, -2.84, 0), v(2.43, 1.28, 0.56), 0.66, 0.4, -0.48)
+    } else if (id === 7) {
+      const s = stalk(v(0, 0.29, 0))
+      this.lotus(v(0, 0.29, 0), v(0.09, 0.7, 0.83), 2.86)
+      this.leaf(s.getPoint(0.29), v(-2.29, 0.97, 0.36), 0.41, 0.47, 0.3)
+      this.leaf(s.getPoint(0.16), v(2.14, 1.18, 0.21), 0.45, 0.69, -0.6)
+    } else if (id === 8) {
+      const a = v(-0.69, 1.14, 0),
+        b = v(1.36, -0.61, -0.21)
+      const s = stalk(a, -0.1, -0.69)
+      stalk(b, 0.11, 0.38)
+      this.poppy(a, v(-0.14, 0.33, 1), 2.04)
+      this.poppy(b, v(0.52, 0.57, 0.79), 1.32, true)
+      const bud = v(1.71, 1.69, -0.83)
+      stalk(bud, 0, 0.67)
+      this.bud(bud, v(0.92, -0.66, 0), 0.59)
+      this.leaf(s.getPoint(0.28), v(-1.66, 0.83, 0.4), 0.15, 0.39, 0.19)
+    } else if (id === 9) {
+      for (const [x, y, z, r] of [
+        [-0.17, 1.45, -0.63, 1.13],
+        [-1.29, 0.16, 0.16, 1.04],
+        [1.11, -0.24, 0.52, 1.13],
+      ]) {
+        const p = v(x, y, z)
+        stalk(p, x * 0.13, x * 0.27)
+        this.tulip(p, v(x * 0.35, 1, 0.32), r, x > 0)
+      }
+      for (const sign of [1, -1]) {
+        this.leaf(v(0, -3.75, -0.25), v(2.47 * sign, 3.88, 0), 0.49, 0.64, sign * 0.74)
+        this.leaf(v(0, -3.95, 0.27), v(1.93 * sign, 2.36, 0.92), 0.26, 0.72, sign * 0.35)
+      }
+    } else if (id === 10 || id === 11) {
+      this.princessSpray()
     } else {
       const blooms = [
         v(-0.47, 1.95, -1.11),
@@ -465,6 +754,14 @@ class Garden extends Cloud {
       this.lily(blooms[3], v(-0.41, 0.41, 1), 1.63, 0.78)
       this.rose(blooms[4], v(0.25, 0.42, 1), 1.32)
       for (let i = 0; i < 4; i++) this.lavender(v(0.69 + i * 0.44, 3.77 - i * 0.24, -1), 0.07 * i, 1.67)
+      // Secondary flowers fill the spaces beneath the original arrangement.
+      this.density = 0.86
+      const extra = [v(-1.91, -1.51, 0.56), v(1.98, -1.36, 0.42), v(-2.1, 2.01, -1.09), v(-0.32, -1.61, 1.11)]
+      extra.forEach((q) => stalk(q, q.x * 0.1, q.x * 0.29))
+      this.lotus(extra[0], v(-0.44, 0.41, 1), 0.98)
+      this.poppy(extra[1], v(0.61, 0.33, 0.87), 0.85, true)
+      this.tulip(extra[2], v(-0.29, 1, 0.3), 0.82)
+      this.princess(extra[3], v(0.01, 0.18, 1), 0.94)
       for (const sign of [-1, 1]) this.leaf(v(0, -3.21, -0.33), v(sign * 2.84, 2.04, 0.23), 0.32, 0.58)
     }
     const geometry = this.geometry()
@@ -502,5 +799,5 @@ class Garden extends Cloud {
   }
 }
 export function grow(id: number) {
-  return new Garden(id === 6 ? 1.58 : 2, 179, id === 6 ? 1550000 : 1050000).grow(id)
+  return new Garden(id === 6 ? 1.58 : 2, 179, id === 6 ? 1980000 : 1100000).grow(id)
 }

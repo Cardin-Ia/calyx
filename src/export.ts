@@ -29,10 +29,22 @@ function capture(stage: Stage, width: number, height: number, restore: () => voi
     h = th + 2 * pad
   if (w > renderer.capabilities.maxTextureSize || h > renderer.capabilities.maxTextureSize)
     throw new Error('Texture too large')
+  const canvasRatio = renderer.domElement.width / renderer.domElement.clientWidth
+  const minCell = c.cell.value.clone().set(6, 9)
   const field = stage.height
   try {
     stage.resize(w, h, 1, field)
     c.frameSize.value.set(width, height)
+    // Keep readable type at print size. The microfont always uses native cells.
+    if (c.cell.value.x > 4) {
+      const factor =
+        side <= 720
+          ? 0.46
+          : side /
+            Math.max(renderer.domElement.clientWidth, renderer.domElement.clientHeight) /
+            (canvasRatio * 1.22)
+      c.cell.value.multiplyScalar(factor).round().max(minCell)
+    }
     for (let top = 0; top < height; top += th) {
       for (let left = 0; left < width; left += tw) {
         if (tiled) {

@@ -1,4 +1,5 @@
-import { atlas, glyphs } from './type'
+import { atlas, characters } from './type'
+import { atlas as microAtlas, glyphs } from './micro'
 import * as T from 'three'
 import { Cloud, rgb, v } from './particles'
 
@@ -60,8 +61,9 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 const composite = `
-uniform sampler2D sceneTex,halo,mist,glyphs;
-uniform float bloom,hue,ascii,grain,cutout;
+uniform sampler2D sceneTex,halo,mist,glyphs,smallFont;
+uniform float glyphCount,customText;
+uniform float bloom,hue,ascii,grain,cutout,moon;
 uniform vec2 res, cell, tileOrigin, frameSize;
 varying vec2 coord;
 vec3 hueShift(vec3 c){
@@ -75,21 +77,34 @@ void main(){
     vec2 st=(p*res+tileOrigin)/cell;
     vec2 block=floor(st);
     vec2 center=((block+.5)*cell-tileOrigin)/res;
-    vec2 tap=cell*.25/res;
+    vec2 tap=cell*.31/res;
     vec3 sum=texture2D(sceneTex,center+tap).rgb+texture2D(sceneTex,center-tap).rgb
             +texture2D(sceneTex,center+vec2(tap.x,-tap.y)).rgb
             +texture2D(sceneTex,center+vec2(-tap.x,tap.y)).rgb;
-    vec3 base=sum*.165 + .21*texture2D(sceneTex,center).rgb+.13*texture2D(halo,center).rgb;
+    vec3 base=sum*.10 + .16*texture2D(sceneTex,center).rgb+.44*texture2D(halo,center).rgb;
     float lum=dot(base,vec3(.34,.48,.18));
     float jitter=fract(52.982*fract(dot(block,vec2(.06711,.005837))));
-    const float count=${glyphs.length}.0;
-    float index=clamp(floor(pow(lum,.69)*count*1.38+2.5*(jitter-.5)),0.,count-1.);
+    bool micro=cell.x<=4. && customText<.5;
+    float count=micro?${glyphs.length}.0:glyphCount;
+    float index=floor(pow(lum,.72)*count*1.16+(jitter-.5)*count*.25);
+    index=clamp(index,1.,count-1.);
+    if(customText>.5) index=mod(block.x+3.*block.y,count);
     vec2 uv=(vec2(index,0.)+fract(st))/vec2(count,1.);
-    float ink=texture2D(glyphs,uv).a;
-    c=min(base*1.92,vec3(1.)) * ink;
+    float ink=micro?texture2D(smallFont,uv).a:texture2D(glyphs,uv).a;
+    // Low-intensity stems and stamens need enough ink to survive downsampling.
+    float coverage=smoothstep(.014,.075,lum);
+    vec3 dye=base*(1.95+.32/(lum+.13));
+    c=min(dye,vec3(1.))*ink*coverage;
   }
   vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
-  vec3 color = hueShift(c+aura*bloom*(1.-.49*ascii));
+  vec3 color = c+aura*bloom*(1.-.49*ascii);
+  if(moon>0.){
+    vec3 fog=texture2D(mist,p).rgb;
+    float charge=dot(fog,vec3(.2,.4,.4));
+    vec3 emission=vec3(.18,.81,1.)*(.29*charge+.56*charge/(.12+charge)*exp(-charge*2.));
+    color=color*vec3(.86,.99,1.13)+moon*bloom*(emission+.45*aura)*mix(1.,.55,ascii);
+  }
+  color=hueShift(color);
   float alpha = cutout>.5?smoothstep(.012,.25,max(color.r,max(color.g,color.b))):1.;
   float n=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   vec2 uv=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
@@ -131,7 +146,10 @@ export class Stage {
     sceneTex: { value: this.target.texture },
     halo: { value: this.buffers[1].texture },
     mist: { value: this.buffers[3].texture },
-    glyphs: { value: atlas() },
+    glyphs: { value: atlas(characters) },
+    smallFont: { value: microAtlas() },
+    glyphCount: { value: characters.length },
+    customText: { value: 0 },
     res: { value: new T.Vector2() },
     cell: { value: new T.Vector2(4, 6) },
     tileOrigin: { value: new T.Vector2() },
@@ -140,6 +158,7 @@ export class Stage {
     hue: { value: 0 },
     ascii: { value: 0 },
     grain: { value: 1 },
+    moon: { value: 0 },
     cutout: { value: 0 },
   }
   bloomPass = new T.ShaderMaterial({
@@ -161,6 +180,7 @@ export class Stage {
   width = 9
   offsetY = 0
   offsetX = 0
+  moonlight = false
   zoom = 1
   constructor(canvas: HTMLCanvasElement, geometry: T.BufferGeometry) {
     this.renderer = new T.WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' })
@@ -206,6 +226,18 @@ export class Stage {
     this.camera.clearViewOffset()
     this.uniforms.aspect.value = w / h
   }
+  private letters = ''
+  setCharacters(text: string) {
+    const clean = text.replace(/[^!-~]/g, '').slice(0, 48)
+    if (clean === this.letters) return
+    this.letters = clean
+    const c = this.composite
+    c.glyphs.value.dispose()
+    c.glyphs.value = atlas(clean || characters)
+    c.glyphCount.value = (clean || characters).length
+    c.customText.value = Number(!!clean)
+    this.lastFrame = ''
+  }
   private lastFrame = ''
   render(paused = false) {
     // Skip all GPU passes while still. Rotation, input and transitions can
@@ -214,6 +246,7 @@ export class Stage {
       const { uniforms: u, composite: c, cloud } = this
       const state = [
         cloud.geometry.id,
+        Number(this.moonlight),
         cloud.rotation.x,
         cloud.rotation.y,
         cloud.scale.z,
@@ -249,7 +282,7 @@ export class Stage {
     for (let i = 0; i < 4; i++) {
       const out = this.buffers[i],
         horiz = i % 2 === 0
-      const scale = i >= 2 ? 1.84 : 1.21
+      const scale = i >= 2 ? (this.moonlight ? 2.16 : 1.84) : 1.21
       this.bloomPass.uniforms.source.value = i === 0 ? this.target.texture : this.buffers[i - 1].texture
       this.bloomPass.uniforms.stepSize.value.set(
         horiz ? scale / out.width : 0,
@@ -258,6 +291,7 @@ export class Stage {
       r.setRenderTarget(out)
       r.render(this.quad, camera)
     }
+    c.moon.value = this.moonlight ? 1.15 + 0.24 * Math.sin(u.time.value * 1.3) : 0
     c.cutout.value = Number(!this.pollen.visible)
     this.quad.material = this.finalPass
     r.setRenderTarget(null)

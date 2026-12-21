@@ -22,9 +22,10 @@ import {
   ImagePlus,
   Images,
   BookmarkPlus,
-  Shuffle,
   Share,
   ImageDown,
+  GalleryHorizontalEnd,
+  SkipForward,
 } from 'lucide'
 import { Vector2, type BufferGeometry } from 'three'
 import { grow, exhibits } from './garden'
@@ -48,9 +49,10 @@ const icons = {
   ImagePlus,
   Images,
   BookmarkPlus,
-  Shuffle,
   Share,
   ImageDown,
+  GalleryHorizontalEnd,
+  SkipForward,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -75,10 +77,15 @@ let activePhoto: File | undefined,
   activeCut = true
 const canvas = el('garden') as HTMLCanvasElement
 const media = matchMedia('(prefers-reduced-motion: reduce)')
-const buttons = exhibits.map(([title], i) => {
+// Keep the original specimen IDs stable in existing saved scenes.
+const order = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 6]
+const buttons = order.map((i) => {
+  const [title] = exhibits[i]
   const b = document.createElement('button')
   b.innerHTML = '<img alt="" src="./' + i + '.webp">' + title
   b.onclick = () => select(i)
+  if (i === 10 || i === 11)
+    b.setAttribute('aria-label', i === 10 ? 'Silent Princess' : 'Glowing Silent Princess')
   b.setAttribute('aria-pressed', String(i === 0))
   nav.appendChild(b)
   return b
@@ -96,6 +103,8 @@ if (!canvas.getContext('webgl2', { alpha: true, powerPreference: 'high-performan
 }
 const stage = new Stage(canvas, grow(0))
 const { uniforms: u, composite: c, cloud } = stage
+let touring = false
+let tourTime = 0
 let index = 0,
   paused = false,
   yaw = 0,
@@ -128,6 +137,7 @@ function resize() {
   } else size = Math.max(size, (h * 12) / w, 10.03)
   if (index === 2) size *= 1.11
   stage.resize(w, h, dpr, size, dx, dy)
+  letterSize()
   el('zoomText').textContent = navigator.maxTouchPoints ? 'Pinch to zoom' : 'Scroll to zoom'
 }
 function reset() {
@@ -143,20 +153,22 @@ function select(id: number, model?: BufferGeometry) {
     reset()
     return
   }
+  tourTime = 0
   activePhoto = undefined
   index = id
   const custom = !!model
+  stage.moonlight = id === 11
   stage.replace(model ?? grow(id))
   input('depth').value = '100'
   cloud.scale.z = 1
   el('depth-row').hidden = !custom
-  el('index').textContent = custom ? '✧' : pad(id + 1)
+  el('index').textContent = custom ? '✧' : pad(order.indexOf(id) + 1)
   el('total').textContent = custom ? '3D' : pad(buttons.length)
   const [, name, latin] = exhibits[id] ?? ['', 'Your image', 'Sculpted from light']
   el('name').innerHTML = name.replace(' ', ' <br>')
   el('latin').textContent = latin
-  buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(id === i)))
-  buttons[id]?.scrollIntoView({
+  buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(id === order[i])))
+  buttons[order.indexOf(id)]?.scrollIntoView({
     behavior: media.matches ? 'instant' : 'smooth',
     inline: 'center',
     block: 'nearest',
@@ -166,14 +178,22 @@ function select(id: number, model?: BufferGeometry) {
   transition = paused ? 1 : 0
 }
 function next(step: number) {
-  select(
-    index === buttons.length
-      ? step > 0
-        ? 0
-        : buttons.length - 1
-      : (index + buttons.length + step) % buttons.length,
-  )
+  const current = order.indexOf(index)
+  const from = current < 0 && step < 0 ? 0 : current
+  select(order[(from + step + order.length) % order.length])
 }
+function tour(enabled: boolean) {
+  touring = enabled
+  tourTime = 0
+  el('tour').setAttribute('aria-pressed', String(enabled))
+  el('tour').setAttribute('aria-label', enabled ? 'Stop garden tour' : 'Start garden tour')
+  if (enabled) {
+    if (activePhoto) select(0)
+    if (paused) pause(false)
+    status('Garden tour · New flower every 15 seconds')
+  }
+}
+el('tour').onclick = () => tour(!touring)
 el('prev').onclick = () => next(-1)
 el('next').onclick = () => next(1)
 el('reset').onclick = reset
@@ -217,8 +237,17 @@ el('close').onclick = () => settings(false)
 document.addEventListener('pointerdown', (e) => {
   if (!(e.target as Element).closest('#adjust,#tune')) settings(false)
 })
+function letterSize() {
+  const level = Number(input('glyph').value)
+  const narrow = canvas.clientWidth <= 760
+  const ratio = canvas.width / canvas.clientWidth
+  const width =
+    level === 1 ? 4 : Math.max(6, Math.round([0, 0, 4.8, 7.6, 10, 13][level] * ratio * (narrow ? 0.83 : 1)))
+  c.cell.value.set(width, Math.round(width * 1.48))
+}
 function adjust() {
-  c.cell.value.set(4, 6).multiplyScalar(+input('glyph').value)
+  letterSize()
+  stage.setCharacters(input('letters').value)
   c.bloom.value = Number(input('glow').value) / 100
   c.hue.value = (Number(input('hue').value) * Math.PI) / 180
   cloud.scale.z = Number(input('depth').value) / 100
@@ -234,34 +263,66 @@ el('defaults').onclick = () => {
   adjust()
   reset()
 }
-const music = new Soundtrack()
-let playing = false
-async function sound(on: boolean) {
-  const button = el('sound') as HTMLButtonElement
-  try {
-    button.disabled = true
-    if (on) await music.play()
-    else music.stop()
-    playing = on
-  } catch {
-    music.stop()
-    playing = false
-    status('Could not start audio. Check your browser’s sound settings.')
-  } finally {
-    button.disabled = false
-  }
-  button.setAttribute('aria-pressed', String(playing))
-  button.setAttribute('aria-label', (button.title = playing ? 'Stop ambient synth' : 'Play ambient synth'))
-  el('soundText').textContent = playing ? 'Sound on' : 'Sound off'
-  el('mix').hidden = !playing
+const music = new Soundtrack((title) => {
+  el('track').textContent = title
+})
+const soundButton = el('sound') as HTMLButtonElement
+let enabled = true
+let audioRequest = 0
+function updateAudio() {
+  const waiting = enabled && music.pending
+  const label = waiting ? 'Enable ambient synth' : enabled ? 'Mute ambient synth' : 'Play ambient synth'
+  soundButton.setAttribute('aria-pressed', String(enabled))
+  soundButton.setAttribute('aria-label', (soundButton.title = label))
+  el('soundText').textContent = waiting ? 'Tap for sound' : enabled ? 'Sound on' : 'Sound off'
+  el('mix').hidden = !enabled
 }
-el('sound').onclick = () => sound(!playing)
-el('remix').onclick = () => sound(true)
+async function sound(on: boolean) {
+  const request = ++audioRequest
+  enabled = on
+  try {
+    if (on) {
+      const playback = music.play()
+      updateAudio()
+      await playback
+    } else music.stop()
+  } catch {
+    if (request !== audioRequest) return
+    music.stop()
+    enabled = false
+    status('Could not start audio. Check your browser’s sound settings.')
+  }
+  if (request === audioRequest) updateAudio()
+}
+// A blocked Web Audio resume may remain pending until a trusted interaction.
+// Reuse that same context and keep mute usable throughout.
+function unlock() {
+  if (!enabled || !music.pending) return
+  music
+    .resume()
+    ?.then(updateAudio)
+    .catch(() => updateAudio())
+}
+for (const event of ['pointerdown', 'touchend', 'keydown', 'click']) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (!soundButton.contains(e.target as Node)) unlock()
+    },
+    { capture: true, passive: true },
+  )
+}
+soundButton.onclick = () => (enabled && music.pending ? unlock() : void sound(!enabled))
+el('remix').onclick = () => {
+  unlock()
+  music.next()
+}
+void sound(true)
 input('volume').oninput = () => music.setVolume(+input('volume').value)
 
 const savePanel = el('save-panel') as HTMLDialogElement
 const library = el('library') as HTMLDialogElement
-const rangeIds = ['glow', 'hue', 'speed', 'depth', 'glyph']
+const rangeIds = ['glow', 'hue', 'speed', 'depth', 'glyph', 'letters']
 const resolution = el('resolution') as HTMLSelectElement
 const poster = el('poster') as HTMLImageElement
 let defaultName = ''
@@ -377,10 +438,11 @@ async function reopen(scene: Scene) {
       model?.dispose()
       return
     }
-    select(scene.specimen, model)
+    tour(false)
+    select(scene.photo ? buttons.length : scene.specimen, model)
     activePhoto = scene.photo
     activeCut = scene.cut
-    for (const id of rangeIds) input(id).value = scene.settings[id]
+    for (const id of rangeIds) input(id).value = scene.settings[id] ?? input(id).defaultValue
     input('spin').checked = scene.spin
     adjust()
     mode(scene.ascii)
@@ -463,6 +525,7 @@ async function load(file: File) {
       return
     }
     dialog.close()
+    tour(false)
     select(buttons.length, geometry)
     activePhoto = file
     activeCut = cut
@@ -549,6 +612,17 @@ document.onkeydown = (e) => {
 }
 function frame(now: number) {
   const dt = Math.min(0.068, (now - last) / 1000)
+  if (
+    touring &&
+    !touching &&
+    !paused &&
+    !document.hidden &&
+    !document.querySelector('dialog[open]') &&
+    el('adjust').hidden
+  ) {
+    tourTime += Math.min((now - last) / 1000, 1)
+    if (tourTime >= 15) next(1)
+  }
   last = now
   if (savePanel.open || library.open) {
     stage.render(true)
