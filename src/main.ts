@@ -1041,8 +1041,11 @@ async function editScene(text: string) {
     promptBusy(false)
   }
 }
+let corrected = ''
 async function composeScene(text: string) {
   const local = planScene(text, seedOf(text))
+  corrected = local.prompt ?? text
+  const fixes = local.corrected.map(([a, b]) => '“' + a + '” as “' + b + '”').join(', ')
   let recipe = local.recipe,
     via = 'Planned on this device'
   const unsure = local.skipped.length > 0 || (!local.simple && !recipe)
@@ -1079,7 +1082,7 @@ async function composeScene(text: string) {
     input('hue').value = '0'
     input('glow').value = '85'
     adjust()
-    status(via + (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''), 5200)
+    status(via + (fixes ? ' · Read ' + fixes : '') + (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''), 5200)
     designer.close()
   } finally {
     promptBusy(false)
@@ -1091,6 +1094,9 @@ el('generate').onclick = async () => {
   if (!text || request) return
   if (layers && sceneGroup && looksLikeEdit(text)) return editScene(text)
   if (await composeScene(text)) return
+  return growDesign(corrected || text)
+}
+async function growDesign(text: string) {
   let shape: number[] | undefined
   if (input('ai').checked) {
     const controller = (request = new AbortController())

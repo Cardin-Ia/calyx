@@ -29,6 +29,55 @@ const filler = new Set(
     'stone rippling water waters lights light single double pair bunch bouquet arrangement scene'
   ).split(' '),
 )
+// A dandelion gone to seed is a seed head; a plain dandelion is a flower.
+const dandelionPuff =
+  /\bdandelions?\b.*\b(?:puffs?|puffy|clocks?|seeds?|fluff|fluffy|wish(?:es)?|blow(?:n|ing)?|seed ?heads?)\b|\b(?:puffs?|puffy|clocks?|seeds?|fluff|fluffy|wish(?:es)?|blow(?:n|ing)?)\b.*\bdandelions?\b|\bseed ?heads?\b|\bpuff ?balls?\b/
+// Words the planner understands, used to correct small typos before planning.
+const vocabulary = new Set(
+  (
+    'flower flowers bloom blooms blossom blossoms petal petals floret plant plants stem stems leaf leaves dandelion dandelions ' +
+    'terrarium mushroom mushrooms toadstool lantern lamp vase vases vessel jar pond pool lake ribbon ribbons bow bows card cards ' +
+    'note candle candles stones stone pebbles pebble moss berries bouquet posy wrap wrapped paper cellophane charm pearls bowl ' +
+    'planter cattail cattails reed reeds fern ferns grass bamboo vine vines ivy succulent cactus wheat sprig sprigs branch tulips roses ' +
+    'lilies daisies orbiting shooting fireflies embers glowing crystal glass golden kraft velvet satin handwritten translucent ' +
+    'obsidian crescent galaxy sparkles sparkling frost snow falling molten veins brass silver porcelain miniature tiny puff clock seeds ' +
+    'containing beside with inside'
+  ).split(' '),
+)
+for (const l of labels) for (const w of l.split(' ')) vocabulary.add(w)
+for (const c of Object.keys(colors)) vocabulary.add(c)
+function distance(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 2) return 9
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  return d[a.length][b.length]
+}
+// Correct a word only when exactly one known word is close enough.
+export function correct(text: string) {
+  const fixes: [string, string][] = []
+  const out = text.replace(/[a-z]{4,}/gi, (word) => {
+    const w = word.toLowerCase()
+    if (vocabulary.has(w) || filler.has(w) || vocabulary.has(singular(w))) return word
+    const limit = w.length >= 8 ? 2 : 1
+    let best = '',
+      score = 9,
+      tie = false
+    for (const v of vocabulary) {
+      const d = distance(w, v)
+      if (d < score) [best, score, tie] = [v, d, false]
+      else if (d === score) tie = true
+    }
+    if (score > limit || tie) return word
+    fixes.push([w, best])
+    return best
+  })
+  return { text: out, fixes }
+}
 type Catalog = { pattern: RegExp; build: (c: Clause) => RecipeNode | undefined; role: string }
 type Clause = { text: string; count: number; color?: string; colorName?: string; small: boolean; big: boolean; quoted?: string }
 
@@ -144,7 +193,7 @@ const catalog: Catalog[] = [
   },
   {
     role: 'dandelion',
-    pattern: /\b(?:dandelion clock|dandelion seed ?head|seed ?heads?|puffball)\b/,
+    pattern: dandelionPuff,
     build: (c) => ({ ...part('seedhead', c, { radius: 0.55, accent: '#9cc27a' }, 'seed head'), color: c.color ?? '#f4f2ea' }),
   },
   {
@@ -165,6 +214,9 @@ function flowerName(text: string) {
 }
 export type Plan = {
   recipe?: Recipe
+  // The description after typo fixes and synonyms, for the classic designer.
+  prompt?: string
+  corrected: [string, string][]
   // A single flower or plant: use the classic designer with the full text.
   simple: boolean
   skipped: string[]
@@ -199,8 +251,13 @@ function unknownWords(text: string) {
     .filter((w) => w.length > 2 && !filler.has(w) && !Object.hasOwn(colors, w) && !/^\d+$/.test(w) && !numbers.includes(w) && !/^#/.test(w))
 }
 
-export function planScene(input: string, seed = 179): Plan {
+export function planScene(raw: string, seed = 179): Plan {
   counter = 0
+  const fixed = correct(raw)
+  // A plain dandelion grows as a sunny, many-rayed composite flower.
+  const input = dandelionPuff.test(fixed.text.toLowerCase())
+    ? fixed.text
+    : fixed.text.replace(/\bdandelions?\b/gi, 'many layered thin rayed yellow daisy')
   const objects: { role: string; node: RecipeNode; clause: Clause }[] = []
   const flowers: { node: RecipeNode; clause: Clause; species: string; habit: boolean }[] = []
   const modifiers: string[] = []
@@ -264,6 +321,8 @@ export function planScene(input: string, seed = 179): Plan {
   const simple = !objects.length && (species.size <= 1 || flowers.every((f) => f.habit || f.species === 'flower')) && flowers.length > 0
   if (simple || (!flowers.length && !objects.length))
     return {
+      prompt: input,
+      corrected: fixed.fixes,
       simple: flowers.length > 0,
       skipped: flowers.length ? skipped : skipped.length ? skipped : [input.trim()],
       summary: flowers.length ? 'Single design' : 'Nothing recognized',
@@ -353,6 +412,9 @@ export function planScene(input: string, seed = 179): Plan {
         }
         if (o.role === 'ribbon') n.at = [0, role === 'wrap' ? 0.5 : 0.15, 0.1]
       }
+    } else if (objects.length === 1 && !flowers.length) {
+      n.at = [0, o.role === 'dandelion' ? 1.2 : -0.6, 0]
+      n.scale = (n.scale ?? 1) * (o.role === 'dandelion' ? 1.5 : 1.6)
     } else n.at = [at[0], -2.2 + at[1], 0.8 + at[2]]
     if (o.role === 'card') n.layer = 1
     nodes.push(n)
@@ -362,6 +424,8 @@ export function planScene(input: string, seed = 179): Plan {
   const { recipe, errors } = validateRecipe({ v: recipeVersion, units: 'calyx', seed, title, nodes })
   return {
     recipe,
+    prompt: input,
+    corrected: fixed.fixes,
     simple: false,
     skipped: recipe ? skipped : [...skipped, ...errors],
     summary: nodes.map((n) => (n.count && n.count > 1 ? n.count + ' × ' : '') + (n.name ?? n.kind)).join(' · '),

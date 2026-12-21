@@ -163,3 +163,16 @@ test('scenes with parts survive share links and older links still decode', () =>
   const legacy = JSON.parse(JSON.stringify(build('a vase with two roses'))).map(({ id, name, parent, ...l }) => l)
   assert.equal(decodeLayers(encodeLayers(legacy)).length, legacy.length)
 })
+test('dandelions and small typos are understood', () => {
+  for (const text of ['puff dandelion fglower', 'a dandelion clock', 'a fluffy dandelion seed puff']) {
+    const plan = planScene(text)
+    assert.ok(plan.recipe, text)
+    assert.ok(compileRecipe(plan.recipe).some((l) => l.part?.shape === 'seedhead'), text)
+  }
+  assert.deepEqual(planScene('puff dandelion fglower').corrected, [['fglower', 'flower']])
+  const yellow = planScene('a yellow dandelion')
+  assert.equal(yellow.simple, true)
+  assert.match(yellow.prompt, /daisy/)
+  assert.ok(planScene('a terarium with musrooms').recipe, 'typos in object names')
+  assert.deepEqual(planScene('a tiny teapot').skipped, ['a tiny teapot'], 'real unknowns still reported')
+})
