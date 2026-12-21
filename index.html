@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Calyx — A digital herbarium</title>
+  <meta name="description" content="Turn a garden of luminous 3D flowers in your hands. Explore six species, a mixed bouquet and your own photographs in particles or ASCII.">
+  <meta name="theme-color" content="#07060c">
+  <link rel="icon" href="./calyx.svg">
+  <script type="module" crossorigin src="./assets/index-Ba8myp0t.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D2cME4be.css">
+</head>
+<body>
+  <main>
+    <canvas id="garden" aria-label="Interactive 3D flower. Drag to rotate and scroll or pinch to zoom."></canvas>
+    <header>
+      <div class="brand"><img src="./calyx.svg" alt="">Calyx</div>
+      <div class="modes" role="group" aria-label="Rendering style">
+        <button id="particles" aria-pressed="true"><svg viewBox="0 0 20 20" fill="currentColor" id="dots" aria-hidden="true"></svg>Particles</button>
+        <button id="ascii" aria-pressed="false"><i data-icon="CodeXml"></i>ASCII</button>
+      </div>
+      <div class="actions">
+        <button id="import"><i data-icon="Upload"></i><span>Import image</span></button>
+        <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="Maximize"></i></button>
+      </div>
+    </header>
+    <section class="caption" aria-live="polite">
+      <div class="counter"><b id="index">01</b> <span></span> <span id="total">07</span></div>
+      <h1 id="name">Stargazer <br>Lily</h1>
+      <div id="latin">Lilium orientalis</div>
+      <div class="arrows">
+        <button class="round" id="prev" title="Previous flower" aria-label="Previous flower"><i data-icon="ArrowLeft"></i></button>
+        <button class="round" id="next" title="Next flower" aria-label="Next flower"><i data-icon="ArrowRight"></i></button>
+      </div>
+    </section>
+    <div class="tools">
+      <button id="pause" class="round" aria-label="Pause motion"><i data-icon="Pause"></i></button>
+      <button id="tune" class="round" aria-expanded="false" aria-controls="adjust" aria-label="Adjust scene"><i data-icon="SlidersHorizontal"></i></button>
+      <button id="reset" class="round" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
+      <button id="save" class="round" aria-label="Save 4K image"><i data-icon="Download"></i></button>
+      <section id="adjust" hidden>
+        <div class="panelHead">Scene<button aria-label="Close settings" id="close"><i data-icon="X"></i></button></div>
+        <label>Glow<input id="glow" type="range" min="0" max="180" value="69"></label>
+        <label>Hue<input id="hue" type="range" min="-180" max="180" value="0"></label>
+        <label>Speed<input id="speed" type="range" min="10" max="250" value="100"></label>
+        <label>Full rotation<input id="spin" type="checkbox"></label>
+        <label hidden id="depth-row">Depth<input id="depth" type="range" min="10" max="220" value="100"></label>
+        <button id="defaults">Restore defaults</button>
+      </section>
+    </div>
+    <footer>
+      <div class="hint"><i data-icon="Move"></i>Drag to rotate<span></span><i data-icon="ScanSearch"></i><span id="zoomText">Scroll to zoom</span></div>
+      <nav aria-label="Flower collection"></nav>
+    </footer>
+    <div id="status" role="status" hidden></div>
+  </main>
+  <dialog aria-labelledby="uploadTitle">
+    <form method="dialog">
+      <div class="panelHead" id="uploadTitle">Import image<button aria-label="Close"><i data-icon="X"></i></button></div>
+      <p>Turn a photo into a rotating 3D point cloud. Calyx estimates depth from the silhouette and shading, then mirrors the back. A single object on a plain or transparent background works best.</p>
+      <label class="drop" id="drop"><input type="file" id="file" accept="image/*"><i data-icon="ImagePlus"></i><strong>Choose or drop an image</strong><small>Processed on this device</small></label>
+      <label>Remove plain background<input id="cut" type="checkbox" checked></label>
+      <p id="error" role="alert"></p>
+    </form>
+  </dialog>
+</body></html>
