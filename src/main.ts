@@ -26,11 +26,17 @@ import {
   ImageDown,
   GalleryHorizontalEnd,
   SkipForward,
+  Moon,
+  Brush,
+  Eraser,
+  Undo2,
 } from 'lucide'
 import { Vector2, type BufferGeometry } from 'three'
 import { grow, exhibits } from './garden'
 import { Stage } from './light'
-import { sculpt } from './photo'
+import { sculpt, restoreCutout } from './photo'
+import { prepare, pack, type Cutout } from './cutout'
+import { editCutout } from './editor'
 import { sat } from './particles'
 
 const icons = {
@@ -53,6 +59,10 @@ const icons = {
   ImageDown,
   GalleryHorizontalEnd,
   SkipForward,
+  Moon,
+  Brush,
+  Eraser,
+  Undo2,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -73,19 +83,17 @@ for (let i = 0; i < 19; i++) {
 }
 const nav = document.querySelector('nav')!
 const dialog = el('upload') as HTMLDialogElement
-let activePhoto: File | undefined,
-  activeCut = true
+let activePhoto: File | undefined, activeCutout: Cutout | undefined
 const canvas = el('garden') as HTMLCanvasElement
 const media = matchMedia('(prefers-reduced-motion: reduce)')
 // Keep the original specimen IDs stable in existing saved scenes.
-const order = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 6]
+const order = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 6]
 const buttons = order.map((i) => {
   const [title] = exhibits[i]
   const b = document.createElement('button')
   b.innerHTML = '<img alt="" src="./' + i + '.webp">' + title
   b.onclick = () => select(i)
-  if (i === 10 || i === 11)
-    b.setAttribute('aria-label', i === 10 ? 'Silent Princess' : 'Glowing Silent Princess')
+  if (i === 10) b.className = 'princess'
   b.setAttribute('aria-pressed', String(i === 0))
   nav.appendChild(b)
   return b
@@ -148,6 +156,18 @@ function reset() {
   tracking = false
   u.touch.value = 0
 }
+function moonlight(on: boolean) {
+  stage.moonlight = on
+  el('moonlight').setAttribute('aria-pressed', String(on))
+}
+el('moonlight').onclick = () => moonlight(!stage.moonlight)
+el('refine').onclick = () => {
+  if (!activeCutout) return
+  editCutout(activeCutout, (updated) => {
+    stage.replace(sculpt(updated))
+    activeCutout = updated
+  })
+}
 function select(id: number, model?: BufferGeometry) {
   if (index === id && !model) {
     reset()
@@ -155,9 +175,13 @@ function select(id: number, model?: BufferGeometry) {
   }
   tourTime = 0
   activePhoto = undefined
+  activeCutout = undefined
   index = id
   const custom = !!model
-  stage.moonlight = id === 11
+  moonlight(false)
+  el('moonlight').hidden = id !== 10
+  el('refine').hidden = !custom
+  el('latin').hidden = id === 10 || custom
   stage.replace(model ?? grow(id))
   input('depth').value = '100'
   cloud.scale.z = 1
@@ -374,7 +398,10 @@ el('keep').onclick = async () => {
       saved: Date.now(),
       thumbnail: poster.src,
       photo: activePhoto,
-      cut: activeCut,
+      cut: activeCutout?.method !== 'Original',
+      method: activeCutout?.method,
+      mask: activeCutout ? pack(activeCutout.mask) : undefined,
+      moonlight: stage.moonlight,
       specimen: index,
       zoom: stage.zoom,
       rotation: [cloud.rotation.x, cloud.rotation.y],
@@ -433,15 +460,22 @@ async function reopen(scene: Scene) {
   const info = el('library-status')
   info.textContent = 'Opening artwork…'
   try {
-    const model = scene.photo ? await sculpt(scene.photo, scene.cut) : undefined
+    const cutout = scene.photo
+      ? await restoreCutout(scene.photo, scene.cut, scene.mask, scene.method)
+      : undefined
+    const model = cutout ? sculpt(cutout) : undefined
     if (!library.open) {
       model?.dispose()
       return
     }
     tour(false)
-    select(scene.photo ? buttons.length : scene.specimen, model)
+    // Legacy specimen 11 was the glowing variant. A photo takes priority
+    // over numeric IDs because the collection has changed size over time.
+    const legacyGlow = !scene.photo && scene.specimen === 11
+    select(scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen, model)
+    moonlight(index === 10 && (scene.moonlight ?? legacyGlow))
     activePhoto = scene.photo
-    activeCut = scene.cut
+    activeCutout = cutout
     for (const id of rangeIds) input(id).value = scene.settings[id] ?? input(id).defaultValue
     input('spin').checked = scene.spin
     adjust()
@@ -475,7 +509,8 @@ async function showGallery() {
       const button = document.createElement('button')
       button.className = 'reopen'
       const label = document.createElement('strong')
-      label.textContent = scene.title
+      const oldName = !scene.photo && [10, 11].includes(scene.specimen) && scene.title === 'Silent Princess'
+      label.textContent = oldName ? exhibits[10][1] : scene.title
       const details = document.createElement('small')
       details.textContent =
         (scene.ascii ? 'ASCII' : 'Particles') + ' · ' + new Date(scene.saved).toLocaleDateString()
@@ -487,11 +522,11 @@ async function showGallery() {
       button.onclick = () => reopen(scene)
       const remove = document.createElement('button')
       remove.className = 'remove'
-      remove.title = 'Delete ' + scene.title
+      remove.title = 'Delete ' + label.textContent
       remove.setAttribute('aria-label', remove.title)
       remove.append(createElement(Trash2))
       remove.onclick = async () => {
-        if (!confirm('Remove “' + scene.title + '” from this gallery?')) return
+        if (!confirm('Remove “' + label.textContent + '” from this gallery?')) return
         try {
           await removeScene(scene.id)
           await showGallery()
@@ -512,29 +547,33 @@ el('import').onclick = () => {
   el('error').textContent = ''
   dialog.showModal()
 }
-let importing = false
+let importing: AbortController | undefined
+dialog.onclose = () => {
+  importing?.abort()
+  importing = undefined
+}
 async function load(file: File) {
-  if (importing) return
-  importing = true
-  el('error').textContent = 'Building your point cloud…'
+  importing?.abort()
+  const job = (importing = new AbortController())
+  const message = el('error')
+  message.textContent = 'Reading image…'
   try {
-    const cut = input('cut').checked
-    const geometry = await sculpt(file, cut)
-    if (!dialog.open) {
-      geometry.dispose()
-      return
-    }
+    const cutout = await prepare(file, input('cut').checked, job.signal, () => {
+      message.textContent = 'Finding the subject on this device…'
+    })
+    if (job.signal.aborted || !dialog.open) return
+    const geometry = sculpt(cutout)
     dialog.close()
     tour(false)
     select(buttons.length, geometry)
     activePhoto = file
-    activeCut = cut
-    status('Adjust depth in scene settings')
+    activeCutout = cutout
+    if (cutout.fallback) status('Subject detection unavailable. Use Edit cutout to refine the image.', 5000)
   } catch {
-    el('error').textContent = 'Could not read that image. Try a PNG, JPEG or WebP file.'
+    if (!job.signal.aborted) message.textContent = 'Could not read that image. Try a PNG, JPEG or WebP file.'
   } finally {
+    if (importing === job) importing = undefined
     input('file').value = ''
-    importing = false
   }
 }
 input('file').onchange = () => {
@@ -624,7 +663,7 @@ function frame(now: number) {
     if (tourTime >= 15) next(1)
   }
   last = now
-  if (savePanel.open || library.open) {
+  if (savePanel.open || library.open || dialog.open || el('editor').hasAttribute('open')) {
     stage.render(true)
     requestAnimationFrame(frame)
     return

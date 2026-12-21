@@ -42,9 +42,13 @@
         </div>
       </header>
       <section class="caption" aria-live="polite">
-        <div class="counter"><b id="index">01</b> <span></span> <span id="total">12</span></div>
+        <div class="counter"><b id="index">01</b> <span></span> <span id="total">11</span></div>
         <h1 id="name">Stargazer <br />Lily</h1>
         <div id="latin">Lilium orientalis</div>
+        <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
+          <i data-icon="Moon"></i>Moonlight
+        </button>
+        <button id="refine" class="caption-action" hidden><i data-icon="Brush"></i>Edit cutout</button>
         <div class="arrows">
           <button class="round" id="prev" title="Previous flower" aria-label="Previous flower">
             <i data-icon="ArrowLeft"></i>
@@ -121,15 +125,39 @@
         </div>
         <p>
           Turn a photo into a rotating 3D point cloud. Calyx estimates depth from the silhouette and shading,
-          then mirrors the back. A single object on a plain or transparent background works best.
+          then mirrors the back. Subject detection runs on this device. Use Edit cutout after import to refine
+          the result.
         </p>
         <label class="drop" id="drop"
           ><input type="file" id="file" accept="image/*" /><i data-icon="ImagePlus"></i
           ><strong>Choose or drop an image</strong><small>Processed on this device</small></label
         >
-        <label>Remove plain background<input id="cut" type="checkbox" checked /></label>
+        <label>Remove background<input id="cut" type="checkbox" checked /></label>
         <p id="error" role="alert"></p>
       </form>
+    </dialog>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <div class="panelHead" id="editor-title">
+        Edit cutout<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="switches" role="group" aria-label="Background removal">
+        <button data-method="Subject">Subject</button>
+        <button data-method="Edges">Edges</button>
+        <button data-method="Original">Original</button>
+      </div>
+      <div class="preview-area">
+        <canvas id="preview" aria-label="Paint on this cutout to erase or restore areas"></canvas>
+      </div>
+      <p id="editor-note" role="status"></p>
+      <div class="paint-controls">
+        <div class="switches" role="group" aria-label="Brush mode">
+          <button data-paint="0"><i data-icon="Eraser"></i>Erase</button>
+          <button data-paint="1"><i data-icon="Brush"></i>Restore</button>
+        </div>
+        <button id="undo" aria-label="Undo change" title="Undo change"><i data-icon="Undo2"></i></button>
+      </div>
+      <label>Brush size<input type="range" min="3" max="72" value="22" id="brush" /></label>
+      <button class="primary" id="apply">Apply cutout</button>
     </dialog>
     <dialog id="save-panel" aria-labelledby="saveTitle">
       <div class="panelHead" id="saveTitle">

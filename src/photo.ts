@@ -1,6 +1,9 @@
 import { Cloud, v, sat } from './particles'
 
-// Flood from the frame, preserving same-colored islands inside the subject.
+import { decode, unpack, type Cutout, type Method } from './cutout'
+
+// Old gallery entries stored only the cut checkbox. Recover their original
+// masks once so reopening a legacy view does not silently change its outline.
 function silhouette(rgba: Uint8ClampedArray, w: number, h: number, cut: boolean): Uint8Array {
   const n = w * h,
     mask = new Uint8Array(n)
@@ -64,18 +67,20 @@ function relief(mask: Uint8Array, w: number, h: number) {
   return d
 }
 
-export async function sculpt(file: File, cut: boolean) {
-  const bitmap = await createImageBitmap(file)
-  const scale = 960 / Math.max(bitmap.width, bitmap.height)
-  const canvas = document.createElement('canvas')
-  const w = (canvas.width = Math.max(2, Math.round(bitmap.width * scale)))
-  const h = (canvas.height = Math.max(2, Math.round(bitmap.height * scale)))
-  const ctx = canvas.getContext('2d')!
-  ctx.drawImage(bitmap, 0, 0, w, h)
-  bitmap.close()
-  const data = ctx.getImageData(0, 0, w, h).data
-  const mask = silhouette(data, w, h, cut),
-    d = relief(mask, w, h)
+export async function restoreCutout(
+  file: File,
+  cut: boolean,
+  bits?: Uint8Array,
+  method?: Method,
+): Promise<Cutout> {
+  const image = await decode(file)
+  const { data, w, h } = image
+  const mask = bits ? unpack(bits, w * h) : silhouette(data, w, h, cut)
+  return { image, mask, method: method ?? (cut ? 'Edges' : 'Original') }
+}
+
+export function sculpt({ image: { data, w, h }, mask }: Cutout) {
+  const d = relief(mask, w, h)
   let x0 = w,
     x1 = 0,
     y0 = h,
@@ -106,6 +111,8 @@ export async function sculpt(file: File, cut: boolean) {
     const f = d[i] / max
     const z = Math.sqrt(f * (2 - f)) * (1.08 + 0.91 * lum) * Math.min(1, max * unit * 0.78)
     const edge = sat(1 - d[i] / 6)
+    // Leave room for bloom without bleaching light fur or white petals.
+    color.multiplyScalar(1 - 0.27 * lum * lum)
     color.add(v(0.069, 0.054, 0.095)).addScaledVector(v(0.49, 0.39, 0.46), edge)
     for (let k = cloud.rand(); k < samples; k++) {
       const p = v(

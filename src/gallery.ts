@@ -7,6 +7,9 @@ export type Scene = {
   thumbnail: string
   photo?: File
   cut: boolean
+  mask?: Uint8Array
+  method?: import('./cutout').Method
+  moonlight?: boolean
   specimen: number
   zoom: number
   rotation: [number, number]

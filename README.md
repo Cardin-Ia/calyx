@@ -2,9 +2,9 @@
 
 An interactive digital herbarium built with TypeScript, Three.js and WebGL 2. [Open the garden](https://cardin-ia.github.io/calyx/).
 
-[![Glowing Silent Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
+[![Glowing Sleeping Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
 
-Explore ten flowers and a mixed bouquet. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess in daylight and glowing moonlight. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
+Explore ten flowers and a mixed bouquet. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Sleeping Princess with a **Moonlight** toggle beneath its name. The Sleeping Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
 
 - Drag to rotate, scroll or pinch to zoom, and touch or hover to scatter and illuminate particles.
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
@@ -36,11 +36,15 @@ Open **Save artwork** with the download icon. Both rendering styles work with bu
 
 The gallery uses IndexedDB on the site’s origin in this browser and device. There is no account or cross-device sync. Clearing site data, private browsing or browser storage eviction can remove saved views. Download anything you want to keep independently.
 
-![Silent Princess in ASCII mode](gallery/ascii.webp)
+![Sleeping Princess in ASCII mode](gallery/ascii.webp)
 
 ## Sculpt a photograph
 
-Choose **Import image** or drag a picture into the import dialog. A transparent PNG or isolated object against a solid background gives the cleanest outline. Uncheck background removal to keep the entire image. Adjust depth in scene settings after import.
+Choose **Import image** or drag a picture into the import dialog. Calyx preserves existing transparency, samples the entire border on solid backgrounds and detects the main subject in more complex photographs. Uncheck **Remove background** to keep the full frame.
+
+Use **Edit cutout** below the artwork name to review the result. Choose **Subject** for a photograph, **Edges** for an object against a plain color or **Original** to recover the entire image. A scene with several subjects may keep nearby objects. Brush over dimmed areas with **Restore** to bring them back, or use **Erase** to remove extra details. Use **Undo** to step back. **Apply cutout** rebuilds the model, and **Save to gallery** stores the edited outline with the original photo. Adjust depth in scene settings after import.
+
+The first use of subject detection downloads about 16 MB of runtime and model files from this site before compression. It runs in a local worker. If loading fails, Calyx keeps the original or uses edge removal. The brushes still work without the model.
 
 All processing happens locally. Calyx estimates shape using a silhouette distance field and shading, then creates a mirrored rear surface. This produces a stylized point-cloud sculpture. A single view cannot recover unseen details. Only images you save to the gallery persist across reloads. No image is sent to a server.
 
@@ -50,6 +54,7 @@ Use Node.js 22.12+ and npm.
 
 ```sh
 npm ci
+npm test
 npm run dev
 npm run build
 npm run preview
@@ -61,10 +66,15 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 
 - `src/garden.ts` and `src/particles.ts` generate geometry and bake lighting.
 - `src/light.ts` handles GPU animation, bloom and the ASCII atlas.
-- `src/photo.ts` handles local image reconstruction.
+- `src/photo.ts` handles local image reconstruction. `src/cutout.ts`, `src/subject.worker.ts` and `src/editor.ts` handle segmentation and brush edits.
 - `src/main.ts` coordinates controls, gestures and the gallery.
 - `src/music.ts` schedules procedural music using the Web Audio API.
 - `src/gallery.ts` and `src/export.ts` manage local persistence and image export.
 - `src/type.ts` and `src/micro.ts` supply the regular and ultra-dense character sets.
 
 Typography is Cormorant Garamond and Manrope via Fontsource. Interface icons are from Lucide.
+
+
+## Background removal credits
+
+Subject detection uses [U²-Net](https://github.com/xuebinqin/U-2-Net) by Xuebin Qin and colleagues, with the [U²-Netp ONNX weights distributed by rembg](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime). The unmodified model file has SHA-256 `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8`. License texts are included in [public/licenses](public/licenses).

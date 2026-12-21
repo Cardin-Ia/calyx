@@ -6,7 +6,8 @@
     "build": "tsc && vite build --base=./",
     "dev": "vite",
     "preview": "vite preview",
-    "deploy": "npm run build && gh-pages -d dist --nojekyll"
+    "deploy": "npm run build && gh-pages -d dist --nojekyll",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +16,7 @@
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "lucide": "^1.94.0",
+    "onnxruntime-web": "^1.22.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
