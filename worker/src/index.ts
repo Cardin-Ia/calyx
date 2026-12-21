@@ -62,7 +62,9 @@ export function parseRecipe(text: string) {
     notes: typeof notes === 'string' ? notes.replace(/<[^>]*>/g, ' ').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600) : '',
   }
 }
-export async function handle(request: Request, env: Env, deps: Deps = { fetch, now: Date.now }) {
+// Workers require fetch to be called unbound from any other object.
+const platform: Deps = { fetch: (input, init) => fetch(input, init), now: () => Date.now() }
+export async function handle(request: Request, env: Env, deps: Deps = platform) {
   const origin = cors(request.headers.get('origin'), env)
   const url = new URL(request.url)
   if (request.method === 'OPTIONS') {

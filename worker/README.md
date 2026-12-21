@@ -14,6 +14,23 @@ Calyx works fully without this. The Worker only lets visitors who opt in send a 
 - The provider order is Gemini, then Groq, then Workers AI. The Worker stops at the first valid recipe. Each provider has a 14 s timeout within a 30 s total, and `Retry-After` cooldowns are honoured. A 401 or 403 disables that provider. A safety refusal stops the chain. Output that fails Calyx's schema moves on to the next provider.
 - It never logs or stores request text. Keys are Worker secrets only.
 
+## Quickest setup: Groq key, nothing to install
+
+You need a free Cloudflare account (no card) and your Groq key. Keep the key out of chat, Git and the website.
+
+1. Sign in at https://dash.cloudflare.com and open **Workers & Pages → Create → Create Worker** (the *Hello World* starter). Name it `calyx-planner` and select **Deploy**.
+2. Select **Edit code**. Delete everything in `worker.js` and paste the whole of [`calyx-planner.bundle.js`](calyx-planner.bundle.js). To copy it, open the file on GitHub and use **Raw**. Select **Deploy**.
+3. Open the Worker's **Settings → Variables and Secrets** and add:
+   - `GROQ_API_KEY`, type **Secret**, value: your Groq key;
+   - `GROQ_ENABLED`, type **Text**, value `true`;
+   - `ALLOWED_ORIGINS`, type **Text**, value `https://cardin-ia.github.io`.
+
+   Save and deploy.
+4. Open `https://calyx-planner.<your-subdomain>.workers.dev/health`. It should show `{"providers":["Groq"],...}`.
+5. Send that `…workers.dev` address to whoever builds the site, or rebuild with `VITE_CALYX_PLANNER_URL=https://calyx-planner.<your-subdomain>.workers.dev/plan`. The address is public and contains no secret.
+
+Without the optional rate-limit and KV bindings, the Worker still applies `PER_IP_DAILY` and `DAILY_LIMIT` (defaults 20 and 200) on its own. Regenerate `calyx-planner.bundle.js` with `npm run bundle:worker` after changing `worker/src`.
+
 ## Set up (each step on free tiers)
 
 1. **Cloudflare (Workers Free).** Create an account at dash.cloudflare.com without adding a payment method. Confirm **Workers & Pages → Plans** shows *Free*. Workers AI's free allocation is 10,000 neurons per day. Check the current numbers at https://developers.cloudflare.com/workers-ai/platform/pricing/ before enabling it.
