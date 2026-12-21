@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" href="./calyx.svg" />
-    <script type="module" crossorigin src="./assets/index-CJT2TQm0.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BMLMmFWl.css">
+    <script type="module" crossorigin src="./assets/index-DtBB9piw.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CpwGfjTI.css">
   </head>
   <body>
     <main>
@@ -20,7 +20,13 @@
         aria-label="Interactive 3D flower. Drag to rotate and scroll or pinch to zoom."
       ></canvas>
       <header>
-        <div class="brand"><img src="./calyx.svg" alt="" />Calyx</div>
+        <div class="brand">
+          <img src="./calyx.svg" alt="" />Calyx
+          <button id="sound" aria-label="Play ambient synth" title="Play ambient synth" aria-pressed="false">
+            <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span id="soundText">Sound off</span>
+          </button>
+        </div>
         <div class="modes" role="group" aria-label="Rendering style">
           <button id="particles" aria-pressed="true">
             <svg viewBox="0 0 20 20" fill="currentColor" id="dots" aria-hidden="true"></svg>Particles
@@ -28,7 +34,12 @@
           <button id="ascii" aria-pressed="false"><i data-icon="CodeXml"></i>ASCII</button>
         </div>
         <div class="actions">
-          <button id="import"><i data-icon="Upload"></i><span>Import image</span></button>
+          <button id="collection" aria-label="My gallery" title="My gallery">
+            <i data-icon="Images"></i><span>Gallery</span>
+          </button>
+          <button id="import" aria-label="Import image" title="Import image">
+            <i data-icon="Upload"></i><span>Import image</span>
+          </button>
           <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="Maximize"></i></button>
         </div>
       </header>
@@ -57,7 +68,7 @@
           <i data-icon="SlidersHorizontal"></i>
         </button>
         <button id="reset" class="round" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
-        <button id="save" class="round" aria-label="Save 4K image"><i data-icon="Download"></i></button>
+        <button id="save" class="round" aria-label="Save artwork"><i data-icon="Download"></i></button>
         <section id="adjust" hidden>
           <div class="panelHead">
             Scene<button aria-label="Close settings" id="close"><i data-icon="X"></i></button>
@@ -65,10 +76,17 @@
           <label>Glow<input id="glow" type="range" min="0" max="180" value="69" /></label>
           <label>Hue<input id="hue" type="range" min="-180" max="180" value="0" /></label>
           <label>Speed<input id="speed" type="range" min="10" max="250" value="100" /></label>
+          <label id="type-row" hidden
+            >Glyph size<input id="glyph" type="range" min="1" max="4" step="1" value="1"
+          /></label>
           <label>Full rotation<input id="spin" type="checkbox" /></label>
           <label hidden id="depth-row"
             >Depth<input id="depth" type="range" min="10" max="220" value="100"
           /></label>
+          <section id="mix" hidden>
+            <label>Volume<input id="volume" type="range" min="0" max="100" value="40" /></label>
+            <button id="remix"><i data-icon="Shuffle"></i>New mix</button>
+          </section>
           <button id="defaults">Restore defaults</button>
         </section>
       </div>
@@ -81,7 +99,7 @@
       </footer>
       <div id="status" role="status" hidden></div>
     </main>
-    <dialog aria-labelledby="uploadTitle">
+    <dialog id="upload" aria-labelledby="uploadTitle">
       <form method="dialog">
         <div class="panelHead" id="uploadTitle">
           Import image<button aria-label="Close"><i data-icon="X"></i></button>
@@ -97,6 +115,36 @@
         <label>Remove plain background<input id="cut" type="checkbox" checked /></label>
         <p id="error" role="alert"></p>
       </form>
+    </dialog>
+    <dialog id="save-panel" aria-labelledby="saveTitle">
+      <div class="panelHead" id="saveTitle">
+        Save artwork<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="sample">
+        <img id="poster" alt="Current scene" /><label
+          >Artwork name<input type="text" id="art-name" maxlength="64" autocomplete="off"
+        /></label>
+      </div>
+      <button id="keep" class="primary"><i data-icon="BookmarkPlus"></i>Save to gallery</button>
+      <small>Reopen this 3D view in this browser on this device. Your original upload stays here too.</small>
+      <div class="export-row">
+        <select id="resolution" aria-label="Image resolution">
+          <option value="3840">4K PNG</option>
+          <option value="7680">8K PNG</option>
+        </select>
+        <button id="download" class="secondary"><i data-icon="Download"></i>Download</button>
+      </div>
+      <button class="secondary" id="share" hidden><i data-icon="Share"></i>Share or save to Photos</button>
+      <button class="secondary" id="original" hidden><i data-icon="ImageDown"></i>Download original</button>
+      <p role="status" class="feedback" id="saving"></p>
+    </dialog>
+    <dialog id="library" aria-labelledby="galleryTitle">
+      <div class="panelHead" id="galleryTitle">
+        My gallery<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <p>Saved in this browser. Clearing site data removes these artworks. Download a copy to keep it.</p>
+      <div id="entries"></div>
+      <p role="status" class="feedback" id="library-status"></p>
     </dialog>
   </body>
 </html>
