@@ -24,13 +24,11 @@ For custom geometry and visual review, open **Create → Design with Gemini**. G
 
 The browser sends the key in a header directly to Google, with the description, the current recipe for edits (including card text), the optional review render and any separate Gemini attachment resized to at most 896 pixels. Google's free tier may use submissions for training. Use non-sensitive material. The regular plant photo picker, imported photos and saved photo layers stay local. The existing hosted text planner is independent of personal Gemini mode.
 
-Custom membranes use two cubic Bézier edges, variable thickness, ribbing and arch. Motion controls include float, follow, spin, orbit, pulse and wave. The renderer accepts bounded numbers and known animation types only. Unfamiliar subjects can still be approximate. **Imagine anything** provides a separate image-based option when the subject is hard to build from parts.
+Custom membranes use two cubic Bézier edges, variable thickness, ribbing and arch. Motion controls include float, follow, spin, orbit, pulse and wave. The renderer accepts bounded numbers and known animation types only. Unfamiliar subjects can still be approximate.
 
 ## Other ways to create
 
 **Create → Grow design** builds editable geometry. Try “a ruby-throated hummingbird beside a pink lily”, “a monarch butterfly”, “two koi” or “a glowing blue jellyfish”. Select **Edit description** and try “make the wings longer and blue”. The browser runs the wildlife models locally. Descriptions that ask for custom petal shapes use the flexible flower generator.
-
-**Create → Imagine anything → Generate with AI Horde** sends the description to [AI Horde](https://aihorde.net/) using its public anonymous tier. This is a separate opt-in from online scene planning. Treat prompts and images as public. Volunteers see the prompt and anonymous generations are shared with LAION. No source photo, card or prior scene is attached. There are no usage charges. Availability varies and the queue can take over half an hour. Close Create to keep exploring. Leave the tab open and return to Create to open the result before it expires. Save to gallery to keep it. Each request creates a fresh image. The resulting sculpture has the same depth, cutout, ASCII and PNG options as an imported photograph.
 
 **Scene controls** include density, point size, drift and pointer attraction or repulsion. Attract / repel pulls points inward at negative values. Drift at zero gathers particles back into the original shape. [Gather by DAO](https://gather.be-of-dao.com/) inspired the depth and particle controls.
 

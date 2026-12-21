@@ -110,5 +110,5 @@ export async function directPlan(o: Options) {
     }
     return { recipe, review: '' }
   }
-  throw Error('Gemini returned an incomplete design twice. Try a simpler subject or Imagine anything.')
+  throw Error('Gemini returned an incomplete design twice. Try a simpler subject.')
 }

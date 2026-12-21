@@ -250,7 +250,7 @@
       <div class="panelHead" id="design-title">
         Create<button data-close aria-label="Close"><i data-icon="X"></i></button>
       </div>
-      <p>Describe a plant, animal or scene. Grow design builds editable 3D models. Use Gemini for custom geometry and visual review, or Imagine anything for a particle image.</p>
+      <p>Describe a plant, animal or scene. Grow design builds editable 3D models. Use Gemini for custom geometry and visual review.</p>
       <input type="file" accept="image/*" id="reference" hidden />
       <div class="reference-row">
         <canvas id="preview-plant" width="224" height="224" hidden></canvas
@@ -280,14 +280,6 @@
         <small>Google receives the description, any file attached here, the scene recipe including card text when continuing, and a preview if review is on. Free-tier data may be used for training. Review and repairs use additional free quota.</small>
         <button type="button" class="secondary" id="gem-start">Create with Gemini</button>
         <small role="status" id="gem-report"></small>
-      </details>
-      <details id="dream">
-        <summary id="dream-label">Imagine anything · AI image to 3D</summary>
-        <small>For subjects beyond the built-in models, generate an image from the description above. Calyx estimates depth locally and approximates the back. Save the result to your gallery.</small>
-        <small>Free community queue · waits can exceed 30 minutes. Your prompt goes to AI Horde volunteers and anonymous images are shared with LAION. Treat both as public. Avoid private details.</small>
-        <button type="button" class="secondary" id="dream-start">Generate with AI Horde</button>
-        <small id="dream-state" role="status"></small>
-        <button type="button" id="dream-cancel" hidden>Discard request</button>
       </details>
       <div id="ideas">
         <button id="stardust">A floating translucent golden lotus containing a miniature galaxy, with shooting stars orbiting its petals and glowing butterflies that follow my cursor</button>

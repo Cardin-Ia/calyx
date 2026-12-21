@@ -1,6 +1,5 @@
 import { directPlan } from './gemini'
 import { isWildlife } from './part'
-import * as horde from './horde'
 import './studio.css'
 import { paintCard } from './ornaments'
 import { fonts } from './arrangement'
@@ -663,7 +662,6 @@ async function reopen(scene: Scene) {
       )
     moonlight(index === 10 && (scene.moonlight ?? legacyGlow))
     activePhoto = scene.photo
-    if (scene.photo?.name === 'Calyx-dream.webp') el('name').textContent = 'AI sculpture'
     activeCutout = cutout
     applyView(scene)
     fillNote(scene.note)
@@ -754,7 +752,6 @@ async function load(file: File) {
     tour(false)
     select(buttons.length, geometry)
     activePhoto = file
-    if (file.name === 'Calyx-dream.webp') el('name').textContent = 'AI sculpture'
     activeCutout = cutout
     if (neural)
       status(
@@ -979,116 +976,7 @@ function swatches() {
     tray.append(label)
   }
 }
-// Keep a single free generation alive while the visitor explores other scenes.
-// Loading the result is always explicit and cannot replace work in progress.
-const dream = el('dream') as HTMLDetailsElement
-const dreamButton = input('dream-start'),
-  cancelDream = input('dream-cancel')
-const dreamState = el('dream-state')
-let jobId = '',
-  ready: File | undefined,
-  pending = false,
-  timer = 0,
-  failures = 0
-function refreshDream() {
-  dreamButton.textContent = ready ? 'Open sculpture' : jobId ? 'Generating…' : 'Generate with AI Horde'
-  dreamButton.disabled = pending || (!!jobId && !ready) || (!ready && !description.value.trim())
-  cancelDream.hidden = !jobId
-}
-function clearDream() {
-  window.clearTimeout(timer)
-  jobId = ''
-  ready = undefined
-  failures = 0
-  try {
-    sessionStorage.removeItem('calyx-job')
-  } catch {}
-  refreshDream()
-}
-async function pollDream(id: string) {
-  if (id !== jobId) return
-  try {
-    const state = await horde.check(id)
-    if (jobId !== id) return
-    if (state.faulted) {
-      clearDream()
-      dreamState.textContent = 'The worker could not complete this design.'
-      return
-    }
-    if (state.done) {
-      const file = await horde.result(id)
-      if (id !== jobId) return
-      ready = file
-      dreamState.textContent = 'Image ready. Open it to estimate depth and sculpt the particles.'
-      el('dream-label').textContent = 'Your AI image is ready'
-      status('AI image ready · Open Create to view', 6000)
-      refreshDream()
-      return
-    }
-    failures = 0
-    const seconds = Number(state.wait_time) || 0
-    dreamState.textContent =
-      (state.processing ? 'Rendering…' : 'In queue · ' + state.queue_position + ' ahead') +
-      (seconds ? ' · about ' + Math.ceil(seconds / 60) + ' min' : '') +
-      '. You can close Create and keep exploring.'
-    timer = window.setTimeout(() => pollDream(id), seconds > 100 ? 15000 : 5000)
-  } catch (e) {
-    if (id !== jobId) return
-    const message = e instanceof Error ? e.message : 'Queue unavailable.'
-    if (++failures >= 4 || /expired|usable|host|data/.test(message)) {
-      clearDream()
-      dreamState.textContent = message
-      return
-    }
-    dreamState.textContent = 'Waiting for AI Horde to reconnect…'
-    timer = window.setTimeout(() => pollDream(id), 20000)
-  }
-}
-cancelDream.onclick = () => {
-  const id = jobId
-  clearDream()
-  el('dream-label').textContent = 'Imagine anything · AI image to 3D'
-  dreamState.textContent = 'Discarded.'
-  if (id) void horde.cancel(id)
-}
-dreamButton.onclick = async () => {
-  if (ready) {
-    const file = ready
-    clearDream()
-    designer.close()
-    el('dream-label').textContent = 'Imagine anything · AI image to 3D'
-    dreamState.textContent = ''
-    dialog.showModal()
-    input('neural-depth').checked = true
-    input('cut').checked = true
-    await load(file)
-    return
-  }
-  if (pending || jobId || !description.value.trim()) return
-  pending = true
-  refreshDream()
-  dreamState.textContent = 'Requesting a free generation…'
-  try {
-    jobId = await horde.submit(description.value.trim())
-    try {
-      sessionStorage.setItem('calyx-job', jobId)
-    } catch {}
-    void pollDream(jobId)
-  } catch (e) {
-    dreamState.textContent = e instanceof Error ? e.message : 'Generation unavailable.'
-  } finally {
-    pending = false
-    refreshDream()
-  }
-}
-try {
-  jobId = sessionStorage.getItem('calyx-job') || ''
-} catch {}
-if (jobId) void pollDream(jobId)
-refreshDream()
-
 function summarize() {
-  refreshDream()
   swatches()
   const text = description.value.trim()
   const d = design(text)
@@ -1124,7 +1012,6 @@ const photoHelp = el('plant-help').textContent
 const promptBusy = (busy: boolean) => {
   geminiPanel.inert = busy
   input('continue').disabled = busy
-  dream.inert = busy
   description.disabled =
     input('generate').disabled =
     input('ai').disabled =
@@ -1210,7 +1097,6 @@ el('create').onclick = el('revise').onclick = (event) => {
       : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
   summarize()
   geminiPanel.open = !!privateKey
-  dream.open = !!jobId
   designer.showModal()
 }
 input('continue').onchange = () => {
@@ -1525,8 +1411,7 @@ async function composeScene(text: string) {
       via = 'Designed by AI · ' + reply.provider + (reply.cached ? ' (saved)' : '')
     } else if (reply.reason === 'invalid' && !recipe && !local.simple) {
       el('recipe').textContent =
-        'The 3D plan missed the subject. Try Imagine anything for an AI image sculpture.'
-      suggestDream()
+        'The 3D plan missed the subject. Try a simpler description.'
       return true
     } else if (reply.reason === 'refused') {
       el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
@@ -1537,23 +1422,17 @@ async function composeScene(text: string) {
         (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') +
         ' · Planned on this device'
   }
-  function suggestDream() {
-    dream.open = true
-    dream.scrollIntoView({ block: 'nearest' })
-  }
   // Never substitute something else for a subject the device cannot model.
   if (local.skipped.length && !online.checked && onlineAvailable()) {
     el('recipe').textContent =
       'Calyx can’t model “' +
       local.skipped.join('”, “') +
-      '” locally. Try Imagine anything for an image sculpture or AI design online for editable parts.'
-    suggestDream()
+      '” from built-in parts.'
     online.closest('label')!.classList.add('nudge')
     return true
   }
   if (!recipe) {
     if (local.simple) return false
-    suggestDream()
     el('recipe').textContent =
       'Calyx cannot build “' +
       (local.skipped[0] ?? text) +

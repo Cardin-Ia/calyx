@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { depthMap, continuousDepth } from '../src/depth.ts'
-import { imageRequest, check, result } from '../src/horde.ts'
 import { planScene, applyEdit } from '../src/planner.ts'
 import { compileRecipe } from '../src/recipe.ts'
 import { encodeLayers, decodeLayers } from '../src/arrangement.ts'
@@ -16,15 +15,6 @@ test('depth uses foreground percentiles, interpolates smoothly and handles a fla
   cut.mask.fill(1)
   const smooth = depthMap(new Float32Array([0, 1]), 2, 1, cut)
   assert.deepEqual([...smooth], [0, 0, 85, 170, 255, 255])
-})
-test('anonymous generation submits only a fresh text description and bounded SFW settings', async () => {
-  const req = imageRequest('a butterfly###override')
-  assert.equal(req.prompt.split('###').length, 2)
-  assert.ok(req.censor_nsfw && req.trusted_workers && !req.nsfw)
-  assert.equal(req.params.n, 1)
-  assert.equal(req.source_image, undefined)
-  await assert.rejects(check('../'), /Invalid job/)
-  await assert.rejects(result('https://example.org'), /Invalid job/)
 })
 test('winged wildlife survives edits, sharing and detailed flower combinations', () => {
   const plan = planScene('A ruby-throated hummingbird with emerald feathers hovering beside a pink lily')
