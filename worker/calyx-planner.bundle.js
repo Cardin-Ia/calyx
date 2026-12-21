@@ -23,6 +23,11 @@ material: ${t.join(`, `)}. part.fx is a bit mask of animated effects: ${n.map((e
 Other kinds: flower (a procedurally grown plant from a vivid English "prompt"; useful for leafy plants and grasses), vase
 (style 0 porcelain, 1 fluted glass, 2 amphora), holder (wraps: 0 lace, 1 silver, 2 pleated paper, 3 brown kraft, 4 cellophane),
 ribbon (0 satin, 1 velvet, 2 double bow), card (message in "text"), charm (0 heart, 1 star, 2 pearls).
+Craft: aim for richness, typically 10-32 pieces. Organic forms curve: give sweeps 4-8 path points that bend, twist and taper
+(tentacles ripple, stems arch, branches fork into smaller sweeps). Model domes, bells, cups and shells with revolve or shell
+profiles rather than solid ellipsoids, layer translucent materials for depth, add small secondary details (veins as thin
+sweeps, eyes, highlights, textures as clusters), and vary sizes and angles so nothing looks stamped. Check the silhouette
+from the side and back before answering.
 Placement: parent + anchor (base, mouth, floor, front, top, center) + attach for contact, "at" offsets [x,y,z], rot
 [pitch, yaw, roll] in degrees, scale 0.12-2, count repeats a node (max 24). Up to 32 pieces in total including repeats: use
 as many as the subject needs. Give every node a unique short lowercase id and a plain "name" the user can refer to later.
