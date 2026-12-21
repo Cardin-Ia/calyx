@@ -1,0 +1,198 @@
+import * as T from 'three'
+import { Cloud, rgb, v } from './particles'
+
+const vertexShader = `
+attribute vec3 tint;
+attribute vec2 info;
+varying vec3 col;
+varying float spark;
+uniform float time, pixels, scatter, touch, breeze;
+uniform vec2 pointer;
+uniform float aspect;
+void main(){
+  vec3 p = position;
+  float seed = info.y*135.68;
+  float sway = sin(1.25*time+p.y*.83+p.z*.5);
+  p.x += .044*sway*breeze;
+  p.y += .029*sin(time+p.x*1.9)*breeze;
+  p.z += .054*sin(time*.97+p.y*2.+p.x)*breeze;
+  vec3 noise = vec3(sin(seed),cos(seed*9.),cos(seed*5.+time));
+  float dust = smoothstep(.962,1.,info.y);
+  p += noise*(scatter*4.+dust*.43*(.65+.35*sway)*breeze);
+  vec4 eye = modelViewMatrix*vec4(p,1.);
+  vec4 clip = projectionMatrix*eye;
+  vec2 delta = (clip.xy/clip.w-pointer)*vec2(aspect,1.);
+  float glow = exp(-dot(delta,delta)*27.)*touch;
+  eye.xy += (delta*1.22+noise.xy*.17*(.2+dust))*glow;
+  eye.z += glow*.23;
+  gl_Position = projectionMatrix*eye;
+  spark = step(info.x,0.);
+  float light = .95+.05*sin(seed+time*2.6)+glow*.43;
+  col = tint*light+vec3(.24,.103,.051)*glow;
+  float size = pixels*abs(info.x)*20./(-eye.z);
+  float shine = pow(max(0.,sin(time*2.+seed)),6.);
+  col += spark*(.32+shine)*vec3(1.,.85,.75);
+  gl_PointSize = max(1., size*(1.+spark*(3.+shine*7.)));
+}`
+const fragmentShader = `
+varying vec3 col;
+varying float spark;
+void main(){
+  vec2 q = abs(gl_PointCoord*2.-1.);
+  float r = length(q);
+  if(r>1.)discard;
+  float intensity = 1.-smoothstep(.66,1.,r);
+  if(spark>.5)intensity = exp(-r*5.)+pow(1.-min(q.x,q.y),19.)*(1.-r);
+  if(intensity<.065)discard;
+  gl_FragColor = vec4(col,intensity);
+}`
+const plane = `varying vec2 coord;
+void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`
+const blur = `
+uniform sampler2D source;
+uniform vec2 stepSize;
+varying vec2 coord;
+void main(){
+  vec3 c=texture2D(source,coord).rgb*.227;
+  c += (texture2D(source,coord+stepSize*1.385).rgb+texture2D(source,coord-stepSize*1.385).rgb)*.316;
+  c += (texture2D(source,coord+stepSize*3.231).rgb+texture2D(source,coord-stepSize*3.231).rgb)*.0705;
+  gl_FragColor=vec4(c,1.);
+}`
+const composite = `
+uniform sampler2D sceneTex,halo,mist,glyphs;
+uniform float bloom,hue,ascii,grain,cutout;
+uniform vec2 res, cell;
+varying vec2 coord;
+vec3 hueShift(vec3 c){
+  vec3 k=normalize(vec3(1.));
+  return max(vec3(0.),c*cos(hue)+cross(k,c)*sin(hue)+k*dot(k,c)*(1.-cos(hue)));
+}
+void main(){
+  vec2 p=coord;
+  vec3 c=texture2D(sceneTex,p).rgb;
+  if(ascii>.5){
+    vec2 st=p*res/cell;
+    vec2 center=(floor(st)+.5)*cell/res;
+    vec3 a=texture2D(sceneTex,center).rgb;
+    vec3 b=texture2D(halo,center).rgb;
+    vec3 base=mix(a,b,.56);
+    float lum=dot(base,vec3(.36,.51,.13));
+    float index=clamp(floor(pow(lum,.72)*15.),0.,15.);
+    vec2 uv=(vec2(index,0.)+fract(st)*.96+.02)/vec2(16.,1.);
+    float ink=textureLod(glyphs,uv,1.0).a;
+    c=base*ink*2.23;
+  }
+  vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
+  vec3 color = hueShift(c+aura*bloom*(1.-.65*ascii));
+  float alpha = cutout>.5?smoothstep(.012,.25,max(color.r,max(color.g,color.b))):1.;
+  float n=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+  vec2 uv=(p-.5)*vec2(res.x/res.y,1.);
+  vec3 bg=vec3(.018,.014,.031)+grain*(n-.5)*.014+vec3(.083,.021,.055)*exp(-dot(uv,uv)*6.);
+  gl_FragColor=vec4(color+bg*(1.-cutout),alpha);
+}`
+function atlas(){
+  const canvas=document.createElement('canvas')
+  canvas.width=32*16;canvas.height=48
+  const ctx=canvas.getContext('2d')!
+  ctx.fillStyle='white';ctx.font='bold 44px monospace';ctx.textAlign='center'
+  Array.from(' .:;+*=coxs%#8&@').forEach((g,i)=>ctx.fillText(g,i*32+16,38))
+  return new T.CanvasTexture(canvas)
+}
+function stars(){
+  const c=new Cloud()
+  for(let i=0;i<2900;i++){
+    const p=v(c.jitter()*11,c.jitter()*6,c.jitter()*5-2)
+    const color=rgb(0xff7396).lerp(rgb(0xffeba7),c.rand())
+    c.put(p,color,c.rand()<.03?-c.rand()*.73:.21+.8*c.rand(),.08+Math.pow(c.rand(),5)*.86)
+  }
+  return c.geometry()
+}
+export class Stage {
+  renderer:T.WebGLRenderer
+  camera=new T.PerspectiveCamera(25,1,.1,75)
+  scene=new T.Scene()
+  cloud:T.Points
+  pollen:T.Points
+  target=new T.WebGLRenderTarget(1,1)
+  buffers=Array.from({length:4},()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false}))
+  uniforms={
+    time:{value:0},pixels:{value:1},touch:{value:0},breeze:{value:1},aspect:{value:1},
+    scatter:{value:0},pointer:{value:new T.Vector2(-3,-3)}
+  }
+  composite={
+    sceneTex:{value:this.target.texture},halo:{value:this.buffers[1].texture},mist:{value:this.buffers[3].texture},
+    glyphs:{value:atlas()}, res:{value:new T.Vector2()},cell:{value:new T.Vector2()},
+    bloom:{value:.69},hue:{value:0},ascii:{value:0},grain:{value:1},cutout:{value:0}
+  }
+  bloomPass=new T.ShaderMaterial({vertexShader:plane,fragmentShader:blur,uniforms:{
+    stepSize:{value:new T.Vector2()},source:{value:this.target.texture}}})
+  finalPass=new T.ShaderMaterial({vertexShader:plane,fragmentShader:composite,uniforms:this.composite,transparent:true})
+  quad=new T.Mesh(new T.PlaneGeometry(2,2),this.bloomPass)
+  height=9
+  width=9
+  offsetY=0
+  offsetX=0
+  zoom=1
+  constructor(canvas:HTMLCanvasElement, geometry:T.BufferGeometry){
+    this.renderer=new T.WebGLRenderer({canvas,alpha:true,powerPreference:'high-performance'})
+    this.camera.position.z=20
+    this.quad.frustumCulled=false
+    const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:this.uniforms,transparent:true})
+    this.cloud=new T.Points(geometry,material)
+    this.cloud.rotation.order='YXZ'
+    const backdrop=material.clone()
+    backdrop.uniforms={...this.uniforms,touch:{value:0},scatter:{value:0}}
+    backdrop.depthWrite=false
+    this.pollen=new T.Points(stars(),backdrop)
+    this.pollen.renderOrder=-1
+    this.scene.add(this.cloud,this.pollen)
+  }
+  replace(geometry:T.BufferGeometry){
+    this.cloud.geometry.dispose()
+    this.cloud.geometry=geometry
+  }
+  resize(w:number,h:number,dpr:number,viewHeight:number,offsetX=0,offsetY=0){
+    this.height=viewHeight
+    this.width=viewHeight*w/h
+    this.offsetX=offsetX
+    this.offsetY=offsetY
+    this.camera.aspect=w/h
+    this.camera.fov=2*Math.atan(viewHeight/40)*180/Math.PI
+    this.renderer.setSize(Math.round(w*dpr),Math.round(h*dpr),false)
+    const {width,height}=this.renderer.domElement
+    this.target.setSize(width,height)
+    this.buffers.forEach((b,i)=>{
+      const div=i<2?3:10
+      b.setSize(Math.ceil(width/div),Math.ceil(height/div))
+    })
+    this.composite.res.value.set(width,height)
+    this.composite.cell.value.set(5.8,8.7).multiplyScalar(dpr*Math.min(1.2,Math.max(.82,w/1430)))
+    this.uniforms.aspect.value=w/h
+  }
+  render(){
+    const {renderer:r,camera,uniforms:u,composite:c}=this
+    camera.zoom=this.zoom
+    camera.updateProjectionMatrix()
+    camera.projectionMatrix.elements[8]=-this.offsetX*2
+    camera.projectionMatrix.elements[9]=this.offsetY*2
+    const size=this.target.height/this.height
+    u.pixels.value=Math.max(1.46,Math.min(8,size*.024*Math.pow(this.zoom,.69)))
+    this.pollen.rotation.z=u.time.value*.006
+    this.pollen.position.y=.34*Math.sin(u.time.value*.33)
+    r.setRenderTarget(this.target)
+    r.render(this.scene,camera)
+    this.quad.material=this.bloomPass
+    for(let i=0;i<4;i++){
+      const out=this.buffers[i],horiz=i%2===0
+      const scale=i>=2?1.84:1.21
+      this.bloomPass.uniforms.source.value=i===0?this.target.texture:this.buffers[i-1].texture
+      this.bloomPass.uniforms.stepSize.value.set(horiz?scale/out.width:0,horiz?0:scale/out.height)
+      r.setRenderTarget(out)
+      r.render(this.quad,camera)
+    }
+    c.cutout.value=Number(!this.pollen.visible)
+    this.quad.material=this.finalPass
+    r.setRenderTarget(null)
+    r.render(this.quad,camera)
+  }
+}

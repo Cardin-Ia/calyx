@@ -1,0 +1,26 @@
+{
+  "name": "calyx",
+  "version": "1.0.0",
+  "description": "An interactive digital herbarium rendered in particles and ASCII.",
+  "scripts": {
+    "build": "tsc && vite build --base=./",
+    "dev": "vite",
+    "preview": "vite preview",
+    "deploy": "npm run build && gh-pages -d dist --nojekyll"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "lucide": "^1.94.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "gh-pages": "^6.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
