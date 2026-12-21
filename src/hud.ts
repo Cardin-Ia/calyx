@@ -5,7 +5,7 @@ import type { Layer } from './arrangement'
 // brackets at its anchor; its label sits in a column beside the scene on a
 // hairline leader, with its number, name and live coordinates. The names are
 // the ones conversational edits understand ("make the lantern brighter").
-type Mark = { object: T.Object3D; local: T.Vector3; node: HTMLElement; label: HTMLElement; coords: HTMLElement; x: number; y: number; side: number }
+type Mark = { object: T.Object3D; local: T.Vector3; node: HTMLElement; label: HTMLElement; coords: HTMLElement; x: number; y: number; side: number; follower: boolean }
 let marks: Mark[] = []
 let lines: SVGSVGElement | undefined
 let scene: { object: T.Object3D; center: T.Vector3; radius: number } | undefined
@@ -40,17 +40,24 @@ export function setTrackers(root: HTMLElement, objects: T.Object3D[], layers: La
     const sphere = new T.Box3().setFromObject(parent).getBoundingSphere(new T.Sphere())
     scene = { object: parent, center: parent.worldToLocal(sphere.center.clone()), radius: sphere.radius }
   }
+  const nameOf = (i: number) => (layers[i]?.name ?? layers[i]?.part?.shape ?? layers[i]?.kind ?? 'piece').toUpperCase()
   marks = objects.map((object, i) => {
-    const l = layers[i]
+    // Consecutive repeats of one piece share a single label: "02–13 · TENTACLE ×12".
+    const name = nameOf(i)
+    const follower = i > 0 && nameOf(i - 1) === name
+    let last = i
+    while (last + 1 < objects.length && nameOf(last + 1) === name) last++
     const node = document.createElement('div')
     node.className = 'tracker'
     const label = document.createElement('span')
     label.className = 'tracker-label'
-    label.textContent = String(i + 1).padStart(2, '0') + ' · ' + (l?.name ?? l?.part?.shape ?? l?.kind ?? 'piece').toUpperCase()
+    label.hidden = follower
+    const pad = (n: number) => String(n + 1).padStart(2, '0')
+    label.textContent = (last > i ? pad(i) + '–' + pad(last) : pad(i)) + ' · ' + name + (last > i ? ' ×' + (last - i + 1) : '')
     const coords = document.createElement('small')
     label.append(coords)
     root.append(node, label)
-    return { object, local: anchor(object), node, label, coords, x: 0, y: 0, side: 1 }
+    return { object, local: anchor(object), node, label, coords, x: 0, y: 0, side: 1, follower }
   })
 }
 export function clearTrackers(root: HTMLElement) {
@@ -79,13 +86,14 @@ export function updateTrackers(camera: T.Camera, width: number, height: number) 
     m.x = p.x
     m.y = p.y
     m.side = 1
-    m.node.hidden = m.label.hidden = !p.front
+    m.node.hidden = !p.front
+    m.label.hidden = !p.front || m.follower
     m.coords.textContent = sign(world.x) + ' ' + sign(world.y) + ' ' + sign(world.z)
   }
   // Stack labels on each side, at least one label height apart.
   const paths: string[] = []
   for (const side of [0, 1]) {
-    const group = marks.filter((m) => m.side === side && !m.node.hidden).sort((a, b) => a.y - b.y)
+    const group = marks.filter((m) => m.side === side && !m.label.hidden).sort((a, b) => a.y - b.y)
     let floor = -Infinity
     for (const m of group) {
       const y = Math.max(m.y, floor + 30)
