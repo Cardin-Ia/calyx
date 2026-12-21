@@ -28,6 +28,9 @@ async function one(browser, prompt) {
     }
     let s = await until((s) => s.accept || s.failed || (!s.maker && !s.open), 100000)
     if (!s.accept) throw Error(s.failed ? s.text : 'Not routed to the 3D models')
+    // Keep the picture now, so a run that stops at the 3D step still shows what was drawn.
+    const drawn = await page.evaluate(async () => { const b = await (await fetch(document.getElementById('maker-picture').src)).blob(); return new Promise((f) => { const x = new FileReader(); x.onload = () => f({ type: b.type, data: x.result.split(',')[1] }); x.readAsDataURL(b) }) })
+    fs.writeFileSync(path.join(dir, 'reference.' + (drawn.type.split('/')[1] || 'png')), Buffer.from(drawn.data, 'base64'))
     if (process.env.PICTURE_ONLY) await page.locator('#maker').screenshot({ path: path.join(dir, 'panel.png') })
     else {
       await page.click('#maker-accept')

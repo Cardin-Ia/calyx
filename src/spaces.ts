@@ -111,12 +111,17 @@ export function explain(error: unknown): SpaceError {
         : hours
           ? 'in ' + hours + ' h ' + minutes + ' min'
           : 'in ' + Math.max(1, minutes) + ' min'
-    const need = text.match(/(\d+)s requested vs\.? (\d+)s left/i)
+    // Free accounts have a daily count of runs as well as seconds. Older Spaces
+    // report the count as “0s left. Try again in 0:00:00”.
+    const runs = /runs limit|vs\.? 0s left\)?\.? try again in 0:00:00/i.test(text)
+    const need = !runs && text.match(/(\d+)s requested vs\.? (\d+)s left/i)
     return new SpaceError(
       'quota',
       need
         ? 'Not enough free Hugging Face GPU time: this step reserves ' + need[1] + ' seconds and ' + need[2] + ' are left.'
-        : 'Your free Hugging Face GPU time is used up for now.',
+        : runs
+          ? 'You have used all your free Hugging Face runs for today. A 3D model takes two: one for the picture, one for the shape.'
+          : 'Your free Hugging Face GPU time is used up for now.',
       retry,
     )
   }

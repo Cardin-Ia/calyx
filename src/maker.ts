@@ -66,8 +66,8 @@ export function setupMaker(host: Host) {
       say(
         e.message +
           (e.kind === 'quota'
-            ? (e.retry ? ' Try again ' + e.retry + '.' : ' It refills 24 hours after you first used it.') +
-              (account() ? '' : ' Signing in with a free Hugging Face account gives you more.')
+            ? (e.retry ? ' Try again ' + e.retry + '.' : ' Try again tomorrow.') +
+              (account() ? '' : ' Signing in with a free Hugging Face account gives you more GPU time.')
             : e.kind === 'cancelled'
               ? ''
               : e.kind === 'refused'
@@ -175,8 +175,8 @@ export function setupMaker(host: Host) {
   function identity() {
     const a = account()
     el('maker-who').textContent = a
-      ? 'Signed in as ' + a.name + '. Models use your own free daily GPU time, enough for a few a day.'
-      : 'Free without an account for about one 3D model a day. Signing in to Hugging Face gives you a few.'
+      ? 'Signed in as ' + a.name + '. Models use your own free daily GPU time, usually enough for one 3D model a day.'
+      : 'Free, but limited to very few 3D models a day. Signing in to Hugging Face gives you more GPU time.'
     button('maker-sign').textContent = a ? 'Sign out' : 'Sign in with Hugging Face'
     button('maker-sign').hidden = !a && !clientId()
     if (a) el('maker-account').classList.remove('nudge')
