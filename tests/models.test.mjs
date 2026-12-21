@@ -4,7 +4,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sampleSurfaces, cornerNormals, meshExtent } from '../src/mesh.ts'
-import { buildMesh, drawPicture, explain, fileUrl, imageSpaces, meshSpaces, meshSpacesFor, picturePrompt, run, SpaceError } from '../src/spaces.ts'
+import { buildMesh, drawPicture, explain, fileUrl, imageSpaces, meshSpaces, meshSpacesFor, pictureEndpoint, run, SpaceError } from '../src/spaces.ts'
+import { picturePrompt } from '../src/picture.ts'
+import { handle, resetState } from '../worker/src/index.ts'
+import { pictureModels } from '../worker/src/picture.ts'
 import { account, challenge, clientId, finishSignIn } from '../src/auth.ts'
 import { readFileSync } from 'node:fs'
 
@@ -61,6 +64,65 @@ test('a service that is down falls back to its mirror; exhausted quota does not'
   seen.length = 0
   await assert.rejects(drawPicture('a mug', 7, options(async (space) => (seen.push(space), { submit: () => job(fail('ZeroGPU quota exceeded', 'quota')) }))), (e) => e.kind === 'quota')
   assert.equal(seen.length, 1, 'quota is not dodged by switching services')
+})
+const site = 'https://cardin-ia.github.io'
+const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3))
+const ask = (body, headers = {}) => new Request('https://w.dev/picture', { method: 'POST', headers: { origin: site, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+const ai = (run) => ({ ALLOWED_ORIGINS: site, AI: { run } })
+test('the worker draws a picture from fixed wording and reports the model used', async () => {
+  resetState()
+  let model, form
+  const res = await handle(ask({ v: 1, text: 'a green mug', seed: 9 }), ai(async (m, input) => {
+    model = m
+    form = await new Response(input.multipart.body, { headers: { 'content-type': input.multipart.contentType } }).formData()
+    return { image: jpeg }
+  }))
+  assert.deepEqual([res.status, res.headers.get('content-type'), res.headers.get('x-calyx-model')], [200, 'image/jpeg', pictureModels.klein])
+  assert.equal(model, pictureModels.klein)
+  assert.deepEqual([form.get('prompt'), form.get('seed'), form.get('width'), form.get('height')], [picturePrompt('a green mug'), '9', '1024', '1024'])
+  assert.equal((await res.arrayBuffer()).byteLength, 7)
+})
+test('the picture route is narrow, capped and never tries to get around an empty allowance', async () => {
+  resetState()
+  let calls = 0
+  const env = ai(async () => (calls++, { image: jpeg }))
+  const status = async (body, headers, e = env) => (await handle(ask(body, headers), e)).status
+  assert.equal(await status({ v: 1, text: 'a mug' }, { origin: 'https://evil.example' }), 403)
+  assert.equal(await status({ v: 1, text: 'see https://evil.example' }), 400)
+  assert.equal(await status({ v: 1, text: 'x'.repeat(1201) }), 400)
+  assert.equal(await status({ v: 1, text: 'a mug', model: '@cf/other' }), 400)
+  assert.equal(await status({ v: 1, text: 'a mug', model: 'toString' }), 400)
+  assert.equal(await status({ v: 1, text: 'a mug' }, {}, { ALLOWED_ORIGINS: site }), 503)
+  assert.equal(await status({ v: 1, text: 'a mug' }, {}, { ...env, PICTURES_ENABLED: 'false' }), 503)
+  assert.equal(calls, 0)
+  assert.equal(await status({ v: 1, text: 'a mug' }, {}, { ...env, PICTURE_DAILY: '1' }), 200)
+  assert.equal(await status({ v: 1, text: 'a mug' }, {}, { ...env, PICTURE_DAILY: '1' }), 429)
+  resetState(); calls = 0
+  const failing = (message) => ai(async () => { calls++; throw Error(message) })
+  assert.equal(await status({ v: 1, text: 'a mug' }, {}, failing('4006: you have used up your daily free allocation of 10,000 neurons')), 429)
+  assert.equal(calls, 1)
+  assert.equal(await status({ v: 1, text: 'a mug' }, {}, failing('3030: Input prompt has been flagged')), 422)
+  calls = 0
+  const down = await handle(ask({ v: 1, text: 'a private mug' }), failing('3040: Capacity temporarily exceeded for a private mug'))
+  assert.equal(calls, 2, 'a busy model falls back to the second')
+  assert.deepEqual([down.status, (await down.json()).tried], [503, ['klein: transient 3040', 'schnell: transient 3040']])
+})
+test('the site uses the Worker first, then the visitor’s own runs, and respects a refusal', async () => {
+  assert.equal(pictureEndpoint('https://p.example.workers.dev/plan'), 'https://p.example.workers.dev/picture')
+  for (const bad of [undefined, '', 'http://p.dev/plan', 'https://p.dev/other', 'https://u:p@p.dev/plan']) assert.equal(pictureEndpoint(bad), undefined)
+  const spaces = []
+  const connect = async (s) => (spaces.push(s), { submit: () => job(data(file('a.webp'))) })
+  const draw = (reply, extra = {}) => drawPicture('a mug', 7, options(connect, { pictures: 'https://w.dev/picture', fetch: async (url, init) => (url === 'https://w.dev/picture' ? reply(JSON.parse(init.body)) : bytes()), ...extra }))
+  const made = await draw((body) => (assert.deepEqual(body, { v: 1, text: 'a mug', seed: 7 }), new Response('jpg', { headers: { 'content-type': 'image/jpeg', 'x-calyx-model': pictureModels.klein } })))
+  assert.deepEqual([made.space, spaces], [pictureModels.klein, []])
+  for (const code of [404, 429, 503]) assert.equal((await draw(() => new Response('{}', { status: code }))).space, imageSpaces[0].id)
+  spaces.length = 0
+  await assert.rejects(draw(() => new Response('{}', { status: 422 })), (e) => e.kind === 'refused')
+  const control = new AbortController()
+  const waiting = draw(() => new Promise(() => {}), { signal: control.signal })
+  control.abort()
+  await assert.rejects(waiting, (e) => e.kind === 'cancelled')
+  assert.deepEqual(spaces, [], 'neither a refusal nor a cancel spends the visitor’s run')
 })
 test('a mesh is built from the approved picture, in one reservation first, and failure returns nothing', async () => {
   const calls = []

@@ -13,6 +13,9 @@
     "GEMINI_ENABLED": "false",
     "GROQ_ENABLED": "false",
     "WORKERS_AI_ENABLED": "false",
+    "PICTURES_ENABLED": "false",
+    "PICTURE_DAILY": "80",
+    "PICTURE_PER_IP": "20",
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
     "GROQ_MODEL": "openai/gpt-oss-120b",
     "WORKERS_AI_MODEL": "@cf/openai/gpt-oss-20b"

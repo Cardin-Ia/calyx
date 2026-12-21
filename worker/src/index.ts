@@ -1,7 +1,9 @@
 import { validateRecipe } from '../../src/recipe.ts'
 import { chain, type Env, type Provider } from './providers.ts'
+import { draw, pictureModels, picturesOn, type PictureModel } from './picture.ts'
 
-// Calyx planner: a narrow, text-only endpoint. Not a proxy. It accepts one
+// Calyx planner: two narrow, text-only endpoints. Not a proxy. /picture draws
+// one reference picture for a 3D model (see picture.ts). /plan accepts one
 // short description, asks the first eligible free provider for a recipe,
 // validates it, and returns only the recipe and the provider name. It never
 // logs user text, never stores it, and never forwards images.
@@ -9,12 +11,12 @@ export type Deps = { fetch: typeof fetch; now: () => number; providers?: Provide
 const cooldown = new Map<string, number>()
 const disabled = new Set<string>()
 const perIp = new Map<string, { day: string; n: number }>()
-let local = { day: '', n: 0 }
+const local = new Map<string, { day: string; n: number }>()
 export function resetState() {
   cooldown.clear()
   disabled.clear()
   perIp.clear()
-  local = { day: '', n: 0 }
+  local.clear()
 }
 const day = (now: number) => new Date(now).toISOString().slice(0, 10)
 function cors(origin: string | null, env: Env) {
@@ -88,6 +90,74 @@ export function parseRecipe(text: string) {
     notes: typeof notes === 'string' ? notes.replace(/<[^>]*>/g, ' ').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600) : '',
   }
 }
+// Per-visitor limits (the platform rate limiter when bound, plus a daily cap),
+// then a global daily budget kept under the free allowance. Each route has its
+// own counters. Returns what ran out, if anything did.
+async function spend(route: string, mineMax: number, allMax: number, request: Request, env: Env, today: string) {
+  const ip = await hashIp(request.headers.get('cf-connecting-ip') ?? 'unknown')
+  if (env.RATE_LIMITER && !(await env.RATE_LIMITER.limit({ key: ip })).success) return 'slow down'
+  const mine = perIp.get(route + ip)
+  const count = mine?.day === today ? mine.n : 0
+  if (count >= mineMax) return 'daily'
+  perIp.set(route + ip, { day: today, n: count + 1 })
+  if (perIp.size > 5000) perIp.clear()
+  if (env.BUDGET) {
+    const key = route + ':' + today
+    const used = Number((await env.BUDGET.get(key)) ?? 0)
+    if (used >= allMax) return 'budget'
+    await env.BUDGET.put(key, String(used + 1), { expirationTtl: 172800 })
+    return
+  }
+  const all = local.get(route)
+  const used = all?.day === today ? all.n : 0
+  if (used >= allMax) return 'budget'
+  local.set(route, { day: today, n: used + 1 })
+}
+async function picture(raw: string, request: Request, env: Env, origin: string, now: number) {
+  let text = '',
+    seed = 0,
+    models: PictureModel[] = ['klein', 'schnell']
+  try {
+    const body = JSON.parse(raw) as { v?: unknown; text?: unknown; seed?: unknown; model?: unknown }
+    if (body.v !== 1 || typeof body.text !== 'string') throw Error()
+    text = body.text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()
+    seed = Number.isInteger(body.seed) ? Math.abs(body.seed as number) % 2147483647 : Math.floor(Math.random() * 2147483647)
+    // Comparisons may name one of the listed models; nothing else is accepted.
+    if (body.model !== undefined) {
+      if (typeof body.model !== 'string' || !Object.hasOwn(pictureModels, body.model)) throw Error()
+      models = [body.model as PictureModel]
+    }
+  } catch {
+    return reply(400, { error: 'body' }, origin)
+  }
+  if (text.length < 3 || text.length > 1200 || /\b(?:https?|javascript|data):/i.test(text)) return reply(400, { error: 'text' }, origin)
+  if (!picturesOn(env)) return reply(503, { error: 'disabled' }, origin, { 'retry-after': '3600' })
+  const over = await spend('picture', Number(env.PICTURE_PER_IP ?? 20), Number(env.PICTURE_DAILY ?? 80), request, env, day(now))
+  if (over) return reply(429, { error: over }, origin, { 'retry-after': over === 'slow down' ? '60' : '3600' })
+  const tried: string[] = []
+  for (const model of models) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 25000)
+    const out = await draw(model, text, seed, env, controller.signal).finally(() => clearTimeout(timer))
+    if (out.ok)
+      return new Response(out.image, {
+        headers: {
+          'content-type': out.type,
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'x-calyx-model': pictureModels[model],
+          'access-control-expose-headers': 'x-calyx-model',
+          'access-control-allow-origin': origin,
+          vary: 'Origin',
+        },
+      })
+    if (out.kind === 'refused') return reply(422, { error: 'refused' }, origin)
+    // Both models draw on the same daily allowance.
+    if (out.kind === 'quota') return reply(429, { error: 'allowance' }, origin, { 'retry-after': '3600' })
+    tried.push(model + ': ' + out.kind + (out.status ? ' ' + out.status : ''))
+  }
+  return reply(503, { error: 'unavailable', tried }, origin, { 'retry-after': '60' })
+}
 // Workers require fetch to be called unbound from any other object.
 const platform: Deps = { fetch: (input, init) => fetch(input, init), now: () => Date.now() }
 export async function handle(request: Request, env: Env, deps: Deps = platform) {
@@ -108,8 +178,8 @@ export async function handle(request: Request, env: Env, deps: Deps = platform) 
   }
   const providers = (deps.providers ?? chain).filter((p) => p.enabled(env))
   if (request.method === 'GET' && url.pathname === '/health')
-    return reply(200, { providers: providers.map((p) => p.name), version: 1 }, origin)
-  if (url.pathname !== '/plan') return reply(404, { error: 'not found' }, origin)
+    return reply(200, { providers: providers.map((p) => p.name), pictures: picturesOn(env), version: 2 }, origin)
+  if (url.pathname !== '/plan' && url.pathname !== '/picture') return reply(404, { error: 'not found' }, origin)
   if (request.method !== 'POST') return reply(405, { error: 'method' }, origin, { allow: 'POST' })
   // Browsers send Origin; CORS alone is not protection, so budgets follow.
   if (!origin) return reply(403, { error: 'origin' })
@@ -118,6 +188,7 @@ export async function handle(request: Request, env: Env, deps: Deps = platform) 
   if (length > 49152) return reply(413, { error: 'size' }, origin)
   const raw = await request.text()
   if (raw.length > 49152) return reply(413, { error: 'size' }, origin)
+  if (url.pathname === '/picture') return picture(raw, request, env, origin, deps.now())
   let text = '',
     scene: unknown
   try {
@@ -136,26 +207,8 @@ export async function handle(request: Request, env: Env, deps: Deps = platform) 
   if (!providers.length) return reply(503, { error: 'disabled' }, origin, { 'retry-after': '3600' })
   const now = deps.now()
   const today = day(now)
-  // Per-visitor limits: the platform rate limiter when bound, plus a daily cap.
-  const ip = await hashIp(request.headers.get('cf-connecting-ip') ?? 'unknown')
-  if (env.RATE_LIMITER && !(await env.RATE_LIMITER.limit({ key: ip })).success)
-    return reply(429, { error: 'slow down' }, origin, { 'retry-after': '60' })
-  const mine = perIp.get(ip)
-  const count = mine?.day === today ? mine.n : 0
-  if (count >= Number(env.PER_IP_DAILY ?? 20)) return reply(429, { error: 'daily' }, origin, { 'retry-after': '3600' })
-  perIp.set(ip, { day: today, n: count + 1 })
-  if (perIp.size > 5000) perIp.clear()
-  // Global daily budget, kept well under every provider's free allowance.
-  const limit = Number(env.DAILY_LIMIT ?? 200)
-  if (env.BUDGET) {
-    const used = Number((await env.BUDGET.get('day:' + today)) ?? 0)
-    if (used >= limit) return reply(429, { error: 'budget' }, origin, { 'retry-after': '3600' })
-    await env.BUDGET.put('day:' + today, String(used + 1), { expirationTtl: 172800 })
-  } else {
-    if (local.day !== today) local = { day: today, n: 0 }
-    if (local.n >= limit) return reply(429, { error: 'budget' }, origin, { 'retry-after': '3600' })
-    local.n++
-  }
+  const over = await spend('day', Number(env.PER_IP_DAILY ?? 20), Number(env.DAILY_LIMIT ?? 200), request, env, today)
+  if (over) return reply(429, { error: over }, origin, { 'retry-after': over === 'slow down' ? '60' : '3600' })
   const deadline = now + 30000
   let wait = 3600
   // Outcome per provider (status codes only) so failures can be diagnosed

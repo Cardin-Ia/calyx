@@ -1,5 +1,8 @@
-// Runs free Hugging Face Spaces: one draws a reference picture, another turns
-// that picture into a textured mesh. Each visitor spends their own free quota.
+import { picturePrompt } from './picture.ts'
+
+// Draws a reference picture, then turns it into a textured mesh. The site's own
+// Worker draws when there is one, which leaves the visitor's few daily Hugging
+// Face runs for 3D shapes. Everything else runs on free Hugging Face Spaces.
 // Endpoint names and arguments come from each Space's published schema.
 export type Report = (text: string, fraction?: number) => void
 export type Trouble = 'quota' | 'down' | 'cancelled' | 'refused' | 'bad'
@@ -87,13 +90,6 @@ export function meshSpacesFor(own = import.meta.env?.VITE_CALYX_3D_SPACE as stri
   return own && /^[\w.-]+\/[\w.-]+$/.test(own) ? [single(own, 'TRELLIS.2'), ...list] : list
 }
 export const meshSpaces = meshSpacesFor()
-// One wording for every subject. The description stays first and unaltered.
-export function picturePrompt(text: string) {
-  return (
-    text.trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').slice(0, 1200) +
-    '. Show everything described, complete and uncropped, centered with a wide empty margin on all sides, from a three-quarter front view at eye level. Clearly separated parts with their natural proportions. Rich true-to-life colors, matte surfaces, flat even diffuse lighting from all sides, no strong highlights or reflections. Plain light gray studio background with no floor line, no cast shadow, no pedestal, no text and no other objects. Sharp, detailed, photorealistic.'
-  )
-}
 export function explain(error: unknown): SpaceError {
   if (error instanceof SpaceError) return error
   const e = (error ?? {}) as { message?: string; title?: string; name?: string }
@@ -120,7 +116,7 @@ export function explain(error: unknown): SpaceError {
       need
         ? 'Not enough free Hugging Face GPU time: this step reserves ' + need[1] + ' seconds and ' + need[2] + ' are left.'
         : runs
-          ? 'You have used all your free Hugging Face runs for today. A 3D model takes two: one for the picture, one for the shape.'
+          ? 'You have used all your free Hugging Face runs for today. There are only a few each day.'
           : 'Your free Hugging Face GPU time is used up for now.',
       retry,
     )
@@ -223,7 +219,7 @@ async function download(url: string, signal: AbortSignal, max: number, get: type
   if (!blob.size || blob.size > max) throw new SpaceError('bad', 'The finished file is empty or too large.')
   return blob
 }
-export type Options = { token?: string; signal: AbortSignal; report: Report; connect?: Connect; fetch?: typeof fetch }
+export type Options = { token?: string; signal: AbortSignal; report: Report; connect?: Connect; fetch?: typeof fetch; pictures?: string }
 const open = async (space: string, o: Options) => {
   o.report('Connecting to the model…')
   return within((o.connect ?? connectSpace)(space, o.token), o.signal, 45000).catch((e) => {
@@ -245,7 +241,47 @@ async function firstUp<S extends { id: string }, R>(spaces: S[], use: (space: S)
   throw last ?? new SpaceError('down', 'No free service is available.')
 }
 export type Picture = { blob: Blob; space: string; name: string; seed: number }
-export function drawPicture(text: string, seed: number, o: Options): Promise<Picture> {
+// The picture route lives beside the planner route on the same Worker.
+export function pictureEndpoint(planner = import.meta.env?.VITE_CALYX_PLANNER_URL as string | undefined) {
+  return planner && /^https:\/\/[^?#@]+\/plan$/.test(planner) ? planner.replace(/plan$/, 'picture') : undefined
+}
+async function workerPicture(url: string, text: string, seed: number, o: Options): Promise<Picture> {
+  o.report('Drawing a reference picture')
+  const stop = new AbortController()
+  try {
+    const get = async () => {
+      const response = await (o.fetch ?? fetch)(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ v: 1, text: text.trim().slice(0, 1200), seed }),
+        signal: stop.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      })
+      if (response.status === 422) throw new SpaceError('refused', 'The model declined this description.')
+      if (response.status === 429) throw new SpaceError('quota', 'The shared picture allowance is used up for now.')
+      if (!response.ok) throw new SpaceError('down', 'This free service is not responding.')
+      const blob = await response.blob()
+      if (!blob.type.startsWith('image/') || !blob.size || blob.size > 20e6) throw new SpaceError('bad', 'The model returned no picture.')
+      const space = response.headers.get('x-calyx-model') ?? 'Cloudflare Workers AI'
+      return { blob, space, name: 'FLUX on Cloudflare', seed }
+    }
+    return await within(get(), o.signal, 60000)
+  } finally {
+    stop.abort()
+  }
+}
+export async function drawPicture(text: string, seed: number, o: Options): Promise<Picture> {
+  const url = 'pictures' in o ? o.pictures : pictureEndpoint()
+  if (url)
+    try {
+      return await workerPicture(url, text, seed, o)
+    } catch (error) {
+      // The shared allowance and the visitor's own are separate, so when the
+      // Worker cannot draw, the visitor's own run is used instead.
+      const e = explain(error)
+      if (e.kind === 'cancelled' || e.kind === 'refused') throw e
+    }
   return firstUp(imageSpaces, async (space) => {
     const session = await open(space.id, o)
     try {

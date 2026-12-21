@@ -22,6 +22,9 @@ export interface Env {
   ALLOWED_ORIGINS?: string
   DAILY_LIMIT?: string
   PER_IP_DAILY?: string
+  PICTURES_ENABLED?: string
+  PICTURE_DAILY?: string
+  PICTURE_PER_IP?: string
   RATE_LIMITER?: { limit: (o: { key: string }) => Promise<{ success: boolean }> }
   BUDGET?: { get: (k: string) => Promise<string | null>; put: (k: string, v: string, o?: { expirationTtl?: number }) => Promise<void> }
 }

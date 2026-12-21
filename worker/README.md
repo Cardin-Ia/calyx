@@ -1,6 +1,6 @@
 # Calyx planner Worker (optional, free-only)
 
-Calyx works fully without this. The Worker only lets visitors who opt in send a typed description to a free model when the on-device planner can't build it. It accepts text only, never photos. It returns a validated scene recipe and nothing else, and it isn't a general proxy.
+Calyx works fully without this. The Worker only lets visitors who opt in send a typed description to a free model when the on-device planner can't build it. It can also draw the reference pictures for AI 3D models. It accepts text only, never photos. It returns a validated scene recipe or one picture, and it isn't a general proxy.
 
 **Cost rule.** Use only accounts on genuine free plans, with **no payment method and no billing enabled**. Never upgrade, attach a card or enable pay-as-you-go to raise a limit. If a free tier becomes unavailable or its terms change, leave that provider disabled. Every provider ships disabled (`*_ENABLED: "false"`).
 
@@ -13,6 +13,18 @@ Calyx works fully without this. The Worker only lets visitors who opt in send a 
   - a global `DAILY_LIMIT` (default 200), kept exact if you bind the optional `BUDGET` KV namespace, otherwise approximate per isolate.
 - The provider order is Gemini, then Groq, then Workers AI. The Worker stops at the first valid recipe. Each provider has a 14 s timeout within a 30 s total, and `Retry-After` cooldowns are honoured. A 401 or 403 disables that provider. A safety refusal stops the chain. Output that fails Calyx's schema moves on to the next provider.
 - It never logs or stores request text. Keys are Worker secrets only.
+
+## Reference pictures (`/picture`)
+
+POST `/picture` with `{ "v": 1, "text": "…", "seed": 7 }` returns one image. It uses [FLUX.2 klein 4B](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) (about 104 neurons), then [FLUX.1 schnell](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) (about 58) if the first is unavailable. Workers Free includes 10,000 neurons a day and stops there. All visitors share it, so `PICTURE_DAILY` (default 80) and `PICTURE_PER_IP` (default 20) apply.
+
+To turn it on in the dashboard:
+
+1. Open the Worker, select **Edit code**, replace everything with [`calyx-planner.bundle.js`](calyx-planner.bundle.js) and select **Deploy**.
+2. Open **Bindings → Add binding → Workers AI**. Set the variable name to `AI` and deploy.
+3. `/health` should show `"pictures":true`.
+
+It is on whenever the `AI` binding exists. Set `PICTURES_ENABLED` to `false` to turn it off (`wrangler.jsonc` ships with it off). The site finds the route from `VITE_CALYX_PLANNER_URL`.
 
 ## Quickest setup: Groq key, nothing to install
 

@@ -4,6 +4,15 @@
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path')
 const [, , out, attempt, ...prompts] = process.argv
 const slug = (t) => t.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+// SITE=<build folder> serves that build at the site's real address, so the
+// Worker's origin check applies as it does for visitors. Models stay real.
+const home = 'https://cardin-ia.github.io/calyx/', site = process.env.SITE
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' }
+const serve = (page) => page.route(home + '**', (route) => {
+  const file = path.join(site, decodeURIComponent(new URL(route.request().url()).pathname.slice('/calyx/'.length)) || 'index.html')
+  if (!path.resolve(file).startsWith(path.resolve(site)) || !fs.existsSync(file)) return route.fulfill({ status: 404 })
+  return route.fulfill({ body: fs.readFileSync(file), contentType: types[file.split('.').pop()] ?? 'application/octet-stream' })
+})
 async function one(browser, prompt) {
   const dir = path.join(out, slug(prompt) + '--' + attempt), log = [], errors = []
   fs.mkdirSync(dir, { recursive: true })
@@ -12,7 +21,8 @@ async function one(browser, prompt) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   const record = { prompt, attempt: Number(attempt), started: new Date().toISOString() }
   try {
-    await page.goto(process.env.APP || 'http://localhost:5173/'); await page.waitForTimeout(1200)
+    if (site) await serve(page)
+    await page.goto(site ? home : process.env.APP || 'http://localhost:5173/'); await page.waitForTimeout(1200)
     await page.click('#create'); await page.fill('#description', prompt)
     // Create routes by itself; the AI 3D button forces it for subjects Calyx also has flowers for.
     await page.click(process.env.FORCE ? '#make-model' : '#generate')
