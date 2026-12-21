@@ -2,9 +2,9 @@
 
 An interactive digital herbarium built with TypeScript, Three.js and WebGL 2. [Open the garden](https://cardin-ia.github.io/calyx/).
 
-[![Glowing Sleeping Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
+[![Glowing Silent Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
 
-Explore ten flowers and a mixed bouquet. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Sleeping Princess with a **Moonlight** toggle beneath its name. The Sleeping Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
+Explore ten flowers and a mixed bouquet. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess with a **Moonlight** toggle beneath its name. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
 
 - Drag to rotate, scroll or pinch to zoom, and touch or hover to scatter and illuminate particles.
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
@@ -36,7 +36,7 @@ Open **Save artwork** with the download icon. Both rendering styles work with bu
 
 The gallery uses IndexedDB on the site’s origin in this browser and device. There is no account or cross-device sync. Clearing site data, private browsing or browser storage eviction can remove saved views. Download anything you want to keep independently.
 
-![Sleeping Princess in ASCII mode](gallery/ascii.webp)
+![Silent Princess in ASCII mode](gallery/ascii.webp)
 
 ## Sculpt a photograph
 

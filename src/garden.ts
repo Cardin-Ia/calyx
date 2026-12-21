@@ -12,7 +12,7 @@ export const exhibits = [
   ['Lotus', 'Blue Lotus', 'Nymphaea caerulea'],
   ['Poppy', 'Iceland Poppy', 'Papaver nudicaule'],
   ['Tulip', 'Silk Tulip', 'Tulipa gesneriana'],
-  ['Sleeping Princess', 'Sleeping Princess', ''],
+  ['Silent Princess', 'Silent Princess', ''],
 ]
 const up = v(0, 1, 0),
   gold = rgb(0xffbb42),
@@ -531,7 +531,7 @@ class Garden extends Cloud {
     }
   }
   // Five pointed petals, curling sepals and a second stem with a folded bud,
-  // modeled from the supplied Sleeping Princess reference.
+  // modeled from the supplied Silent Princess reference.
   princess(p: V, axis: V, r: number) {
     const { n, ray } = frame(axis)
     const sky = rgb(0x24dbff),

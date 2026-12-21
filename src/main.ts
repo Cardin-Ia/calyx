@@ -509,7 +509,7 @@ async function showGallery() {
       const button = document.createElement('button')
       button.className = 'reopen'
       const label = document.createElement('strong')
-      const oldName = !scene.photo && [10, 11].includes(scene.specimen) && scene.title === 'Silent Princess'
+      const oldName = !scene.photo && [10, 11].includes(scene.specimen) && scene.title === 'Sleeping Princess'
       label.textContent = oldName ? exhibits[10][1] : scene.title
       const details = document.createElement('small')
       details.textContent =
