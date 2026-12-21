@@ -6,6 +6,7 @@ import { limit, type Layer } from './arrangement'
 import { restoreCutout, sculpt } from './photo'
 import { magic } from './magic'
 import { ornament } from './ornaments'
+import { skin } from './skin'
 
 export const emptyGeometry = () => new Cloud(1, 179, 1).geometry()
 export function dispose(root: T.Object3D, shared: T.Material | T.Material[]) {
@@ -14,6 +15,7 @@ export function dispose(root: T.Object3D, shared: T.Material | T.Material[]) {
       object.geometry.dispose()
       if (object.material !== shared) {
         object.material.map?.dispose()
+        object.material.uniforms?.map?.value?.dispose?.()
         object.material.dispose()
       }
     }
@@ -78,6 +80,17 @@ function sample(source: T.BufferGeometry, l: Layer, count: number) {
   source.dispose()
   return g
 }
+// Build a decor mesh and give it a particle skin in the shared Calyx material.
+export function decorate(l: Layer, stage: Stage) {
+  const object = ornament(l)
+  const shimmer = new T.Points(
+    skin(object, { density: l.kind === 'card' ? 9000 : 2600, budget: l.kind === 'card' ? 9000 : 60000 }),
+    stage.cloud.material,
+  )
+  shimmer.userData.skin = true
+  object.add(shimmer)
+  return object
+}
 export async function makeObject(l: Layer, stage: Stage, editor = false): Promise<T.Object3D> {
   let object: T.Object3D
   if (l.kind === 'flower' || l.kind === 'photo') {
@@ -89,7 +102,7 @@ export async function makeObject(l: Layer, stage: Stage, editor = false): Promis
         : grow(l.style)
     object = new T.Points(sample(source, l, editor ? 165000 : 240000), stage.cloud.material)
     if (l.prompt) magic(object, stage, l.prompt, l.shape)
-  } else object = ornament(l)
+  } else object = decorate(l, stage)
   place(object, l)
   return object
 }

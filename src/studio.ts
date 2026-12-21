@@ -14,9 +14,8 @@ import {
   type Layer,
   type Kind,
 } from './arrangement'
-import { makeObject, place, dispose, emptyGeometry } from './assembly'
+import { makeObject, place, dispose, emptyGeometry, decorate } from './assembly'
 import { bounds, pick } from './selection'
-import { ornament } from './ornaments'
 import type { Object3D } from 'three'
 
 const el = (id: string) => document.getElementById(id)!
@@ -118,6 +117,7 @@ function refresh() {
   field('trim').value = l.accent ?? '#000000'
   field('card-font').value = String(l.font ?? 0)
   field('font-size').value = String(l.fontSize ?? 60)
+  el('font-size-value').textContent = String(l.fontSize ?? 60)
   for (const key of keys)
     field('piece-' + key).value = String(l[key === 'size' ? 'scale' : key === 'depth' ? 'z' : key] ?? 0)
 }
@@ -250,7 +250,7 @@ function bind(id: string, write: (l: Layer, value: string) => void, rebuild = fa
     write(l, input.value)
     if (rebuild) {
       dispose(objects[selected], stage.cloud.material)
-      objects[selected] = ornament(l)
+      objects[selected] = decorate(l, stage)
       stage.cloud.add(objects[selected])
     }
     place(objects[selected], l)
@@ -277,7 +277,14 @@ bind('dye', (l, x) => (l.color = x), true)
 bind('ink', (l, x) => (l.ink = x), true)
 bind('trim', (l, x) => (l.accent = x), true)
 bind('card-font', (l, x) => (l.font = Number(x)), true)
-bind('font-size', (l, x) => (l.fontSize = Number(x)), true)
+bind(
+  'font-size',
+  (l, x) => {
+    l.fontSize = Number(x)
+    el('font-size-value').textContent = x
+  },
+  true,
+)
 bind('inscription', (l, x) => (l.text = x), true)
 el('clone-layer').onclick = () => {
   const l = items[selected]

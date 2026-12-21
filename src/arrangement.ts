@@ -4,6 +4,8 @@ import type { Scene } from './gallery'
 
 export const arrangementId = 13
 export const limit = 16
+// Older links used at most 144. Larger sizes fill the card and are shrunk only to fit.
+export const maxFontSize = 300
 export const styles = {
   flower: [] as string[],
   photo: [] as string[],
@@ -206,7 +208,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         l.ink = hex(ink, l.ink!)
         l.accent = hex(accent, l.accent!)
         l.font = Math.floor(number(font, 0, fonts.length - 1))
-        l.fontSize = number(fontSize, 24, 144, 76)
+        l.fontSize = number(fontSize, 24, maxFontSize, 76)
       }
       return l
     })

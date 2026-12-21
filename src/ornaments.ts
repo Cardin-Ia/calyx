@@ -355,18 +355,92 @@ function charm(l: Layer) {
   return group
 }
 
-export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
-  canvas.width = 1200
-  canvas.height = 780
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = l.color
+// Cards are painted at twice the layout resolution so text and trim stay
+// sharp at 4K and 8K exports. Layout coordinates remain 1200 × 780.
+export const cardScale = 2
+function shade(hex: string, amount: number) {
+  const n = parseInt(hex.slice(1), 16)
+  const f = (c: number) => Math.round(Math.max(0, Math.min(255, amount < 0 ? c * (1 + amount) : c + (255 - c) * amount)))
+  return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'
+}
+function paper(ctx: CanvasRenderingContext2D, l: Layer) {
+  // Soft cotton paper: a warm radial falloff, long fibres and fine tooth.
+  const fill = ctx.createRadialGradient(470, 300, 80, 600, 390, 820)
+  fill.addColorStop(0, shade(l.color, 0.16))
+  fill.addColorStop(0.55, l.color)
+  fill.addColorStop(1, shade(l.color, -0.13))
+  ctx.fillStyle = fill
   ctx.fillRect(0, 0, 1200, 780)
-  ctx.strokeStyle = ctx.fillStyle = l.accent!
+  let seed = 977
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  ctx.save()
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 1500; i++) {
+    const x = rand() * 1200,
+      y = rand() * 780,
+      a = rand() * tau,
+      len = 3 + rand() * 15
+    ctx.strokeStyle = rand() < 0.5 ? 'rgba(255,255,255,.11)' : 'rgba(90,60,40,.07)'
+    ctx.lineWidth = 0.35 + rand() * 0.5
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.quadraticCurveTo(x + cos(a) * len * 0.5 + rand() * 3, y + sin(a) * len * 0.5, x + cos(a) * len, y + sin(a) * len)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,.07)' : 'rgba(60,40,30,.05)'
+    ctx.fillRect(rand() * 1200, rand() * 780, 0.8, 0.8)
+  }
+  // Deckled edge shadow and a faint pressed bevel.
+  const edge = ctx.createLinearGradient(0, 0, 0, 780)
+  edge.addColorStop(0, 'rgba(255,255,255,.35)')
+  edge.addColorStop(0.02, 'rgba(255,255,255,0)')
+  edge.addColorStop(0.98, 'rgba(0,0,0,0)')
+  edge.addColorStop(1, 'rgba(0,0,0,.2)')
+  ctx.fillStyle = edge
+  ctx.fillRect(0, 0, 1200, 780)
+  ctx.restore()
+}
+function gilded(ctx: CanvasRenderingContext2D, accent: string) {
+  const g = ctx.createLinearGradient(0, 0, 1200, 780)
+  for (const [t, a] of [
+    [0, -0.25],
+    [0.22, 0.38],
+    [0.4, -0.08],
+    [0.62, 0.45],
+    [0.8, -0.18],
+    [1, 0.25],
+  ] as const)
+    g.addColorStop(t, shade(accent, a))
+  return g
+}
+export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
+  canvas.width = 1200 * cardScale
+  canvas.height = 780 * cardScale
+  const ctx = canvas.getContext('2d')!
+  ctx.scale(cardScale, cardScale)
+  ctx.imageSmoothingQuality = 'high'
+  paper(ctx, l)
+  const trim = gilded(ctx, l.accent!)
+  ctx.strokeStyle = ctx.fillStyle = trim
   ctx.lineWidth = 4
   if (l.style !== 4) {
+    ctx.save()
+    ctx.shadowColor = 'rgba(40,20,10,.28)'
+    ctx.shadowBlur = 3
+    ctx.shadowOffsetY = 1.2
     ctx.strokeRect(34, 34, 1132, 712)
     ctx.lineWidth = 1.7
     ctx.strokeRect(48, 48, 1104, 684)
+    if (l.style === 3)
+      for (let i = 0; i < 60; i++) {
+        const x = 70 + ((i * 397) % 1060),
+          y = 66 + ((i * 211) % 650),
+          r = i % 7 === 0 ? 2.6 : 1.1
+        ctx.beginPath()
+        ctx.arc(x, y, r, 0, tau)
+        ctx.fill()
+      }
     for (let j = 0; j < 4; j++) {
       ctx.save()
       ctx.translate(j % 2 ? 1150 : 50, j > 1 ? 730 : 50)
@@ -389,6 +463,15 @@ export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
               tau,
             )
             ctx.fill()
+            // A fine midrib keeps each leaf crisp when viewed up close.
+            ctx.save()
+            ctx.strokeStyle = 'rgba(255,255,255,.35)'
+            ctx.lineWidth = 0.6
+            ctx.beginPath()
+            ctx.moveTo(36 + i * 23 - 12, 25 + 10 * sin(i * 0.7) + (i % 2 ? 11 : -8))
+            ctx.lineTo(36 + i * 23 + 12, 25 + 10 * sin(i * 0.7) + (i % 2 ? 11 : -8))
+            ctx.stroke()
+            ctx.restore()
           }
           ctx.transform(0, 1, 1, 0, 0, 0)
         }
@@ -398,6 +481,9 @@ export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
           ctx.arc(0, 0, r, 0, PI / 2)
           ctx.stroke()
         }
+        ctx.beginPath()
+        ctx.arc(30, 30, 7, 0, tau)
+        ctx.fill()
       } else {
         ctx.font = '66px serif'
         ctx.fillText(l.style === 2 ? '♥' : '✧', 20, 74)
@@ -406,8 +492,12 @@ export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
       }
       ctx.restore()
     }
+    ctx.restore()
   }
   const font = fonts[l.font!]
+  // The text block uses most of the card so large sizes stay large.
+  const maxWidth = l.style === 4 ? 1110 : 1040,
+    maxHeight = l.style === 4 ? 720 : 640
   let size = l.fontSize!,
     lines: string[] = []
   do {
@@ -416,12 +506,12 @@ export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
     for (const paragraph of (l.text ?? '').replace(/\n{3,}/g, '\n\n').split('\n')) {
       let line = ''
       for (const token of paragraph.split(/(\s+)/)) {
-        if (line && ctx.measureText(line + token).width > 945) {
+        if (line && ctx.measureText(line + token).width > maxWidth) {
           lines.push(line)
           line = ''
         }
         for (const ch of token) {
-          if (ctx.measureText(line + ch).width > 945) {
+          if (ctx.measureText(line + ch).width > maxWidth) {
             lines.push(line)
             line = ''
           }
@@ -430,21 +520,73 @@ export function paintCard(canvas: HTMLCanvasElement, l: Layer) {
       }
       lines.push(line)
     }
-    if (lines.length * size * 1.24 < 552 || size <= 10) break
+    if (lines.length * size * 1.2 < maxHeight || size <= 10) break
     size -= 2
   } while (size > 0)
-  ctx.fillStyle = l.ink!
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  lines.forEach((line, i) => ctx.fillText(line, 600, 395 + (i - (lines.length - 1) / 2) * size * 1.24))
+  const lead = size * 1.2
+  lines.forEach((line, i) => {
+    const y = 392 + (i - (lines.length - 1) / 2) * lead
+    // A soft letterpress impression under the ink.
+    ctx.fillStyle = 'rgba(255,255,255,.45)'
+    ctx.fillText(line, 600, y + Math.max(0.6, size / 90))
+    ctx.fillStyle = l.ink!
+    ctx.fillText(line, 600, y)
+  })
+  return size
 }
 export function ornament(l: Layer) {
   if (l.kind === 'vase' || l.kind === 'holder') return vessel(l)
   if (l.kind === 'ribbon') return ribbon(l)
   if (l.kind === 'charm') return charm(l)
+  return card(l)
+}
+function card(l: Layer) {
   const canvas = document.createElement('canvas')
   paintCard(canvas, l)
   const map = new T.CanvasTexture(canvas)
-  const material = new T.MeshBasicMaterial({ map, side: T.DoubleSide, color: new T.Color(0.68, 0.68, 0.68) })
-  return new T.Mesh(new T.PlaneGeometry(2.85, 1.8525), material)
+  map.anisotropy = 16
+  map.colorSpace = T.NoColorSpace
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipmapLinearFilter
+  // A lit paper surface: the key light and a broad sheen move with the card,
+  // while the display level stays below the bloom threshold for legibility.
+  const material = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: { map: { value: map } },
+    vertexShader: `varying vec2 st;varying vec3 n;
+ void main(){st=uv;n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D map;varying vec2 st;varying vec3 n;
+ void main(){
+  vec3 N=normalize(n);
+  bool back=!gl_FrontFacing;
+  vec3 c=texture2D(map,back?vec2(1.-st.x,st.y):st).rgb;
+  if(back)c=mix(c,vec3(dot(c,vec3(.33))),.6)*.8;
+  float key=max(0.,dot(N*(back?-1.:1.),normalize(vec3(-.45,.5,1.))));
+  float sheen=exp(-pow((st.x-.28-st.y*.35)*3.2,2.))*.05;
+  float vignette=1.-.16*pow(length(st-.5)*1.25,2.);
+  gl_FragColor=vec4(c*(.56+.16*key)*vignette+sheen,1.);
+ }`,
+  })
+  const group = new T.Group()
+  const face = new T.Mesh(new T.PlaneGeometry(2.85, 1.8525), material)
+  face.userData.skin = false
+  group.add(face)
+  // A gilded deckle: a fine metal edge whose particles glint like the flowers.
+  const w = 1.425,
+    h = 0.92625
+  const corners = [v(-w, -h), v(w, -h), v(w, h), v(-w, h), v(-w, -h)]
+  thread(
+    group,
+    finish(tint(l.accent ?? '#c9a46a'), 'metal'),
+    (u) => {
+      const f = u * 4,
+        i = Math.min(3, Math.floor(f))
+      return corners[i].clone().lerp(corners[i + 1], f - i).setZ(0.004)
+    },
+    0.011,
+    320,
+  )
+  return group
 }
