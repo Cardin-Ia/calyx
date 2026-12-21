@@ -1,0 +1,17 @@
+{
+  "note": "Fixed evaluation list. Committed before the generation pipeline was written. Never edit it to improve results.",
+  "prompts": [
+    "a red apple",
+    "a coffee mug",
+    "a sitting orange cat",
+    "a golden retriever",
+    "a snowman",
+    "an acoustic guitar",
+    "a sailboat",
+    "a wooden chair",
+    "a red sports car",
+    "a green dragon with open wings",
+    "a hummingbird beside a pink lily",
+    "an astronaut riding a horse"
+  ]
+}
