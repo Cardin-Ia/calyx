@@ -8,7 +8,11 @@ import { validateRecipe, type Recipe } from './recipe.ts'
 export const plannerVersion = 1
 export type RemoteResult =
   | { ok: true; recipe: Recipe; provider: string; cached: boolean; notes: string }
-  | { ok: false; reason: 'disabled' | 'cooldown' | 'timeout' | 'quota' | 'refused' | 'invalid' | 'offline' | 'unavailable'; retryAfter?: number }
+  | {
+      ok: false
+      reason: 'disabled' | 'cooldown' | 'timeout' | 'quota' | 'refused' | 'invalid' | 'offline' | 'unavailable'
+      retryAfter?: number
+    }
 export type RemoteConfig = {
   endpoint?: string
   fetch?: typeof fetch
@@ -16,7 +20,7 @@ export type RemoteConfig = {
   now?: () => number
   timeout?: number
 }
-const cacheKey = 'calyx-plan-cache-v' + plannerVersion
+const cacheKey = 'calyx-sculpture-v' + plannerVersion
 const coolKey = 'calyx-plan-cooldown'
 const consentKey = 'calyx-online-planning'
 function env(): string | undefined {
@@ -29,7 +33,11 @@ function env(): string | undefined {
 type Store = NonNullable<RemoteConfig['storage']>
 function memory(): Store {
   const map = new Map<string, string>()
-  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) }
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => void map.set(k, v),
+    removeItem: (k) => void map.delete(k),
+  }
 }
 function store(config: RemoteConfig): Store {
   if (config.storage) return config.storage
@@ -66,7 +74,12 @@ function hashText(text: string) {
   return h.toString(36)
 }
 export function normalize(text: string) {
-  return text.toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim().slice(0, 1500)
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[.!?]+$/, '')
+    .trim()
+    .slice(0, 1500)
 }
 function readCache(config: RemoteConfig): Record<string, { r: unknown; p: string; t: number; n?: string }> {
   try {
@@ -75,7 +88,19 @@ function readCache(config: RemoteConfig): Record<string, { r: unknown; p: string
     return {}
   }
 }
-export async function planOnline(text: string, signal?: AbortSignal, config: RemoteConfig = {}, scene?: Recipe): Promise<RemoteResult> {
+// These fields already pass through the deployed v1 worker. Give the model
+// the renderer's geometry contract without requiring a new hosted backend.
+function brief(text: string) {
+  const guidance =
+    ' Model only requested subjects, no scenery or labels. Use one flower node with its own descriptive prompt per complete plant. Face isolated bloom heads toward camera (rot [62,0,0]). For organic forms sculpt the actual silhouette via sweep with a local curved spine (path from [0,0,0], height 1) and 6-12 profile radius multipliers along it. Sweep and shell support width as depth ratio (1 round, 0.1 flat wing), curl in turns for twist, wave for fluting. Keep thin details narrow and tapered. Join pieces at their surfaces. Give asymmetric natural poses.'
+  return text.length + guidance.length <= 1500 ? text + guidance : text.slice(0, 1500)
+}
+export async function planOnline(
+  text: string,
+  signal?: AbortSignal,
+  config: RemoteConfig = {},
+  scene?: Recipe,
+): Promise<RemoteResult> {
   const url = endpoint(config)
   if (!url || !consent(config)) return { ok: false, reason: 'disabled' }
   const now = (config.now ?? Date.now)()
@@ -97,7 +122,11 @@ export async function planOnline(text: string, signal?: AbortSignal, config: Rem
     const response = await (config.fetch ?? fetch)(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ v: plannerVersion, text: text.slice(0, 1500), ...(scene ? { scene } : {}) }),
+      body: JSON.stringify({
+        v: plannerVersion,
+        text: scene ? text.slice(0, 1500) : brief(text),
+        ...(scene ? { scene } : {}),
+      }),
       signal: controller.signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',

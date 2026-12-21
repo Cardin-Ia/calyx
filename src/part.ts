@@ -18,6 +18,7 @@ export const partShapes = [
   'leaf',
   'ellipsoid',
   'torus',
+  'jellyfish',
 ] as const
 export const materials = [
   'matte',

@@ -10,7 +10,21 @@ import type { PartSpec } from './part.ts'
 // it meets a noun it cannot build, it says so rather than substituting a
 // flower. Online planners produce the same recipe format.
 
-const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+const numbers = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+]
 const toHex = (n: number) => '#' + n.toString(16).padStart(6, '0')
 const flowerWords = /\b(?:flowers?|blooms?|blossoms?|petals?|florets?|buds?)\b/
 const sizeWords = /\b(?:tiny|miniature|mini|small|little|dwarf|petite)\b/
@@ -53,7 +67,8 @@ function distance(a: string, b: string) {
   for (let i = 1; i <= a.length; i++)
     for (let j = 1; j <= b.length; j++) {
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
     }
   return d[a.length][b.length]
 }
@@ -79,10 +94,20 @@ export function correct(text: string) {
   return { text: out, fixes }
 }
 type Catalog = { pattern: RegExp; build: (c: Clause) => RecipeNode | undefined; role: string }
-type Clause = { text: string; count: number; color?: string; colorName?: string; small: boolean; big: boolean; quoted?: string }
+type Clause = {
+  text: string
+  count: number
+  color?: string
+  colorName?: string
+  small: boolean
+  big: boolean
+  quoted?: string
+}
 
 function quantity(text: string) {
-  const m = text.match(/\b(\d{1,2}|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a pair of|a few|several)\b/)
+  const m = text.match(
+    /\b(\d{1,2}|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a pair of|a few|several)\b/,
+  )
   if (!m) return 0
   if (m[1] === 'a pair of') return 2
   if (m[1] === 'a few' || m[1] === 'several') return 3
@@ -92,28 +117,55 @@ function firstColor(text: string) {
   for (const m of text.matchAll(/#[0-9a-f]{6}\b|[a-z]+/g)) {
     const w = m[0]
     if (w.startsWith('#')) return { hex: w, name: w }
-    if (Object.hasOwn(colors, w) && !/^ (?:\w+ )?veins?/.test(text.slice(m.index! + w.length))) return { hex: toHex(colors[w]), name: w }
+    if (Object.hasOwn(colors, w) && !/^ (?:\w+ )?veins?/.test(text.slice(m.index! + w.length)))
+      return { hex: toHex(colors[w]), name: w }
   }
 }
 function singular(word: string) {
-  return word.replace(/(?:ies)$/, 'y').replace(/(?:es)$/, (s) => (/(ch|sh|x|ss)es$/.test(word) ? '' : 'e')).replace(/s$/, '')
+  return word
+    .replace(/(?:ies)$/, 'y')
+    .replace(/(?:es)$/, (s) => (/(ch|sh|x|ss)es$/.test(word) ? '' : 'e'))
+    .replace(/s$/, '')
 }
 let counter = 0
-const id = (base: string) => base.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) + '-' + ++counter
+const id = (base: string) =>
+  base
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 16) +
+  '-' +
+  ++counter
 
-function part(shape: PartSpec['shape'], c: Clause, extra: Partial<PartSpec> = {}, name: string = shape): RecipeNode {
-  return { id: id(name), kind: 'part', name, part: { shape, material: 'matte', ...extra }, ...(c.color ? { color: c.color } : {}) }
+function part(
+  shape: PartSpec['shape'],
+  c: Clause,
+  extra: Partial<PartSpec> = {},
+  name: string = shape,
+): RecipeNode {
+  return {
+    id: id(name),
+    kind: 'part',
+    name,
+    part: { shape, material: 'matte', ...extra },
+    ...(c.color ? { color: c.color } : {}),
+  }
 }
 const catalog: Catalog[] = [
   {
     role: 'terrarium',
     pattern: /\b(?:terrarium|terrariums|cloche|bell jar|glass dome|glass globe)\b/,
-    build: (c) => ({ ...part('terrarium', c, { material: 'glass', accent: '#c99a4a' }), color: c.color ?? '#cfefff' }),
+    build: (c) => ({
+      ...part('terrarium', c, { material: 'glass', accent: '#c99a4a' }),
+      color: c.color ?? '#cfefff',
+    }),
   },
   {
     role: 'pond',
     pattern: /\b(?:pond|pool|lake|water garden|puddle)\b/,
-    build: (c) => ({ ...part('pond', c, { material: 'water', accent: '#8f8a80', fx: 128 }), color: c.color ?? '#1d5f7a' }),
+    build: (c) => ({
+      ...part('pond', c, { material: 'water', accent: '#8f8a80', fx: 128 }),
+      color: c.color ?? '#1d5f7a',
+    }),
   },
   {
     role: 'vase',
@@ -121,7 +173,12 @@ const catalog: Catalog[] = [
     build: (c) => {
       if (/crescent|moon/.test(c.text))
         return {
-          ...part('crescent', c, { material: /glass|crystal|clear/.test(c.text) ? 'crystal' : 'glaze', accent: '#e8c27a' }, 'crescent vase'),
+          ...part(
+            'crescent',
+            c,
+            { material: /glass|crystal|clear/.test(c.text) ? 'crystal' : 'glaze', accent: '#e8c27a' },
+            'crescent vase',
+          ),
           color: c.color ?? (/crystal|glass/.test(c.text) ? '#bfe6ff' : '#9fb8d8'),
         }
       const style = /amphora|urn/.test(c.text) ? 2 : /glass|crystal|fluted|clear/.test(c.text) ? 1 : 0
@@ -132,15 +189,35 @@ const catalog: Catalog[] = [
     role: 'wrap',
     pattern: /\b(?:kraft|brown paper|paper wrap|wrapping|wrapped|cellophane|tussy.?mussy|posy holder|cone)\b/,
     build: (c) => {
-      const style = /cellophane|clear/.test(c.text) ? 4 : /kraft|brown/.test(c.text) ? 3 : /silver/.test(c.text) ? 1 : /lace|gild/.test(c.text) ? 0 : 2
+      const style = /cellophane|clear/.test(c.text)
+        ? 4
+        : /kraft|brown/.test(c.text)
+          ? 3
+          : /silver/.test(c.text)
+            ? 1
+            : /lace|gild/.test(c.text)
+              ? 0
+              : 2
       const color = c.colorName && c.colorName !== 'brown' ? c.color : undefined
-      return { id: id('wrap'), kind: 'holder', name: style === 3 ? 'kraft wrap' : 'wrap', style, ...(color ? { color } : {}) }
+      return {
+        id: id('wrap'),
+        kind: 'holder',
+        name: style === 3 ? 'kraft wrap' : 'wrap',
+        style,
+        ...(color ? { color } : {}),
+      }
     },
   },
   {
     role: 'ribbon',
     pattern: /\b(?:bows?|ribbons?)\b/,
-    build: (c) => ({ id: id('bow'), kind: 'ribbon', name: 'bow', style: /velvet/.test(c.text) ? 1 : /double/.test(c.text) ? 2 : 0, ...(c.color ? { color: c.color } : {}) }),
+    build: (c) => ({
+      id: id('bow'),
+      kind: 'ribbon',
+      name: 'bow',
+      style: /velvet/.test(c.text) ? 1 : /double/.test(c.text) ? 2 : 0,
+      ...(c.color ? { color: c.color } : {}),
+    }),
   },
   {
     role: 'card',
@@ -151,25 +228,51 @@ const catalog: Catalog[] = [
       name: 'card',
       text: c.quoted ?? 'With love',
       fontSize: 170,
-      font: /handwritten|script|cursive/.test(c.text) ? 1 : /calligraph|elegant/.test(c.text) ? 2 : /typed|modern/.test(c.text) ? 3 : 1,
-      style: /plain/.test(c.text) ? 4 : /gilt|gold/.test(c.text) ? 1 : /heart/.test(c.text) ? 2 : /star|constellation/.test(c.text) ? 3 : 0,
+      font: /handwritten|script|cursive/.test(c.text)
+        ? 1
+        : /calligraph|elegant/.test(c.text)
+          ? 2
+          : /typed|modern/.test(c.text)
+            ? 3
+            : 1,
+      style: /plain/.test(c.text)
+        ? 4
+        : /gilt|gold/.test(c.text)
+          ? 1
+          : /heart/.test(c.text)
+            ? 2
+            : /star|constellation/.test(c.text)
+              ? 3
+              : 0,
       ...(c.color ? { color: c.color } : {}),
     }),
   },
   {
     role: 'charm',
     pattern: /\b(?:charms?|pendants?|pearl strand|pearls|locket)\b/,
-    build: (c) => ({ id: id('charm'), kind: 'charm', name: 'charm', style: /pearl/.test(c.text) ? 2 : /star/.test(c.text) ? 1 : 0, ...(c.color ? { color: c.color } : {}) }),
+    build: (c) => ({
+      id: id('charm'),
+      kind: 'charm',
+      name: 'charm',
+      style: /pearl/.test(c.text) ? 2 : /star/.test(c.text) ? 1 : 0,
+      ...(c.color ? { color: c.color } : {}),
+    }),
   },
   {
     role: 'mushroom',
     pattern: /\b(?:mushrooms?|toadstools?|fungi|fungus)\b/,
-    build: (c) => ({ ...part('mushroom', c, { count: Math.min(7, c.count || 3), accent: '#f4e7cf' }, 'mushrooms'), color: c.color ?? (/toadstool|fairy/.test(c.text) ? '#d8352b' : '#c46d3c') }),
+    build: (c) => ({
+      ...part('mushroom', c, { count: Math.min(7, c.count || 3), accent: '#f4e7cf' }, 'mushrooms'),
+      color: c.color ?? (/toadstool|fairy/.test(c.text) ? '#d8352b' : '#c46d3c'),
+    }),
   },
   {
     role: 'lantern',
     pattern: /\b(?:lanterns?|lamps?)\b/,
-    build: (c) => ({ ...part('lantern', c, { material: 'metal', fx: 1024 }, 'lantern'), color: c.color ?? '#d2a149' }),
+    build: (c) => ({
+      ...part('lantern', c, { material: 'metal', fx: 1024 }, 'lantern'),
+      color: c.color ?? '#d2a149',
+    }),
   },
   {
     role: 'candle',
@@ -179,28 +282,50 @@ const catalog: Catalog[] = [
   {
     role: 'stones',
     pattern: /\b(?:stones?|pebbles?|rocks?|boulders?)\b/,
-    build: (c) => ({ ...part('cluster', c, { count: Math.min(24, c.count || 7), radius: 0.6, accent: '#d8d2c4' }, 'stones'), color: c.color ?? '#9c968c' }),
+    build: (c) => ({
+      ...part('cluster', c, { count: Math.min(24, c.count || 7), radius: 0.6, accent: '#d8d2c4' }, 'stones'),
+      color: c.color ?? '#9c968c',
+    }),
   },
   {
     role: 'moss',
     pattern: /\b(?:moss|lichen)\b/,
-    build: (c) => ({ ...part('moss', c, { radius: 0.8, accent: '#c7e07a' }, 'moss'), color: c.color ?? '#4f8a35' }),
+    build: (c) => ({
+      ...part('moss', c, { radius: 0.8, accent: '#c7e07a' }, 'moss'),
+      color: c.color ?? '#4f8a35',
+    }),
   },
   {
     role: 'berries',
     pattern: /\b(?:berries|beads|baubles|orbs?)\b(?! branch)/,
-    build: (c) => ({ ...part('cluster', c, { count: Math.min(24, c.count || 9), radius: 0.5, accent: '#ffffff' }, 'berries'), color: c.color ?? '#d8304e' }),
+    build: (c) => ({
+      ...part('cluster', c, { count: Math.min(24, c.count || 9), radius: 0.5, accent: '#ffffff' }, 'berries'),
+      color: c.color ?? '#d8304e',
+    }),
   },
   {
     role: 'dandelion',
     pattern: dandelionPuff,
-    build: (c) => ({ ...part('seedhead', c, { radius: 0.55, accent: '#9cc27a' }, 'seed head'), color: c.color ?? '#f4f2ea' }),
+    build: (c) => ({
+      ...part('seedhead', c, { radius: 0.55, accent: '#9cc27a' }, 'seed head'),
+      color: c.color ?? '#f4f2ea',
+    }),
   },
   {
     role: 'bowl',
     pattern: /\b(?:bowls?|dish|planter|pots?)\b/,
     build: (c) => ({
-      ...part('shell', c, { material: /glass/.test(c.text) ? 'glass' : /metal|brass|copper/.test(c.text) ? 'metal' : 'glaze', radius: 0.9, height: 0.9, profile: [0.55, 0.85, 1, 1.05, 1.08] }, 'bowl'),
+      ...part(
+        'shell',
+        c,
+        {
+          material: /glass/.test(c.text) ? 'glass' : /metal|brass|copper/.test(c.text) ? 'metal' : 'glaze',
+          radius: 0.9,
+          height: 0.9,
+          profile: [0.55, 0.85, 1, 1.05, 1.08],
+        },
+        'bowl',
+      ),
       color: c.color ?? '#b5674a',
     }),
   },
@@ -230,7 +355,9 @@ function splitClauses(text: string) {
     return ' __q' + (quotes.length - 1) + '__ '
   })
   const parts = masked
-    .split(/\s*(?:,|;|\.(?=\s|$)|\band\b|\bwith\b|\bbeside\b|\bnext to\b|\bcontaining\b|\bholding\b|\binside\b|\bwithin\b|\binto\b|\bin\b|\bplus\b|\bthen\b|\bunder\b|\bnear\b|\bby\b)\s*/)
+    .split(
+      /\s*(?:,|;|\.(?=\s|$)|\band\b|\bwith\b|\bbeside\b|\bnext to\b|\bcontaining\b|\bholding\b|\binside\b|\bwithin\b|\binto\b|\bin\b|\bplus\b|\bthen\b|\bunder\b|\bnear\b|\bby\b)\s*/,
+    )
     .map((s) => s.trim())
     .filter(Boolean)
   return parts.map((p) => {
@@ -241,18 +368,92 @@ function splitClauses(text: string) {
 function describe(raw: { text: string; quoted?: string }): Clause {
   const t = raw.text
   const color = firstColor(t)
-  return { text: t, count: quantity(t), color: color?.hex, colorName: color?.name, small: sizeWords.test(t), big: bigWords.test(t), quoted: raw.quoted }
+  return {
+    text: t,
+    count: quantity(t),
+    color: color?.hex,
+    colorName: color?.name,
+    small: sizeWords.test(t),
+    big: bigWords.test(t),
+    quoted: raw.quoted,
+  }
 }
 // Leftover content words that no catalog understood: report, never invent.
 function unknownWords(text: string) {
   return text
     .replace(/__q\d+__/g, '')
     .split(/[^a-z#0-9-]+/)
-    .filter((w) => w.length > 2 && !filler.has(w) && !Object.hasOwn(colors, w) && !/^\d+$/.test(w) && !numbers.includes(w) && !/^#/.test(w))
+    .filter(
+      (w) =>
+        w.length > 2 &&
+        !filler.has(w) &&
+        !Object.hasOwn(colors, w) &&
+        !/^\d+$/.test(w) &&
+        !numbers.includes(w) &&
+        !/^#/.test(w),
+    )
 }
 
 export function planScene(raw: string, seed = 179): Plan {
   counter = 0
+  const text = raw.toLowerCase()
+  const jelly = text.match(/\bjelly\s*fish(?:es)?\b/)
+  if (jelly) {
+    const before = text.slice(0, jelly.index)
+    const after = text.slice(jelly.index! + jelly[0].length)
+    const color = firstColor(before) ?? firstColor(after.split(/with|and/)[0])
+    const accent = firstColor(after)
+    const n = Math.min(6, quantity(before) || 1)
+    const spec: PartSpec = {
+      shape: 'jellyfish',
+      material: 'glass',
+      radius: /wide/.test(text) ? 2.45 : 2.04,
+      height: /flat/.test(text) ? 1.12 : /tall/.test(text) ? 2.35 : 1.76,
+      width: /long/.test(text) ? 1.32 : /short/.test(text) ? 0.61 : 1,
+      count: Math.min(48, quantity(after.match(/(?:\d+|\w+)(?:\s+\w+)?\s+tentacles?/)?.[0] ?? '') || 34),
+      fx: effects(text),
+    }
+    if (accent && accent.hex !== color?.hex) spec.accent = accent.hex
+    const nodes: RecipeNode[] = Array.from({ length: n }, (_, i) => {
+      const t = n === 1 ? 0 : i / (n - 1) - 0.5
+      return {
+        id: 'jellyfish' + i,
+        kind: 'part',
+        name: 'Jellyfish',
+        part: { ...spec },
+        color: color?.hex ?? '#3699ff',
+        scale: n === 1 ? 1 : Math.min(0.63, 1.65 / n),
+        at: [t * 4.4, Math.sin(i * 3.9) * 1.1, t * 2],
+        rot: [-9, 0, -10 + 24 * t],
+      }
+    })
+    if (/\bcoral (?:reef|branch)/.test(text)) {
+      for (let j = 0; j < 7; j++) {
+        const x = j * 0.32 - 1
+        nodes.push({
+          id: 'coral' + j,
+          kind: 'part',
+          name: 'Coral',
+          color: '#ea547d',
+          at: [-1.58, -3.38, -0.7],
+          part: {
+            shape: 'sweep',
+            material: 'matte',
+            radius: 0.068,
+            profile: [1, 0.77, 0.56, 0.14],
+            path: [
+              [0, 0, 0],
+              [x * 0.34, 0.48, 0],
+              [x, 0.83, 0.23 * Math.sin(j)],
+              [x * 1.2, 1.14 + 0.4 * Math.cos(j * 3), 0],
+            ],
+          },
+        })
+      }
+    }
+    const recipe: Recipe = { v: recipeVersion, units: 'calyx', title: 'Jellyfish', seed, nodes }
+    return { recipe, corrected: [], skipped: [], summary: 'Jellyfish', simple: false }
+  }
   const fixed = correct(raw)
   // A plain dandelion grows as a sunny, many-rayed composite flower.
   const input = dandelionPuff.test(fixed.text.toLowerCase())
@@ -275,7 +476,14 @@ export function planScene(raw: string, seed = 179): Plan {
     const object = catalog.find((k) => k.pattern.test(lower))
     // Prefer a flower name over a container word inside the same clause only
     // when the container is a plant habit ("lavender sprigs").
-    if (object && !(species && species !== 'flower' && !/vase|wrap|bow|card|terrarium|pond|lantern|mushroom|candle/.test(object.role))) {
+    if (
+      object &&
+      !(
+        species &&
+        species !== 'flower' &&
+        !/vase|wrap|bow|card|terrarium|pond|lantern|mushroom|candle/.test(object.role)
+      )
+    ) {
       const node = object.build(c)
       if (node) {
         if (c.small) node.scale = 0.7
@@ -290,21 +498,44 @@ export function planScene(raw: string, seed = 179): Plan {
       const noun = species === 'flower' ? 'flower' : species
       const words = lower
         .replace(/^(?:wrap|tie|add|put|place|make|grow|create|show)\s+/, '')
-        .replace(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an|the|some|several|few)\b/g, '')
-        .replace(/\bsprigs?\b|\bstems?\b|\bbunch(?:es)?\b|\bof\b/g, (w) => (/^(?:sprig|stem)/.test(w) ? '__single__' : ''))
+        .replace(
+          /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an|the|some|several|few)\b/g,
+          '',
+        )
+        .replace(/\bsprigs?\b|\bstems?\b|\bbunch(?:es)?\b|\bof\b/g, (w) =>
+          /^(?:sprig|stem)/.test(w) ? '__single__' : '',
+        )
         .replace(new RegExp('\\b' + noun + '(?:s|es)?\\b'), noun)
         .replace(/\s+/g, ' ')
         .trim()
       const single = words.includes('__single__')
       const cleanWords = words.replace(/\s*__single__\s*/g, ' ').trim()
-      flowers.push({ node: { id: id(noun), kind: 'flower', name: noun, prompt: (single ? 'single ' : '') + (cleanWords || noun) + (single ? ' stem' : ''), count: n }, clause: c, species: noun, habit: false })
+      flowers.push({
+        node: {
+          id: id(noun),
+          kind: 'flower',
+          name: noun,
+          prompt: (single ? 'single ' : '') + (cleanWords || noun) + (single ? ' stem' : ''),
+          count: n,
+        },
+        clause: c,
+        species: noun,
+        habit: false,
+      })
       continue
     }
     if (habit >= 0) {
       const noun = lower.match(plantForms[habit])![0]
       const n = c.count || 1
       flowers.push({
-        node: { id: id(singular(noun)), kind: 'flower', name: singular(noun), prompt: (n === 1 ? 'one ' : numbers[Math.min(8, n)] + ' ') + lower.replace(/^(?:a|an|the|one|two|three)\s+/, '') },
+        node: {
+          id: id(singular(noun)),
+          kind: 'flower',
+          name: singular(noun),
+          prompt:
+            (n === 1 ? 'one ' : numbers[Math.min(8, n)] + ' ') +
+            lower.replace(/^(?:a|an|the|one|two|three)\s+/, ''),
+        },
         clause: c,
         species: 'habit:' + habit,
         habit: true,
@@ -316,12 +547,16 @@ export function planScene(raw: string, seed = 179): Plan {
     const effectful = effects(lower) !== 0 || /\bveins?\b|\bglow|light|shimmer|sparkl/.test(lower)
     // An effect phrase is a modifier only if it names nothing else: "glowing
     // embers" modifies, "a glowing jellyfish" names a subject we cannot build.
-    const effectWords = /^(?:glow\w*|light\w*|shimmer\w*|sparkl\w*|twinkl\w*|veins?|veined|orbit\w*|comets?|meteors?|stars?|flames?|fiery|blaz\w*|embers?|snow\w*|frost\w*|ice|icy|hearts?|galax\w*|nebula|cosmic|fairy|glitter|pixie|ripples?|halo|planets?|constellations?|streaks?|trails?|smoke|mist|dust|motes?|ash|cinders?|sparks?)$/
+    const effectWords =
+      /^(?:glow\w*|light\w*|shimmer\w*|sparkl\w*|twinkl\w*|veins?|veined|orbit\w*|comets?|meteors?|stars?|flames?|fiery|blaz\w*|embers?|snow\w*|frost\w*|ice|icy|hearts?|galax\w*|nebula|cosmic|fairy|glitter|pixie|ripples?|halo|planets?|constellations?|streaks?|trails?|smoke|mist|dust|motes?|ash|cinders?|sparks?)$/
     if (!leftover.length || (effectful && leftover.every((w) => effectWords.test(w)))) modifiers.push(lower)
     else skipped.push(raw.text.trim())
   }
   const species = new Set(flowers.filter((f) => !f.habit).map((f) => f.species))
-  const simple = !objects.length && (species.size <= 1 || flowers.every((f) => f.habit || f.species === 'flower')) && flowers.length > 0
+  const simple =
+    !objects.length &&
+    (species.size <= 1 || flowers.every((f) => f.habit || f.species === 'flower')) &&
+    flowers.length > 0
   if (simple || (!flowers.length && !objects.length))
     return {
       prompt: input,
@@ -367,7 +602,11 @@ export function planScene(raw: string, seed = 179): Plan {
       const h = role === 'terrarium' ? 0.3 : (role === 'wrap' ? 0.6 : 0.64) * crowd
       n.scale = (f.clause.small ? 0.8 : 1) * h
       const lift = role === 'terrarium' ? 0 : role === 'wrap' ? -1.2 : -1.05
-      n.at = [center * (inside ? 0.35 : 0.62), lift + 0.35 * (1 - crowd) - Math.abs(center) * 0.22, inside ? -0.25 : -0.1 - 0.12 * i]
+      n.at = [
+        center * (inside ? 0.35 : 0.62),
+        lift + 0.35 * (1 - crowd) - Math.abs(center) * 0.22,
+        inside ? -0.25 : -0.1 - 0.12 * i,
+      ]
       n.spread = inside ? 0.3 : count > 1 ? 1.45 : 0.62
     } else if (role === 'pond') {
       n.scale = 0.66
@@ -423,7 +662,12 @@ export function planScene(raw: string, seed = 179): Plan {
     nodes.push(n)
   }
   const lead = container?.node.name ?? flowers[0]?.node.name ?? objects[0]?.node.name ?? 'scene'
-  const title = container && flowers[0] ? (role === 'wrap' || role === 'vase' ? flowers[0].node.name + ' ' + (role === 'wrap' ? 'posy' : 'vase') : lead) : lead
+  const title =
+    container && flowers[0]
+      ? role === 'wrap' || role === 'vase'
+        ? flowers[0].node.name + ' ' + (role === 'wrap' ? 'posy' : 'vase')
+        : lead
+      : lead
   const { recipe, errors } = validateRecipe({ v: recipeVersion, units: 'calyx', seed, title, nodes })
   return {
     recipe,
@@ -454,12 +698,13 @@ const targets: [RegExp, (l: Layer) => boolean][] = [
   [/\b(?:flowers?|blooms?|stems?)\b/, (l) => l.kind === 'flower'],
 ]
 function matchTargets(command: string, layers: Layer[]) {
-  for (const [pattern, test] of targets) if (pattern.test(command)) return layers.flatMap((l, i) => (test(l) ? [i] : []))
+  for (const [pattern, test] of targets)
+    if (pattern.test(command)) return layers.flatMap((l, i) => (test(l) ? [i] : []))
   // Names of parts and flowers: "the tulips", "the lantern", "mushrooms".
   const hits = layers.flatMap((l, i) => {
     const name = (l.name ?? l.part?.shape ?? (l.kind === 'flower' ? (l.prompt ?? '') : '')).toLowerCase()
     if (!name) return []
-    const words = name.split(/\s+/).filter((w) => w.length > 2)
+    const words = name.match(/[a-z]{3,}/g) ?? []
     return words.some((w) => new RegExp('\\b' + singular(w) + '(?:s|es)?\\b').test(command)) ? [i] : []
   })
   return hits
@@ -472,7 +717,9 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
   const commands = text
     .toLowerCase()
     .replace(/["“”]([^"“”]*)["“”]/g, (_, q) => '⟦' + encodeURIComponent(q) + '⟧')
-    .split(/\s*(?:[,;.]\s*|\band then\b|\bthen\b|\band\b(?=\s+(?:make|turn|change|move|put|bring|send|add|remove|delete|rotate|tilt|enlarge|shrink|swap|set|write|give|colou?r|paint)\b))\s*/)
+    .split(
+      /\s*(?:[,;.]\s*|\band then\b|\bthen\b|\band\b(?=\s+(?:make|turn|change|move|put|bring|send|add|remove|delete|rotate|tilt|enlarge|shrink|swap|set|write|give|colou?r|paint)\b))\s*/,
+    )
     .map((s) => s.trim())
     .filter(Boolean)
   let previous = lastTarget
@@ -481,11 +728,46 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
     const words = command.replace(/⟦[^⟧]*⟧/g, '')
     let hit = matchTargets(words, layers)
     if (!hit.length && /\b(?:it|them|that|those)\b/.test(words)) hit = previous
+    const jelly = layers.filter((l) => l.part?.shape === 'jellyfish')
+    if (!hit.length && jelly.length === layers.length) hit = layers.map((_, i) => i)
+    if (jelly.length && /tentacle|bell|dome/.test(words)) {
+      for (const l of jelly) {
+        const s = l.part!
+        const color = firstColor(words)
+        if (/tentacle/.test(words)) {
+          if (color) s.tip = color.hex
+          if (/long|short/.test(words)) {
+            const old = s.width ?? 1
+            s.width = Math.max(0.35, Math.min(2, old * (/long/.test(words) ? 1.24 : 0.76)))
+            // Keep the crown in frame while the trailing edge grows.
+            const scale = (l.scale * (3.1 + 5.13 * old)) / (3.1 + 5.13 * s.width)
+            l.y = Math.max(-4, Math.min(4, l.y + 3.1 * (l.scale - scale)))
+            l.scale = Math.max(0.12, Math.min(2, scale))
+          }
+          if (quantity(words)) s.count = Math.min(48, quantity(words))
+          else if (/more|fewer/.test(words))
+            s.count = Math.max(3, Math.min(48, (s.count ?? 34) + (/more/.test(words) ? 10 : -10)))
+        } else {
+          if (color) l.color = color.hex
+          if (/wider|larger|bigger|smaller/.test(words))
+            s.radius = Math.min(3, (s.radius ?? 2) * (/smaller/.test(words) ? 0.8 : 1.2))
+        }
+        changed.add(l.id!)
+      }
+      summary.push('updated jellyfish')
+      continue
+    }
     const key = (i: number) => layers[i].id ?? 'item-' + i
     if (/^(?:please )?add\b/.test(words)) {
       const plan = planScene(words.replace(/^(?:please )?add\s+/, ''))
       const added = plan.recipe ? compileRecipe(plan.recipe) : []
-      const anchor = layers.find((l) => l.kind === 'vase' || l.kind === 'holder' || l.part?.shape === 'terrarium' || l.part?.shape === 'crescent')
+      const anchor = layers.find(
+        (l) =>
+          l.kind === 'vase' ||
+          l.kind === 'holder' ||
+          l.part?.shape === 'terrarium' ||
+          l.part?.shape === 'crescent',
+      )
       for (const l of added) {
         if (layers.length >= limit) break
         l.id = (l.id ?? 'item') + '-' + (layers.length + 1)
@@ -522,7 +804,10 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
         const l = layers[i]
         if (l.kind === 'flower' && l.prompt) {
           // Recolor a flower by rewriting the color words in its own prompt.
-          const stripped = l.prompt.replace(new RegExp('\\b(?:' + Object.keys(colors).join('|') + ')\\b', 'g'), '').replace(/\s+/g, ' ').trim()
+          const stripped = l.prompt
+            .replace(new RegExp('\\b(?:' + Object.keys(colors).join('|') + ')\\b', 'g'), '')
+            .replace(/\s+/g, ' ')
+            .trim()
           l.prompt = (color.name + ' ' + stripped).slice(0, 200)
         } else if (l.kind === 'card' && /\b(?:ink|text|writing|letters?)\b/.test(words)) l.ink = color.hex
         else l.color = color.hex
@@ -531,7 +816,9 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
       summary.push('colored ' + describeTargets(hit, layers) + ' ' + color.name)
       did = true
     }
-    const direction = words.match(/\b(?:to|toward|towards|in|at)?\s*(?:the\s+)?(front|back|forward|backward|left|right|up|down|top|bottom|center|middle)\b/)
+    const direction = words.match(
+      /\b(?:to|toward|towards|in|at)?\s*(?:the\s+)?(front|back|forward|backward|left|right|up|down|top|bottom|center|middle)\b/,
+    )
     if (direction && /\b(?:move|put|place|bring|send|shift|push|pull|raise|lower)\b/.test(words)) {
       const d = direction[1]
       const others = layers.filter((_, i) => !hit.includes(i))
@@ -551,10 +838,20 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
         else l.x = 0
         changed.add(key(i))
       }
-      summary.push('moved ' + describeTargets(hit, layers) + ' ' + (d === 'front' || d === 'back' ? 'to the ' + d : d))
+      summary.push(
+        'moved ' + describeTargets(hit, layers) + ' ' + (d === 'front' || d === 'back' ? 'to the ' + d : d),
+      )
       did = true
     }
-    const factor = /\b(?:twice|double)\b/.test(words) ? 2 : /\bhalf\b/.test(words) ? 0.5 : /\b(?:bigger|larger|enlarge|grow)\b/.test(words) ? 1.25 : /\b(?:smaller|shrink|tinier)\b/.test(words) ? 0.8 : 0
+    const factor = /\b(?:twice|double)\b/.test(words)
+      ? 2
+      : /\bhalf\b/.test(words)
+        ? 0.5
+        : /\b(?:bigger|larger|enlarge|grow)\b/.test(words)
+          ? 1.25
+          : /\b(?:smaller|shrink|tinier)\b/.test(words)
+            ? 0.8
+            : 0
     if (factor) {
       for (const i of hit) {
         layers[i].scale = Number(Math.min(2, Math.max(0.12, layers[i].scale * factor)).toFixed(3))
@@ -563,7 +860,9 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
       summary.push((factor > 1 ? 'enlarged ' : 'shrank ') + describeTargets(hit, layers))
       did = true
     }
-    const turn = words.match(/\b(?:rotate|tilt|turn)\b.*?(-?\d+)?\s*(?:degrees?)?\s*(left|right|clockwise|counterclockwise|anticlockwise)?/)
+    const turn = words.match(
+      /\b(?:rotate|tilt|turn)\b.*?(-?\d+)?\s*(?:degrees?)?\s*(left|right|clockwise|counterclockwise|anticlockwise)?/,
+    )
     if (turn && /\b(?:rotate|tilt)\b/.test(words)) {
       const amount = Number(turn[1]) || 15
       const sign = /right|clockwise/.test(turn[2] ?? '') && !/counter|anti/.test(turn[2] ?? '') ? -1 : 1

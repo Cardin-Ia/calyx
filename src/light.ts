@@ -250,6 +250,9 @@ export class Stage {
     this.lastFrame = ''
   }
   private lastFrame = ''
+  invalidate() {
+    this.lastFrame = ''
+  }
   render(paused = false) {
     // Skip all GPU passes while still. Rotation, input and transitions can
     // continue settling after pause, so compare the visible state first.
@@ -295,10 +298,7 @@ export class Stage {
         horiz = i % 2 === 0
       const scale = i >= 2 ? (this.moonlight ? 2.16 : 1.84) : 1.21
       this.bloomPass.uniforms.source.value = i === 0 ? this.target.texture : this.buffers[i - 1].texture
-      this.bloomPass.uniforms.stepSize.value.set(
-        horiz ? scale / out.width : 0,
-        horiz ? 0 : scale / out.height,
-      )
+      this.bloomPass.uniforms.stepSize.value.set(horiz ? scale / out.width : 0, horiz ? 0 : scale / out.height)
       r.setRenderTarget(out)
       r.render(this.quad, camera)
     }

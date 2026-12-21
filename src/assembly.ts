@@ -91,9 +91,37 @@ function hash(text = '') {
 const defaultFx: Partial<Record<string, number>> = { pond: 128, lantern: 1024, candle: 1024 }
 function partObject(l: Layer, stage: Stage) {
   const spec = l.part!
-  const object = buildPart(spec, l.color, hash(l.id ?? l.name ?? spec.shape) || 179, stage.cloud.material as T.Material)
+  const object = buildPart(
+    spec,
+    l.color,
+    hash(l.id ?? l.name ?? spec.shape) || 179,
+    stage.cloud.material as T.Material,
+  )
+  if (spec.shape === 'jellyfish') {
+    // Share the scene clock, pause, camera response and export uniforms.
+    const original = stage.cloud.material as T.ShaderMaterial
+    const shader = original.clone()
+    shader.uniforms = original.uniforms
+    shader.vertexShader = original.vertexShader.replace(
+      'vec3 p = position;',
+      `vec3 p = position;
+      float d=max(0.,1.5-position.y);
+      float phase=time*1.82-d*.72;
+      float pulse=sin(phase)*.074+.019*sin(2.*phase);
+      p.xz*=1.+pulse*exp(-.46*d);
+      p.y+=.12*sin(time*1.82-.9)-.74*pulse*max(0.,position.y-1.45);
+      p.x+=.093*d*sin(phase*.68+position.z*.51);
+      p.z+=.069*d*cos(phase*.61+position.x*.45);
+    `,
+    )
+    shader.depthWrite = false
+    shader.blending = T.AdditiveBlending
+    shader.fragmentShader = shader.fragmentShader.replace('vec4(col,intensity)', 'vec4(col,intensity*.48)')
+    object.material = shader
+  }
   // Flame flicker belongs to lanterns and candles only.
-  const fx = (spec.fx ?? defaultFx[spec.shape] ?? 0) & (spec.shape === 'lantern' || spec.shape === 'candle' ? ~0 : ~1024)
+  const fx =
+    (spec.fx ?? defaultFx[spec.shape] ?? 0) & (spec.shape === 'lantern' || spec.shape === 'candle' ? ~0 : ~1024)
   const h = spec.height ?? 1
   enchant(object, stage, fx, {
     radius: (spec.radius ?? 1) * 2.3,
@@ -180,7 +208,9 @@ export async function updateAssembly(group: T.Group, before: Layer[], after: Lay
   const used = new Set<number>()
   const next: T.Object3D[] = []
   for (const [i, l] of after.entries()) {
-    const j = before.findIndex((b, k) => !used.has(k) && (l.id ? b.id === l.id : k === i) && content(b) === content(l))
+    const j = before.findIndex(
+      (b, k) => !used.has(k) && (l.id ? b.id === l.id : k === i) && content(b) === content(l),
+    )
     if (j >= 0 && old[j]) {
       used.add(j)
       place(old[j], l)

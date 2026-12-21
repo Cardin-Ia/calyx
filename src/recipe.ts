@@ -197,6 +197,7 @@ const partFrames: Record<PartShape, Partial<Record<Anchor, Vec3>>> = {
   bloom: { base: [0, 0, 0], top: [0, 0.4, 0], center: [0, 0.1, 0] },
   leaf: { base: [0, 0, 0], top: [1.2, 0, 0] },
   ellipsoid: { base: [0, -0.5, 0], top: [0, 0.5, 0], center: [0, 0, 0] },
+  jellyfish: { base: [0, -3.7, 0], top: [0, 3.33, 0], center: [0, 1.57, 0] },
   torus: { base: [0, 0, 0], center: [0, 0, 0] },
 }
 const kindFrames: Record<Exclude<NodeKind, 'part'>, Partial<Record<Anchor, Vec3>>> = {
@@ -215,7 +216,7 @@ export function anchorPoint(node: Pick<RecipeNode, 'kind' | 'part'>, name: Ancho
   // Explicit primitives scale their anchors by their own dimensions.
   if (part?.shape === 'ellipsoid') return [p[0], p[1] * 2 * (part.size?.[1] ?? 0.5), p[2]]
   if (part?.shape === 'bloom') return [p[0], p[1] * (part.radius ?? 1), p[2]]
-  if (part?.shape === 'leaf') return [p[0] * (part.height ?? 1.2) / 1.2, p[1], p[2]]
+  if (part?.shape === 'leaf') return [(p[0] * (part.height ?? 1.2)) / 1.2, p[1], p[2]]
   const height = node.kind === 'part' ? (part!.height ?? 1) : 1
   return [p[0], p[1] * height, p[2]]
 }
@@ -237,11 +238,11 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
     let [x, y, z] = node.at ?? [0, 0, 0]
     // Models often give absolute coordinates even when naming a parent. If
     // "at" already lands near the parent itself, treat it as absolute.
-    const near =
-      parent && Math.hypot(x - parent.x, y - parent.y, z - parent.z) < 0.6 * Math.hypot(x, y, z)
+    const near = parent && Math.hypot(x - parent.x, y - parent.y, z - parent.z) < 0.6 * Math.hypot(x, y, z)
     // Otherwise "at" is an offset from the parent (or from its named anchor).
     if (parent && !near) {
-      const a = node.anchor || node.attach ? anchorPoint(parent.node, node.anchor ?? 'center') : ([0, 0, 0] as Vec3),
+      const a =
+          node.anchor || node.attach ? anchorPoint(parent.node, node.anchor ?? 'center') : ([0, 0, 0] as Vec3),
         b = node.anchor || node.attach ? anchorPoint(node, node.attach ?? 'base') : ([0, 0, 0] as Vec3)
       x += parent.x + a[0] * parent.scale - b[0] * scale
       y += parent.y + a[1] * parent.scale - b[1] * scale
@@ -298,7 +299,12 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
         // coordinates; make it relative so it is not offset twice.
         const path = l.part.path,
           at = node.at ?? [0, 0, 0]
-        if (path && Math.hypot(path[0][0] - at[0], path[0][1] - at[1], path[0][2] - at[2]) < 0.05 + 0.25 * Math.hypot(...at) && Math.hypot(...at) > 0.05)
+        if (
+          path &&
+          Math.hypot(path[0][0] - at[0], path[0][1] - at[1], path[0][2] - at[2]) <
+            0.05 + 0.25 * Math.hypot(...at) &&
+          Math.hypot(...at) > 0.05
+        )
           l.part.path = path.map((q) => [q[0] - path[0][0], q[1] - path[0][1], q[2] - path[0][2]] as Vec3)
       }
       if (node.kind === 'card') {
@@ -344,8 +350,10 @@ export function frameLayers(items: Layer[]) {
     const part = l.part
     let [a, b] = (part && partExtent[part.shape]) ?? extent[l.kind] ?? [-1, 1]
     let h = l.kind === 'part' ? (part?.height ?? 1) : 1
+    if (part?.shape === 'jellyfish') [a, b, h] = [1.4 - 5.13 * (part.width ?? 1), 1.57 + (part.height ?? 1.76), 1]
     if (part?.shape === 'ellipsoid') [a, b, h] = [-(part.size?.[1] ?? 0.5), part.size?.[1] ?? 0.5, 1]
-    if (part?.shape === 'bloom' || part?.shape === 'torus') [a, b, h] = [-0.2 * (part.radius ?? 1), 0.8 * (part.radius ?? 1), 1]
+    if (part?.shape === 'bloom' || part?.shape === 'torus')
+      [a, b, h] = [-0.2 * (part.radius ?? 1), 0.8 * (part.radius ?? 1), 1]
     if (part?.shape === 'sweep' && part.path) {
       const ys = part.path.map((q) => q[1] * (part.height ?? 1))
       ;[a, b, h] = [Math.min(...ys), Math.max(...ys), 1]
@@ -387,10 +395,11 @@ export function layersToRecipe(items: Layer[], title = 'Current scene'): Recipe 
     }
     if (l.name) node.name = l.name
     if (l.order) node.layer = l.order
-    if (l.kind === 'flower') node.prompt = l.prompt ?? (l.name ?? 'flower')
+    if (l.kind === 'flower') node.prompt = l.prompt ?? l.name ?? 'flower'
     else if (l.kind === 'part') node.part = structuredClone(l.part!)
     else node.style = l.style
-    if (l.kind === 'card') Object.assign(node, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
+    if (l.kind === 'card')
+      Object.assign(node, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
     nodes.push(node)
   })
   return validateRecipe({ v: recipeVersion, units: 'calyx', seed: 179, title, nodes }).recipe!
@@ -404,7 +413,11 @@ export function mergeRecipe(items: Layer[], sent: Recipe, revised: Recipe): Laye
   for (const l of compiled) {
     const original = items.find((o, i) => (o.id ?? 'piece-' + (i + 1)) === l.id)
     const node = revised.nodes.find((n) => n.id === l.id)
-    if (original && node && before.get(node.id) === JSON.stringify(validateRecipe({ ...revised, nodes: [node] }).recipe?.nodes[0])) {
+    if (
+      original &&
+      node &&
+      before.get(node.id) === JSON.stringify(validateRecipe({ ...revised, nodes: [node] }).recipe?.nodes[0])
+    ) {
       out.push(original)
       continue
     }
@@ -422,7 +435,8 @@ export function mergeRecipe(items: Layer[], sent: Recipe, revised: Recipe): Laye
           merged.style = 12
           delete merged.shape
         }
-        if (l.kind === 'card') Object.assign(merged, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
+        if (l.kind === 'card')
+          Object.assign(merged, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
         if (l.kind !== 'flower' && l.kind !== 'part') merged.style = l.style
         out.push(merged)
         continue

@@ -505,8 +505,7 @@ el('download').onclick = async () => {
   button.disabled = resolution.disabled = true
   clearExport()
   const side = Number(resolution.value)
-  const name =
-    'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (c.ascii.value ? '-ASCII' : '') + '.png'
+  const name = 'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (c.ascii.value ? '-ASCII' : '') + '.png'
   el('saving').textContent = 'Rendering ' + (side === 7680 ? '8K' : '4K') + ' artwork…'
   try {
     await new Promise((r) => setTimeout(r, 50))
@@ -553,7 +552,7 @@ function applyView(scene: Scene | Gift) {
 }
 const studioDialog = el('studio') as HTMLDialogElement
 // Piece labels name what conversational edits can target. On by default.
-let trackersOn = localStorage.getItem('calyx-trackers') !== '0'
+let trackersOn = localStorage.getItem('calyx-trackers') === '1'
 function showTrackers() {
   el('trackers').hidden = false
   el('trackers').setAttribute('aria-pressed', String(trackersOn))
@@ -631,9 +630,7 @@ async function reopen(scene: Scene) {
   const info = el('library-status')
   info.textContent = 'Opening artwork…'
   try {
-    const cutout = scene.photo
-      ? await restoreCutout(scene.photo, scene.cut, scene.mask, scene.method)
-      : undefined
+    const cutout = scene.photo ? await restoreCutout(scene.photo, scene.cut, scene.mask, scene.method) : undefined
     const model = cutout ? sculpt(cutout) : scene.prompt ? generate(scene.prompt, scene.shape) : undefined
     if (!library.open) {
       model?.dispose()
@@ -646,12 +643,7 @@ async function reopen(scene: Scene) {
     if (scene.layers) {
       if (!(await showAssembly(scene.layers, () => library.open))) return
     } else
-      select(
-        scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen,
-        model,
-        scene.prompt,
-        scene.shape,
-      )
+      select(scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen, model, scene.prompt, scene.shape)
     moonlight(index === 10 && (scene.moonlight ?? legacyGlow))
     activePhoto = scene.photo
     activeCutout = cutout
@@ -979,6 +971,7 @@ el('ideas')
   .forEach(
     (b) =>
       (b.onclick = () => {
+        input('continue').checked = false
         description.value = b.textContent!
         summarize()
       }),
@@ -1025,6 +1018,7 @@ async function usePlantPhoto(file: File) {
     const { recipes, matched } = await recognize(file, controller.signal, preview, notify)
     if (controller.signal.aborted) return
     preview.hidden = false
+    input('continue').checked = false
     description.value = recipes[0]
     for (const text of recipes) {
       const b = document.createElement('button')
@@ -1050,21 +1044,34 @@ async function usePlantPhoto(file: File) {
     }
   }
 }
-el('create').onclick = el('revise').onclick = () => {
+el('create').onclick = el('revise').onclick = (event) => {
   preview.hidden = true
   el('suggestions').replaceChildren()
   el('plant-help').textContent = photoHelp
-  const conversing = !!layers && online.checked && onlineAvailable()
+  const conversing = !!layers || !!promptText
+  const editing = event.currentTarget === el('revise')
   el('continue-row').hidden = !conversing
-  input('continue').checked = conversing
+  input('continue').checked = conversing && editing
   el('ai-notes').hidden = !lastNotes
   el('ai-notes').textContent = lastNotes ? 'Last design notes: ' + lastNotes : ''
-  description.value = layers ? '' : (promptText ?? '')
-  description.placeholder = layers
-    ? 'Describe a change: “Make only the bow blue and move the card to the front”'
-    : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
+  description.value = ''
+  description.placeholder =
+    editing && conversing
+      ? promptText
+        ? 'Change this design: ' + promptText
+        : layers?.some((l) => l.part?.shape === 'jellyfish')
+          ? 'Try “Make the tentacles longer and pink”'
+          : 'Describe a change: “Make only the bow blue and move the card to the front”'
+      : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
   summarize()
   designer.showModal()
+}
+input('continue').onchange = () => {
+  if (promptText) {
+    if (!input('continue').checked && !description.value) description.value = promptText
+    else if (input('continue').checked && description.value === promptText) description.value = ''
+    summarize()
+  }
 }
 let request: AbortController | undefined
 designer.onclose = () => {
@@ -1090,18 +1097,27 @@ async function editScene(text: string) {
   const result = applyEdit(text, layers!, lastEdited)
   if (!result.changed.length) {
     el('recipe').textContent =
-      'I could not match “' + (result.unmatched[0] ?? text) + '” to a piece. Name one, such as the bow, card, vase or tulips.'
+      'I could not match “' +
+      (result.unmatched[0] ?? text) +
+      '” to a piece. Name one, such as the bow, card, vase or tulips.'
     return
   }
   promptBusy(true)
-  el('recipe').textContent = 'Updating ' + result.changed.length + ' piece' + (result.changed.length > 1 ? 's' : '') + '…'
+  el('recipe').textContent =
+    'Updating ' + result.changed.length + ' piece' + (result.changed.length > 1 ? 's' : '') + '…'
   try {
     await updateAssembly(sceneGroup!, layers!, result.layers, stage)
+    stage.invalidate()
     layers = result.layers
     showTrackers()
     lastEdited = result.layers.flatMap((l, i) => (l.id && result.changed.includes(l.id) ? [i] : []))
     const note = result.summary.join(', ')
-    status(note[0].toUpperCase() + note.slice(1) + (result.unmatched.length ? ' · Skipped: ' + result.unmatched.join('; ') : ''), 5200)
+    status(
+      note[0].toUpperCase() +
+        note.slice(1) +
+        (result.unmatched.length ? ' · Skipped: ' + result.unmatched.join('; ') : ''),
+      5200,
+    )
     designer.close()
   } catch {
     el('recipe').textContent = 'Could not apply that change. The scene is unchanged.'
@@ -1119,7 +1135,11 @@ function paintMissing(recipe: Recipe, text: string) {
   let k = 0
   for (const n of recipe.nodes) {
     if (n.color || n.part?.tip || n.part?.accent) continue
-    n.color = named.length ? named[Math.min(k++, named.length - 1)] : n.part?.material === 'glow' ? '#9fe6ff' : '#f2d7e6'
+    n.color = named.length
+      ? named[Math.min(k++, named.length - 1)]
+      : n.part?.material === 'glow'
+        ? '#9fe6ff'
+        : '#f2d7e6'
   }
 }
 let corrected = '',
@@ -1127,10 +1147,10 @@ let corrected = '',
 function showNotes(notes: string) {
   lastNotes = notes
   if (!notes) return
-  // The model's own reasoning, shown under the scene title.
+  // Keep detailed notes in the editor, outside the artwork.
   el('latin').textContent = notes.length > 220 ? notes.slice(0, 217).replace(/\s+\S*$/, '') + '…' : notes
   el('latin').title = notes
-  el('latin').hidden = false
+  el('latin').hidden = true
 }
 // A conversation turn: the model receives the current scene and the user's
 // words and returns a revised scene. Unchanged pieces are not rebuilt.
@@ -1157,6 +1177,7 @@ async function continueScene(text: string) {
     const next = mergeRecipe(layers!, sent, reply.recipe)
     el('recipe').textContent = 'Rebuilding the changed pieces…'
     await updateAssembly(sceneGroup!, layers!, next, stage)
+    stage.invalidate()
     layers = next
     showTrackers()
     if (reply.recipe.title && reply.recipe.title !== 'Current scene') el('name').textContent = reply.recipe.title
@@ -1177,9 +1198,14 @@ async function composeScene(text: string) {
   let recipe = local.recipe,
     via = 'Planned on this device'
   let notes = ''
-  // With online design on, the model reasons about every new creation from
-  // scratch; local rules are the fallback, never a filter in front of it.
-  if (online.checked && onlineAvailable()) {
+  // Preserve species anatomy and procedural effects rather than flattening
+  // recognized subjects into a pile of unrelated proxy primitives.
+  if (local.simple && !local.skipped.length && text.length <= 200) {
+    corrected = text
+    return false
+  }
+  const native = recipe?.nodes.some((n) => n.part?.shape === 'jellyfish')
+  if (!native && online.checked && onlineAvailable()) {
     const controller = (request = new AbortController())
     promptBusy(true)
     el('recipe').textContent = 'Thinking through the design with a free AI model…'
@@ -1197,19 +1223,27 @@ async function composeScene(text: string) {
     } else if (reply.reason === 'refused') {
       el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
       return true
-    } else via = 'AI design ' + (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') + ' · Planned on this device'
+    } else
+      via =
+        'AI design ' +
+        (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') +
+        ' · Planned on this device'
   }
   // Never substitute something else for a subject the device cannot model.
   if (local.skipped.length && !online.checked && onlineAvailable()) {
     el('recipe').textContent =
-      'Calyx can’t model “' + local.skipped.join('”, “') + '” on this device. Turn on AI design online above to build it.'
+      'Calyx can’t model “' +
+      local.skipped.join('”, “') +
+      '” on this device. Turn on AI design online above to build it.'
     online.closest('label')!.classList.add('nudge')
     return true
   }
   if (!recipe) {
     if (local.simple) return false
     el('recipe').textContent =
-      'Calyx cannot build “' + (local.skipped[0] ?? text) + '” on this device yet. Try a flower, plant, vase, wrap, terrarium, pond, lantern, mushrooms or card' +
+      'Calyx cannot build “' +
+      (local.skipped[0] ?? text) +
+      '” on this device yet. Try a flower, plant, vase, wrap, terrarium, pond, lantern, mushrooms or card' +
       (onlineAvailable() && !online.checked ? ', or turn on online planning.' : '.')
     return true
   }
@@ -1225,7 +1259,12 @@ async function composeScene(text: string) {
     input('glow').value = '85'
     adjust()
     showNotes(notes)
-    status(via + (fixes ? ' · Read ' + fixes : '') + (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''), 5200)
+    status(
+      via +
+        (fixes ? ' · Read ' + fixes : '') +
+        (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''),
+      5200,
+    )
     designer.close()
   } finally {
     promptBusy(false)
@@ -1235,8 +1274,63 @@ async function composeScene(text: string) {
 el('generate').onclick = async () => {
   const text = description.value.trim()
   if (!text || request) return
-  if (layers && sceneGroup && input('continue').checked && online.checked && onlineAvailable()) return continueScene(text)
-  if (layers && sceneGroup && looksLikeEdit(text)) return editScene(text)
+  if (promptText && input('continue').checked) {
+    // Supply the previous subject even for elliptical follow-ups like
+    // “more ruffled, with a gold center”. Explicit changes take precedence.
+    const prior = promptText
+    if (online.checked && onlineAvailable()) {
+      const controller = (request = new AbortController())
+      promptBusy(true)
+      el('recipe').textContent = 'Refining the plant…'
+      try {
+        const current: Recipe = {
+          v: 1,
+          units: 'calyx',
+          title: designName(prior, neuralShape),
+          seed: seedOf(prior),
+          nodes: [{ id: 'plant', kind: 'flower', prompt: prior }],
+        }
+        const result = await planOnline(text, controller.signal, {}, current)
+        if (controller.signal.aborted || !designer.open) return
+        if (result.ok) {
+          const nodes = result.recipe.nodes
+          const first = nodes[0]
+          if (nodes.length === 1 && first.kind === 'flower' && first.prompt && first.prompt !== prior) {
+            corrected = first.prompt
+          } else if (nodes.length > 1 || first.kind !== 'flower' || (first.count ?? 1) > 1) {
+            paintMissing(result.recipe, text)
+            const draft = readNote()
+            if (await showAssembly(compileRecipe(result.recipe), () => designer.open, result.recipe.title)) {
+              fillNote(draft)
+              showNotes(result.notes)
+              designer.close()
+            }
+            return
+          } else corrected = ''
+        } else if (result.reason === 'refused') {
+          el('recipe').textContent = 'The AI declined this request.'
+          return
+        } else corrected = ''
+      } finally {
+        if (request === controller) {
+          request = undefined
+          promptBusy(false)
+        }
+      }
+      if (corrected) return growDesign(corrected)
+    }
+    const revised = (text + ' ' + prior).trim()
+    if (revised.length > 200) {
+      el('recipe').textContent = 'Shorten the change or uncheck Continue to edit the full description.'
+      return
+    }
+    return growDesign(revised)
+  }
+  if (layers && sceneGroup && input('continue').checked) {
+    if (layers.some((l) => l.part?.shape === 'jellyfish')) return editScene(text)
+    if (online.checked && onlineAvailable()) return continueScene(text)
+    if (looksLikeEdit(text)) return editScene(text)
+  }
   if (await composeScene(text)) return
   return growDesign(corrected || text)
 }
@@ -1459,12 +1553,7 @@ async function openLink() {
       return
     }
   } else
-    select(
-      link.specimen,
-      link.prompt ? generate(link.prompt, link.shape) : undefined,
-      link.prompt,
-      link.shape,
-    )
+    select(link.specimen, link.prompt ? generate(link.prompt, link.shape) : undefined, link.prompt, link.shape)
   moonlight(index === 10 && link.moonlight)
   applyView(link)
   displayGift(link.note, false)
