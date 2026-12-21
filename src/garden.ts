@@ -73,7 +73,9 @@ class Garden extends Cloud {
       pos.z += w * b * (m * 0.46 + 0.4 * s * sin(t * 5) + 0.2 * cos(s * 3)) + 0.07 * b
       const c = rgb(0x115545).lerp(green, 0.26 + 0.29 * s + 0.19 * cos(t * 5) + 0.23 * sin(7 * t + s))
       c.lerp(edge, 0.53 * pow(m, 18) + 0.48 * Math.exp(-m * 36) + 0.22 * t)
-      const l = (0.67 + this.rand() * 0.56 + 0.08 * sin(s * 54)) * (0.46 + 0.57 * t)
+      const l =
+        (0.67 + this.rand() * 0.56 + 0.08 * sin(s * 54) + 0.14 * pow(abs(cos(t * 39 - m * 5)), 18)) *
+        (0.46 + 0.57 * t)
       this.put(pos, c, 0.62 + this.rand() * 0.74, l)
       if (m > 0.91 && this.rand() < 0.21) this.dust(pos, green, 0.13)
     }
@@ -147,7 +149,8 @@ class Garden extends Cloud {
             0.21 * sin(t * 5 + wave + 0.9 * s) +
             0.08 * cos(8 * s + t * 6) +
             0.067 * sin(s * 44 + t * 6) +
-            0.036 * sin(s * 133 + t * 15)) *
+            0.048 * sin(s * 133 + t * 15) +
+            0.14 * pow(abs(cos(s * 39 + 1.5 * sin(t * 4 + wave))), 24)) *
           (0.67 + 0.57 * this.rand()) *
           (0.73 + 0.3 * smooth(0.1, 0.46, t)) *
           (wide ? 1.07 : 0.92)
@@ -226,7 +229,7 @@ class Garden extends Cloud {
           pos,
           c,
           0.7 + 0.66 * this.rand(),
-          (0.75 + 0.54 * this.rand()) * (0.86 + 0.21 * sin(angle + 3 * t)),
+          (0.75 + 0.54 * this.rand()) * (0.86 + 0.21 * sin(angle + 3 * t) + 0.05 * sin(s * 73 + 3 * t)),
         )
         if (t > 0.94 && this.rand() < 0.45) this.dust(pos, pink, 0.12)
       }
@@ -468,7 +471,7 @@ class Garden extends Cloud {
     // Two broad lights cast soft shadows into the folds, even during rotation.
     const pos = geometry.getAttribute('position'),
       col = geometry.getAttribute('tint')
-    const shadow = new Float32Array(512 * 512)
+    const shadow = new Float32Array(768 * 768)
     const indices = new Int32Array(pos.count)
     const depth = new Float32Array(pos.count)
     for (const [x, y, z, amount] of [
@@ -481,7 +484,7 @@ class Garden extends Cloud {
       for (let i = 0; i < pos.count; i++) {
         pt.fromBufferAttribute(pos, i)
         const key = (indices[i] =
-          Math.floor(256 + pt.dot(basis.x) * 49) + 512 * Math.floor(256 + pt.dot(basis.y) * 49))
+          Math.floor(384 + pt.dot(basis.x) * 73) + 768 * Math.floor(384 + pt.dot(basis.y) * 73))
         depth[i] = pt.dot(basis.n)
         if (depth[i] > shadow[key]) shadow[key] = depth[i]
       }
@@ -490,7 +493,7 @@ class Garden extends Cloud {
           d = depth[i] + 0.08
         let blocked = 0
         for (let a = -2; a <= 2; a++)
-          for (let b = -2; b <= 2; b++) if (shadow[key + a * 512 + b] > d) blocked++
+          for (let b = -2; b <= 2; b++) if (shadow[key + a * 768 + b] > d) blocked++
         const light = 1 - (blocked * amount) / 25
         col.setXYZ(i, col.getX(i) * light, col.getY(i) * light, col.getZ(i) * (0.14 + 0.86 * light))
       }
@@ -499,5 +502,5 @@ class Garden extends Cloud {
   }
 }
 export function grow(id: number) {
-  return new Garden(id === 6 ? 0.79 : 1, 179, id === 6 ? 735000 : 524288).grow(id)
+  return new Garden(id === 6 ? 1.58 : 2, 179, id === 6 ? 1550000 : 1050000).grow(id)
 }

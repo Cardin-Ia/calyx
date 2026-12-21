@@ -66,7 +66,7 @@ function relief(mask: Uint8Array, w: number, h: number) {
 
 export async function sculpt(file: File, cut: boolean) {
   const bitmap = await createImageBitmap(file)
-  const scale = 560 / Math.max(bitmap.width, bitmap.height)
+  const scale = 960 / Math.max(bitmap.width, bitmap.height)
   const canvas = document.createElement('canvas')
   const w = (canvas.width = Math.max(2, Math.round(bitmap.width * scale)))
   const h = (canvas.height = Math.max(2, Math.round(bitmap.height * scale)))
@@ -95,8 +95,8 @@ export async function sculpt(file: File, cut: boolean) {
     }
   if (!area) throw Error('Empty image')
   const unit = 6.26 / Math.max(1, x1 - x0, y1 - y0),
-    cloud = new Cloud()
-  const samples = Math.min(14, Math.max(1, 175000 / area))
+    cloud = new Cloud(1, 179, 1100000)
+  const samples = Math.min(14, 450000 / area)
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue
     const x = (i % w) - (x1 + x0) / 2,
@@ -116,7 +116,7 @@ export async function sculpt(file: File, cut: boolean) {
       const light = 0.77 + cloud.rand() * 0.44
       cloud.put(p, color, 1.04, light)
       if (cloud.rand() < 0.018 + edge * 0.23) cloud.dust(p, color, 0.22)
-      if (edge > 0.72) {
+      if (edge > 0.72 && k < 1) {
         for (let j = 0; j < 5; j++) cloud.put(v(p.x, p.y, p.z * cloud.jitter()), color, 0.87, 0.71)
       }
       p.z *= -1

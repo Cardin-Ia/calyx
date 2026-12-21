@@ -1,6 +1,10 @@
+import { Soundtrack } from './music'
+import { saveScene, listScenes, removeScene, type Scene } from './gallery'
+import { exportPNG, download, thumbnail } from './export'
 import './style.css'
 import {
   createElement,
+  Trash2,
   ArrowLeft,
   ArrowRight,
   Maximize,
@@ -16,6 +20,11 @@ import {
   ScanSearch,
   X,
   ImagePlus,
+  Images,
+  BookmarkPlus,
+  Shuffle,
+  Share,
+  ImageDown,
 } from 'lucide'
 import { Vector2, type BufferGeometry } from 'three'
 import { grow, exhibits } from './garden'
@@ -37,6 +46,11 @@ const icons = {
   ScanSearch,
   X,
   ImagePlus,
+  Images,
+  BookmarkPlus,
+  Shuffle,
+  Share,
+  ImageDown,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -56,7 +70,9 @@ for (let i = 0; i < 19; i++) {
     '"/>'
 }
 const nav = document.querySelector('nav')!
-const dialog = document.querySelector('dialog')!
+const dialog = el('upload') as HTMLDialogElement
+let activePhoto: File | undefined,
+  activeCut = true
 const canvas = el('garden') as HTMLCanvasElement
 const media = matchMedia('(prefers-reduced-motion: reduce)')
 const buttons = exhibits.map(([title], i) => {
@@ -99,7 +115,7 @@ function resize() {
   const w = canvas.clientWidth,
     h = canvas.clientHeight
   const mobile = w <= 760 && h >= w
-  const dpr = Math.max(1, Math.min(2.5, Math.max(devicePixelRatio, 1.5), Math.sqrt(4800000 / w / h)))
+  const dpr = Math.max(1, Math.min(3, Math.max(devicePixelRatio, 2), Math.sqrt(8500000 / w / h)))
   const top = h <= 740 ? 78 : Math.max(24, h * 0.04) + 61
   const bottom = h <= 550 ? 85 : h <= 740 ? 148 : Math.max(22, h * 0.038) + Math.min(108, h * 0.1) + 75
   let size = (8.04 * h) / Math.max(180, h - top - bottom)
@@ -127,6 +143,7 @@ function select(id: number, model?: BufferGeometry) {
     reset()
     return
   }
+  activePhoto = undefined
   index = id
   const custom = !!model
   stage.replace(model ?? grow(id))
@@ -162,6 +179,7 @@ el('next').onclick = () => next(1)
 el('reset').onclick = reset
 function mode(ascii: boolean) {
   c.ascii.value = +ascii
+  el('type-row').hidden = !ascii
   el('particles').setAttribute('aria-pressed', String(!ascii))
   el('ascii').setAttribute('aria-pressed', String(ascii))
 }
@@ -200,6 +218,7 @@ document.addEventListener('pointerdown', (e) => {
   if (!(e.target as Element).closest('#adjust,#tune')) settings(false)
 })
 function adjust() {
+  c.cell.value.set(4, 6).multiplyScalar(+input('glyph').value)
   c.bloom.value = Number(input('glow').value) / 100
   c.hue.value = (Number(input('hue').value) * Math.PI) / 180
   cloud.scale.z = Number(input('depth').value) / 100
@@ -211,32 +230,222 @@ el('defaults').onclick = () => {
     i.value = i.defaultValue
     i.checked = i.defaultChecked
   })
+  music.setVolume(+input('volume').value)
   adjust()
   reset()
 }
-el('save').onclick = () => {
-  const ratio = canvas.clientWidth / canvas.clientHeight
-  const w = ratio > 1 ? 3840 : Math.round(3840 * ratio),
-    h = ratio > 1 ? Math.round(3840 / ratio) : 3840
+const music = new Soundtrack()
+let playing = false
+async function sound(on: boolean) {
+  const button = el('sound') as HTMLButtonElement
   try {
-    stage.resize(w, h, 1, stage.height, 0, 0)
-    c.cell.value.multiplyScalar(Math.max(1, Math.min(w, h) / 1100))
-    stage.render()
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        status('Could not save this image.')
-        return
-      }
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download = 'Calyx-' + (exhibits[index]?.[0] ?? 'photo') + (c.ascii.value ? '-ASCII' : '') + '.png'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-    })
+    button.disabled = true
+    if (on) await music.play()
+    else music.stop()
+    playing = on
+  } catch {
+    music.stop()
+    playing = false
+    status('Could not start audio. Check your browser’s sound settings.')
   } finally {
-    resize()
+    button.disabled = false
+  }
+  button.setAttribute('aria-pressed', String(playing))
+  button.setAttribute('aria-label', (button.title = playing ? 'Stop ambient synth' : 'Play ambient synth'))
+  el('soundText').textContent = playing ? 'Sound on' : 'Sound off'
+  el('mix').hidden = !playing
+}
+el('sound').onclick = () => sound(!playing)
+el('remix').onclick = () => sound(true)
+input('volume').oninput = () => music.setVolume(+input('volume').value)
+
+const savePanel = el('save-panel') as HTMLDialogElement
+const library = el('library') as HTMLDialogElement
+const rangeIds = ['glow', 'hue', 'speed', 'depth', 'glyph']
+const resolution = el('resolution') as HTMLSelectElement
+const poster = el('poster') as HTMLImageElement
+let defaultName = ''
+let exported: File | undefined
+let saving = false
+document
+  .querySelectorAll<HTMLElement>('[data-close]')
+  .forEach((b) => (b.onclick = () => b.closest('dialog')!.close()))
+function title() {
+  return input('art-name').value.trim() || defaultName
+}
+function clearExport() {
+  el('share').hidden = true
+  exported = undefined
+  el('saving').textContent = ''
+}
+resolution.onchange = clearExport
+savePanel.onclose = clearExport
+el('save').onclick = () => {
+  if (saving) return
+  defaultName = activePhoto?.name.replace(/\.[^.]+$/, '') || exhibits[index]?.[1] || 'Your image'
+  input('art-name').value = defaultName.slice(0, 64)
+  el('original').hidden = !activePhoto
+  el('saving').textContent = ''
+  // Capture the settled artwork, even if save is opened during a transition.
+  transition = 1
+  u.scatter.value = 0
+  u.touch.value = 0
+  stage.zoom = zoom
+  poster.hidden = true
+  savePanel.showModal()
+  try {
+    poster.src = thumbnail(stage, resize)
+    poster.hidden = false
+  } catch {
+    poster.removeAttribute('src')
   }
 }
+el('original').onclick = () => {
+  if (activePhoto) download(activePhoto, activePhoto.name)
+}
+el('keep').onclick = async () => {
+  const keep = el('keep') as HTMLButtonElement
+  keep.disabled = true
+  try {
+    await saveScene({
+      id: crypto.randomUUID(),
+      title: title(),
+      saved: Date.now(),
+      thumbnail: poster.src,
+      photo: activePhoto,
+      cut: activeCut,
+      specimen: index,
+      zoom: stage.zoom,
+      rotation: [cloud.rotation.x, cloud.rotation.y],
+      time: u.time.value,
+      ascii: !!c.ascii.value,
+      spin: fullRotation,
+      settings: Object.fromEntries(rangeIds.map((id) => [id, input(id).value])),
+    })
+    savePanel.close()
+    status('Saved to My gallery')
+  } catch {
+    el('saving').textContent = 'Gallery storage is unavailable or full. Download a copy instead.'
+  } finally {
+    keep.disabled = false
+  }
+}
+el('download').onclick = async () => {
+  if (saving) return
+  saving = true
+  const button = el('download') as HTMLButtonElement
+  button.disabled = resolution.disabled = true
+  clearExport()
+  const side = Number(resolution.value)
+  const name =
+    'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (c.ascii.value ? '-ASCII' : '') + '.png'
+  el('saving').textContent = 'Rendering ' + (side === 7680 ? '8K' : '4K') + ' artwork…'
+  try {
+    await new Promise((r) => setTimeout(r, 50))
+    if (!savePanel.open) return
+    const blob = await exportPNG(stage, side, resize)
+    if (!savePanel.open) return
+    exported = new File([blob], name, { type: 'image/png' })
+    download(exported, name)
+    el('share').hidden = !navigator.canShare?.({ files: [exported] })
+    el('saving').textContent = 'PNG ready. Check your downloads.'
+  } catch {
+    el('saving').textContent =
+      side === 7680
+        ? 'This device could not render 8K. Try 4K.'
+        : 'Could not save the PNG. Check your available memory.'
+  } finally {
+    button.disabled = resolution.disabled = false
+    saving = false
+  }
+}
+el('share').onclick = async () => {
+  if (!exported) return
+  try {
+    await navigator.share({ files: [exported] })
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError')
+      el('saving').textContent = 'Sharing failed. Use the Download button to save the PNG.'
+  }
+}
+async function reopen(scene: Scene) {
+  const info = el('library-status')
+  info.textContent = 'Opening artwork…'
+  try {
+    const model = scene.photo ? await sculpt(scene.photo, scene.cut) : undefined
+    if (!library.open) {
+      model?.dispose()
+      return
+    }
+    select(scene.specimen, model)
+    activePhoto = scene.photo
+    activeCut = scene.cut
+    for (const id of rangeIds) input(id).value = scene.settings[id]
+    input('spin').checked = scene.spin
+    adjust()
+    mode(scene.ascii)
+    yaw = scene.rotation[1]
+    pitch = scene.rotation[0]
+    cloud.rotation.set(pitch, yaw, 0, 'YXZ')
+    u.time.value = scene.time
+    stage.zoom = zoom = scene.zoom
+    transition = 1
+    u.scatter.value = 0
+    tracking = false
+    u.touch.value = 0
+    library.close()
+  } catch {
+    info.textContent = 'This artwork could not be opened.'
+  }
+}
+async function showGallery() {
+  const info = el('library-status')
+  const entries = el('entries')
+  info.textContent = 'Loading…'
+  entries.replaceChildren()
+  if (!library.open) library.showModal()
+  try {
+    const items = await listScenes()
+    if (!library.open) return
+    info.textContent = items.length ? '' : 'Your gallery is empty. Open Save artwork to keep your first view.'
+    for (const scene of items) {
+      const entry = document.createElement('article')
+      const button = document.createElement('button')
+      button.className = 'reopen'
+      const label = document.createElement('strong')
+      label.textContent = scene.title
+      const details = document.createElement('small')
+      details.textContent =
+        (scene.ascii ? 'ASCII' : 'Particles') + ' · ' + new Date(scene.saved).toLocaleDateString()
+      const img = document.createElement('img')
+      img.alt = ''
+      img.loading = 'lazy'
+      img.src = scene.thumbnail || './calyx.svg'
+      button.append(img, label, details)
+      button.onclick = () => reopen(scene)
+      const remove = document.createElement('button')
+      remove.className = 'remove'
+      remove.title = 'Delete ' + scene.title
+      remove.setAttribute('aria-label', remove.title)
+      remove.append(createElement(Trash2))
+      remove.onclick = async () => {
+        if (!confirm('Remove “' + scene.title + '” from this gallery?')) return
+        try {
+          await removeScene(scene.id)
+          await showGallery()
+        } catch {
+          info.textContent = 'Could not remove the artwork.'
+        }
+      }
+      entry.append(button, remove)
+      entries.append(entry)
+    }
+  } catch {
+    info.textContent = 'This browser cannot access gallery storage.'
+  }
+}
+library.onclose = () => el('entries').replaceChildren()
+el('collection').onclick = showGallery
 el('import').onclick = () => {
   el('error').textContent = ''
   dialog.showModal()
@@ -247,13 +456,16 @@ async function load(file: File) {
   importing = true
   el('error').textContent = 'Building your point cloud…'
   try {
-    const geometry = await sculpt(file, input('cut').checked)
+    const cut = input('cut').checked
+    const geometry = await sculpt(file, cut)
     if (!dialog.open) {
       geometry.dispose()
       return
     }
     dialog.close()
     select(buttons.length, geometry)
+    activePhoto = file
+    activeCut = cut
     status('Adjust depth in scene settings')
   } catch {
     el('error').textContent = 'Could not read that image. Try a PNG, JPEG or WebP file.'
@@ -324,7 +536,7 @@ canvas.onpointerup =
     }
 canvas.onpointerleave = () => (tracking = false)
 document.onkeydown = (e) => {
-  if (dialog.open || e.target instanceof HTMLInputElement) return
+  if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement) return
   if (e.key === 'Escape') settings(false)
   if (e.key === 'ArrowRight') next(1)
   if (e.key === 'ArrowLeft') next(-1)
@@ -338,6 +550,11 @@ document.onkeydown = (e) => {
 function frame(now: number) {
   const dt = Math.min(0.068, (now - last) / 1000)
   last = now
+  if (savePanel.open || library.open) {
+    stage.render(true)
+    requestAnimationFrame(frame)
+    return
+  }
   const ease = 1 - Math.exp(-dt * 12)
   if (!paused) {
     const step = (dt * Number(input('speed').value)) / 100

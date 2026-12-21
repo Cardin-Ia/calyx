@@ -1,3 +1,4 @@
+import { atlas, glyphs } from './type'
 import * as T from 'three'
 import { Cloud, rgb, v } from './particles'
 
@@ -61,7 +62,7 @@ void main(){
 const composite = `
 uniform sampler2D sceneTex,halo,mist,glyphs;
 uniform float bloom,hue,ascii,grain,cutout;
-uniform vec2 res, cell;
+uniform vec2 res, cell, tileOrigin, frameSize;
 varying vec2 coord;
 vec3 hueShift(vec3 c){
   vec3 k=normalize(vec3(1.));
@@ -71,36 +72,30 @@ void main(){
   vec2 p=coord;
   vec3 c=texture2D(sceneTex,p).rgb;
   if(ascii>.5){
-    vec2 st=p*res/cell;
-    vec2 center=(floor(st)+.5)*cell/res;
-    vec3 a=texture2D(sceneTex,center).rgb;
-    vec3 b=texture2D(halo,center).rgb;
-    vec3 base=mix(a,b,.56);
-    float lum=dot(base,vec3(.36,.51,.13));
-    float index=clamp(floor(pow(lum,.72)*15.),0.,15.);
-    vec2 uv=(vec2(index,0.)+fract(st)*.96+.02)/vec2(16.,1.);
-    float ink=textureLod(glyphs,uv,1.0).a;
-    c=base*ink*2.23;
+    vec2 st=(p*res+tileOrigin)/cell;
+    vec2 block=floor(st);
+    vec2 center=((block+.5)*cell-tileOrigin)/res;
+    vec2 tap=cell*.25/res;
+    vec3 sum=texture2D(sceneTex,center+tap).rgb+texture2D(sceneTex,center-tap).rgb
+            +texture2D(sceneTex,center+vec2(tap.x,-tap.y)).rgb
+            +texture2D(sceneTex,center+vec2(-tap.x,tap.y)).rgb;
+    vec3 base=sum*.165 + .21*texture2D(sceneTex,center).rgb+.13*texture2D(halo,center).rgb;
+    float lum=dot(base,vec3(.34,.48,.18));
+    float jitter=fract(52.982*fract(dot(block,vec2(.06711,.005837))));
+    const float count=${glyphs.length}.0;
+    float index=clamp(floor(pow(lum,.69)*count*1.38+2.5*(jitter-.5)),0.,count-1.);
+    vec2 uv=(vec2(index,0.)+fract(st))/vec2(count,1.);
+    float ink=texture2D(glyphs,uv).a;
+    c=min(base*1.92,vec3(1.)) * ink;
   }
   vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
-  vec3 color = hueShift(c+aura*bloom*(1.-.65*ascii));
+  vec3 color = hueShift(c+aura*bloom*(1.-.49*ascii));
   float alpha = cutout>.5?smoothstep(.012,.25,max(color.r,max(color.g,color.b))):1.;
   float n=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-  vec2 uv=(p-.5)*vec2(res.x/res.y,1.);
+  vec2 uv=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
   vec3 bg=vec3(.018,.014,.031)+grain*(n-.5)*.014+vec3(.083,.021,.055)*exp(-dot(uv,uv)*6.);
   gl_FragColor=vec4(color+bg*(1.-cutout),alpha);
 }`
-function atlas() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 32 * 16
-  canvas.height = 48
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = 'white'
-  ctx.font = 'bold 44px monospace'
-  ctx.textAlign = 'center'
-  Array.from(' .:;+*=coxs%#8&@').forEach((g, i) => ctx.fillText(g, i * 32 + 16, 38))
-  return new T.CanvasTexture(canvas)
-}
 function stars() {
   const c = new Cloud(1, 179, 2900)
   for (let i = 0; i < 2900; i++) {
@@ -138,7 +133,9 @@ export class Stage {
     mist: { value: this.buffers[3].texture },
     glyphs: { value: atlas() },
     res: { value: new T.Vector2() },
-    cell: { value: new T.Vector2() },
+    cell: { value: new T.Vector2(4, 6) },
+    tileOrigin: { value: new T.Vector2() },
+    frameSize: { value: new T.Vector2() },
     bloom: { value: 0.69 },
     hue: { value: 0 },
     ascii: { value: 0 },
@@ -204,7 +201,9 @@ export class Stage {
       b.setSize(Math.ceil(width / div), Math.ceil(height / div))
     })
     this.composite.res.value.set(width, height)
-    this.composite.cell.value.set(5.8, 8.7).multiplyScalar(dpr * Math.min(1.2, Math.max(0.82, w / 1430)))
+    this.composite.frameSize.value.set(width, height)
+    this.composite.tileOrigin.value.set(0, 0)
+    this.camera.clearViewOffset()
     this.uniforms.aspect.value = w / h
   }
   private lastFrame = ''
@@ -226,6 +225,7 @@ export class Stage {
         c.bloom.value,
         c.hue.value,
         c.ascii.value,
+        c.cell.value.x,
       ]
         .map((value) => value.toFixed(5))
         .join(',')
@@ -235,10 +235,12 @@ export class Stage {
     const { renderer: r, camera, uniforms: u, composite: c } = this
     camera.zoom = this.zoom
     camera.updateProjectionMatrix()
-    camera.projectionMatrix.elements[8] = -this.offsetX * 2
-    camera.projectionMatrix.elements[9] = this.offsetY * 2
-    const size = this.target.height / this.height
-    u.pixels.value = Math.max(1.46, Math.min(8, size * 0.024 * Math.pow(this.zoom, 0.69)))
+    if (!camera.view?.enabled) {
+      camera.projectionMatrix.elements[8] = -this.offsetX * 2
+      camera.projectionMatrix.elements[9] = this.offsetY * 2
+    }
+    const size = c.frameSize.value.y / this.height
+    u.pixels.value = Math.max(1.25, Math.min(14, size * 0.0186 * Math.pow(this.zoom, 0.69)))
     this.pollen.rotation.z = u.time.value * 0.006
     this.pollen.position.y = 0.34 * Math.sin(u.time.value * 0.33)
     r.setRenderTarget(this.target)
