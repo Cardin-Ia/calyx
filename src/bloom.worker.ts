@@ -13,6 +13,7 @@ import weights from './mini.onnx?url'
 import references from './botany.bin?url'
 import profiles from './botany.json'
 import traits from './traits.json'
+import { namedFlower } from './plan'
 import structures from './structures.json'
 import themes from './themes.json'
 
@@ -83,17 +84,12 @@ self.onmessage = async ({ data }: MessageEvent<string>) => {
       }
       return score
     }
-    // A color name can itself be a plant. In “lavender daisy” or
-    // “violet tulip”, keep the color modifier out of the species vote.
-    const nouns = text.replace(
-      /\b(lavender|rose|violet) (?=(?:daisy|tulip|lily|lotus|peony|orchid|poppy|rose|dahlia|iris)\b)/g,
-      '',
-    )
+    const named = namedFlower(text)
     const scores = profiles
       .map(([name], id) => {
         const score = similarity(id)
-        const literal = new RegExp('\\b' + String(name).toLowerCase() + 's?\\b').test(nouns)
-        return { score: score + (literal ? 0.46 + String(name).length * 0.005 : 0), id, literal }
+        const literal = String(name).toLowerCase() === named
+        return { score: score + (literal ? 1.2 : 0), id, literal }
       })
       .sort((a, b) => b.score - a.score)
     const best = scores[0]

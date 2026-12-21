@@ -27,14 +27,7 @@ export function plan(text: string, inferred = 0) {
     .sort((a, b) => a.match!.index - b.match!.index)
   const habits = found.length ? found.map((x) => x.i) : inferred ? [inferred - 1] : []
   if (!habits.length) return
-  const flower = flowers
-    .map((row) => String(row[0]).toLowerCase())
-    .sort((a, b) => b.length - a.length)
-    .find(
-      (n) =>
-        new RegExp('\\b' + n + 's?\\b').test(text) &&
-        !new RegExp('\\b' + n + ' ' + forms[habits[0]].source).test(text),
-    )
+  const flower = namedFlower(text, forms[habits[0]])
   const mix =
     !!flower ||
     (/\b(?:flowers?|blossoms?|blooms?|flowering|petals?)\b/.test(text) &&
@@ -58,4 +51,19 @@ export function plan(text: string, inferred = 0) {
     twist: /twist|spiral|coil|helix/.test(text),
     short: /short|dwarf|small|miniature/.test(text),
   }
+}
+
+// Preserve multi-word names, including in the offline path. Treat plant
+// names used as color adjectives separately from the following species.
+const labels = flowers.map((row) => String(row[0]).toLowerCase()).sort((a, b) => b.length - a.length)
+export function namedFlower(text: string, habit?: RegExp) {
+  const nouns = text.replace(
+    /\b(lavender|rose|violet) (?=(?:daisy|tulip|lily|lotus|peony|orchid|poppy|rose|dahlia|iris)\b)/g,
+    '',
+  )
+  return labels.find(
+    (n) =>
+      new RegExp('\\b' + n + 's?\\b').test(nouns) &&
+      (!habit || !new RegExp('\\b' + n + ' ' + habit.source).test(nouns)),
+  )
 }

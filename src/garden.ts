@@ -686,7 +686,7 @@ class Garden extends Cloud {
           )
         }
     }
-    const kind = d.neural ? d.species : ''
+    const kind = d.botanical ? d.species : ''
     const pollen = rgb(d.center),
       rainbow = [0xff2b52, 0xff802c, 0xffec42, 0x5ef897, 0x3bdfff, 0x684bff, 0xff39c6]
     const edge = d.edge === null ? null : rgb(d.edge)
@@ -834,7 +834,7 @@ class Garden extends Cloud {
       this.spider(p, v(-0.23, 0.5, 1), 2.45, d.base)
     } else if (d) {
       if (
-        d.neural &&
+        d.botanical &&
         [
           'hydrangea',
           'forget me not',

@@ -113,3 +113,13 @@ test('front and back stay bounded and preserve tilt with both new wraps', () => 
   }
   assert.deepEqual(decodeLayers(encodeLayers(layers)).slice(-2), layers.slice(-2))
 })
+
+test('photo suggestions keep multiword species with the text model unavailable', () => {
+  const spider = design('Spider lily with #f0704b petals and a #2c0703 center')
+  assert.equal(spider.species, 'spider lily')
+  assert.equal(spider.base, 0xf0704b)
+  assert.equal(spider.neural, false)
+  assert.equal(design('lily of the valley').species, 'lily of the valley')
+  assert.equal(design('lavender daisy').species, 'daisy')
+  assert.equal(design('hydrangea with blue petals').species, 'hydrangea')
+})

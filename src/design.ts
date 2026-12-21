@@ -1,4 +1,4 @@
-import { plan } from './plan.ts'
+import { plan, namedFlower } from './plan.ts'
 import structures from './structures.json' with { type: 'json' }
 import flowers from './botany.json' with { type: 'json' }
 // English descriptions map to a small botanical vocabulary. Each profile
@@ -123,6 +123,17 @@ export function design(prompt: string, shape?: number[]) {
     .replace(/\bcactuses\b/g, 'cacti')
   const free = shape?.[10] === structures.length + 1
   const growth = plan(text, free ? 0 : shape?.[10])
+  // If inference is off or unavailable, use a named species' actual dimensions.
+  // Keep the original rules for the classic generator and its saved links.
+  let literal = false
+  if (!shape) {
+    const name = namedFlower(text)
+    if (name && !Object.hasOwn(profiles, name)) {
+      const id = flowers.findIndex((row) => String(row[0]).toLowerCase() === name)
+      shape = [id, ...flowers[id].slice(2, 10).map(Number)]
+      literal = true
+    }
+  }
   const family = shape ? flowers[shape[0]] : undefined
   const species = family
     ? String(family[0]).toLowerCase()
@@ -192,7 +203,8 @@ export function design(prompt: string, shape?: number[]) {
   const color = (name: string) => (name.startsWith('#') ? parseInt(name.slice(1), 16) : colors[name])
   return {
     fx,
-    neural: !!shape,
+    neural: !!shape && !literal,
+    botanical: !!shape,
     seed,
     species: growth?.name ?? (free ? 'imagined bloom' : species),
     floral: species,
