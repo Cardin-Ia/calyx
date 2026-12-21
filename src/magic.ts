@@ -8,6 +8,7 @@ import type { Stage } from './light'
 export type MagicOptions = {
   // Pond ripples: horizontal radius in local units.
   radius?: number
+  compactGalaxy?: boolean
   // Lantern or candle flame position in local units.
   flame?: [number, number, number]
   // Particles to pulse along luminous veins, taken from the flower itself.
@@ -16,7 +17,11 @@ export type MagicOptions = {
 export function magic(parent: T.Object3D, stage: Stage, prompt: string, shape?: number[]) {
   const fx = effects(prompt, shape)
   // Ripples belong to water parts, not to rippled petals.
-  return enchant(parent, stage, fx & ~128)
+  return enchant(parent, stage, fx & ~128, {
+    compactGalaxy: /miniature|inside|tiny galaxy|containing|in (?:its|the) (?:center|centre|heart)/i.test(
+      prompt,
+    ),
+  })
 }
 export function enchant(parent: T.Object3D, stage: Stage, fx: number, options: MagicOptions = {}) {
   if (!fx) return
@@ -92,13 +97,13 @@ export function enchant(parent: T.Object3D, stage: Stage, fx: number, options: M
     }
   if (fx & 64)
     for (let j = 0; j < 12500; j++) {
-      const r = 1.4 + rng() * 2.46
+      const r = options.compactGalaxy ? 0.025 + 1.04 * rng() ** 0.82 : 1.4 + rng() * 2.46
       emit(
         6,
-        r * 1.85 + (j % 3) * 2.094 + (rng() - 0.5) * rng(),
+        r * (options.compactGalaxy ? 6.9 : 1.85) + (j % 3) * 2.094 + (rng() - 0.5) * rng(),
         r,
-        (rng() - 0.5) * 0.56,
-        0.16,
+        (rng() - 0.5) * (options.compactGalaxy ? 0.22 : 0.56),
+        options.compactGalaxy ? 0.36 : 0.16,
         rng(),
         j % 233 === 0 ? 10 : 1 + rng() * 2,
         [0xff5599, 0x794aff, 0x82e0ff][j % 3],
@@ -111,16 +116,43 @@ export function enchant(parent: T.Object3D, stage: Stage, fx: number, options: M
       const cx = (rng() - 0.5) * w * 1.1,
         cz = (rng() - 0.5) * w * 0.55
       for (let i = 0; i < 520; i++)
-        emit(7, (i / 520) * tau, ring / 9 + rng() * 0.02, Math.round((cx + 5) * 100) * 1000 + Math.round((cz + 5) * 100), 0.07 + 0.03 * (ring % 3), rng(), 1 + rng() * 0.8, 0xbdf4ff)
+        emit(
+          7,
+          (i / 520) * tau,
+          ring / 9 + rng() * 0.02,
+          Math.round((cx + 5) * 100) * 1000 + Math.round((cz + 5) * 100),
+          0.07 + 0.03 * (ring % 3),
+          rng(),
+          1 + rng() * 0.8,
+          0xbdf4ff,
+        )
     }
   }
   if (fx & 512 && options.veins)
     for (let i = 0; i + 2 < options.veins.length; i += 3)
-      emit(9, options.veins[i], options.veins[i + 1], options.veins[i + 2], 1, rng(), 1.4 + rng() * 1.4, 0xffc24a)
+      emit(
+        9,
+        options.veins[i],
+        options.veins[i + 1],
+        options.veins[i + 2],
+        1,
+        rng(),
+        1.4 + rng() * 1.4,
+        0xffc24a,
+      )
   if (fx & 1024 && options.flame) {
     const [x, y, z] = options.flame
     for (let i = 0; i < 260; i++)
-      emit(10, x + (rng() - 0.5) * 0.12, y + rng() * 0.2, z + (rng() - 0.5) * 0.12, 1, rng(), i < 6 ? 16 + rng() * 10 : 1.5 + rng() * 2.5, i < 6 ? 0xfff1c4 : 0xffa44a)
+      emit(
+        10,
+        x + (rng() - 0.5) * 0.12,
+        y + rng() * 0.2,
+        z + (rng() - 0.5) * 0.12,
+        1,
+        rng(),
+        i < 6 ? 16 + rng() * 10 : 1.5 + rng() * 2.5,
+        i < 6 ? 0xfff1c4 : 0xffa44a,
+      )
   }
   if (!pos.length) return
   const geometry = new T.BufferGeometry()
@@ -164,8 +196,9 @@ export function enchant(parent: T.Object3D, stage: Stage, fx: number, options: M
  float a=p.x+t,r=p.y,h=p.z;
  p=vec3(cos(a)*r,sin(a)*r*.34,sin(a)*r*.94);
  if(kind<.5){p.xy=mat2(cos(h),sin(h),-sin(h),cos(h))*p.xy;alpha=mix(.13+.21*s,1.,star);}
+ else if(r<1.2){p=vec3(cos(a)*r,1.2+sin(a)*r*.54+h,1.86+sin(a)*r*.74);alpha=.22+.45*s;}
  else{p.y+=h;p.xy=mat2(.87,-.5,.5,.87)*p.xy;alpha=.25+.6*s;}
- p.y+=.55;
+ if(kind<.5||r>=1.2)p.y+=.55;
  }else if(kind<1.5){
  p.x=fract(t+p.x)*13.-6.5-s*1.83;p.y+=p.x*.31;
  alpha=smoothstep(0.,1.4,5.6-abs(p.x))*(1.-s)*(1.-s);

@@ -312,7 +312,19 @@ export class Stage {
     this.pollen.rotation.z = u.time.value * 0.006
     this.pollen.position.y = 0.34 * Math.sin(u.time.value * 0.33)
     r.setRenderTarget(this.target)
-    r.render(this.scene, camera)
+    const restore: (() => void)[] = []
+    try {
+      camera.updateMatrixWorld()
+      this.scene.traverse((obj) => {
+        if (typeof obj.userData.animate === 'function') {
+          obj.parent?.updateWorldMatrix(true, false)
+          restore.push(obj.userData.animate())
+        }
+      })
+      r.render(this.scene, camera)
+    } finally {
+      for (const reset of restore) reset()
+    }
     this.quad.material = this.bloomPass
     for (let i = 0; i < 4; i++) {
       const out = this.buffers[i],

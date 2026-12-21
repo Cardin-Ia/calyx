@@ -12,7 +12,21 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
 
-## Two ways to create
+## Design with Gemini
+
+[Try the galaxy lotus](https://cardin-ia.github.io/calyx/#stardust) without a key. Move the pointer to guide the butterflies, then choose **Edit description** and try “Make the butterflies pink and spin faster”.
+
+For custom geometry and visual review, open **Create → Design with Gemini**. Get your own [AI Studio key](https://aistudio.google.com/apikey) on a free project **without billing**. Restrict it to the Gemini API. Keep keys out of commits, URLs and shared messages. The browser cannot verify a project's billing status. Google determines eligibility and quota. See [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing).
+
+1. Enter a description or attach a JPEG, PNG or WebP inside the Gemini section.
+2. Select **Create with Gemini**. Calyx uses Gemini 3.8 Flash, with 3.5 Flash Lite on a missing-model response. The model returns validated scene data. Invalid recipes receive one repair attempt. Optional review sends a 640-pixel rendering of the proposed design for one visual correction.
+3. Use **Edit description** and **Create with Gemini** to continue with the current scene. You can also change pieces directly in Arrange. Disconnect Gemini or reload to clear the in-memory key.
+
+The browser sends the key in a header directly to Google, with the description, the current recipe for edits (including card text), the optional review render and any separate Gemini attachment resized to at most 896 pixels. Google's free tier may use submissions for training. Use non-sensitive material. The regular plant photo picker, imported photos and saved photo layers stay local. The existing hosted text planner is independent of personal Gemini mode.
+
+Custom membranes use two cubic Bézier edges, variable thickness, ribbing and arch. Motion controls include float, follow, spin, orbit, pulse and wave. The renderer accepts bounded numbers and known animation types only. Unfamiliar subjects can still be approximate. **Imagine anything** provides a separate image-based option when the subject is hard to build from parts.
+
+## Other ways to create
 
 **Create → Grow design** builds editable geometry. Try “a ruby-throated hummingbird beside a pink lily”, “a monarch butterfly”, “two koi” or “a glowing blue jellyfish”. Select **Edit description** and try “make the wings longer and blue”. The browser runs the wildlife models locally. Descriptions that ask for custom petal shapes use the flexible flower generator.
 

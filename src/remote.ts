@@ -1,3 +1,4 @@
+import { movements, isWildlife } from './part.ts'
 import { validateRecipe, type Recipe } from './recipe.ts'
 
 // Optional online planning through Calyx's own Cloudflare Worker. Disabled
@@ -10,7 +11,8 @@ export type RemoteResult =
   | { ok: true; recipe: Recipe; provider: string; cached: boolean; notes: string }
   | {
       ok: false
-      reason: 'disabled' | 'cooldown' | 'timeout' | 'quota' | 'refused' | 'invalid' | 'offline' | 'unavailable'
+      reason:
+        'disabled' | 'cooldown' | 'timeout' | 'quota' | 'refused' | 'invalid' | 'offline' | 'unavailable'
       retryAfter?: number
     }
 export type RemoteConfig = {
@@ -20,12 +22,14 @@ export type RemoteConfig = {
   now?: () => number
   timeout?: number
 }
-const cacheKey = 'calyx-loft-v' + plannerVersion
+const cacheKey = 'calyx-surface-v' + plannerVersion
 const coolKey = 'calyx-plan-cooldown'
 const consentKey = 'calyx-online-planning'
 function env(): string | undefined {
   try {
-    return (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_CALYX_PLANNER_URL || undefined
+    return (
+      (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_CALYX_PLANNER_URL || undefined
+    )
   } catch {
     return undefined
   }
@@ -103,7 +107,7 @@ function brief(text: string, repair = false) {
   const guidance =
     ' Isolate only the requested subjects. ' +
     anatomy +
-    'Use absolute at coordinates, no parents. Each kind part MUST nest shape and material like {"id":"core","name":"Body","kind":"part","at":[0,0,0],"color":"#186592","part":{"shape":"ellipsoid","size":[1,0.6,0.5],"material":"matte"}}. Use sweeps (path relative to at, height 1) and shells with 6-12 profile radius multipliers, width for depth ratio (1 round, 0.1 flat), curl for twist and wave for fluting. Join surfaces. Fill central 6 units. ' +
+    'Use absolute at coordinates, no parents. Each kind part MUST nest shape and material like {"id":"core","name":"Body","kind":"part","at":[0,0,0],"color":"#186592","part":{"shape":"ellipsoid","size":[1,0.6,0.5],"material":"matte"}}. Use sweeps (path relative to at, height 1) and shells with 6-12 profile radius multipliers, width for depth ratio (1 round, 0.1 flat), curl for twist and wave for fluting. Join surfaces. Fill central 6 units. For broad thin surfaces (wings, fabric, fins, sails), use a sweep named "Surface wing" etc with exactly 8 local path points: 4 cubic Bezier controls on one edge followed by 4 on opposite edge in SAME direction. Use radius .05 for thin surfaces. Prefix a moving node name with "Float ", "Spin ", "Wave ", "Follow " (cursor), "Orbit " or "Pulse ". ' +
     (repair
       ? 'Rebuild from scratch. Previous response lost the main subject. Use 6 to 12 simple connected part nodes.'
       : '')
@@ -114,7 +118,13 @@ function brief(text: string, repair = false) {
 // Inspect actual parts, never the title or the planner's prose.
 export function missingSubject(text: string, recipe: Recipe) {
   const solids = recipe.nodes.filter((n) => n.part && !['bloom', 'leaf', 'seedhead'].includes(n.part.shape))
-  if (winged.test(text) && !/\b(?:wingless|folded|perched)\b/i.test(text)) {
+  if (
+    winged.test(text) &&
+    !/moth orchid|butterfly (?:bush|pea|orchid)|bird of paradise/i.test(text) &&
+    !/\b(?:wingless|folded|perched)\b/i.test(text)
+  ) {
+    if (solids.some((n) => isWildlife(n.part?.shape) && !['koi', 'fish'].includes(n.part!.shape)))
+      return false
     return solids.length < 3 || !recipe.nodes.some((n) => /wing|feather/i.test(n.id + ' ' + n.name))
   }
   if (!botanical.test(text) && !solids.length && recipe.nodes.every((n) => n.kind === 'flower' || n.part)) {
@@ -129,9 +139,22 @@ export function missingSubject(text: string, recipe: Recipe) {
 }
 // Small radii are often supplied for the shaft of a wing or fin. Expand
 // that shaft into a tapered blade and keep the root at the attachment.
-function shapeAppendages(recipe: Recipe) {
+export function shapeAppendages(recipe: Recipe) {
   for (const n of recipe.nodes) {
     const p = n.part
+    if (p && n.name) {
+      const prefix = n.name.split(' ')[0].toLowerCase()
+      const moving = movements.find((m) => m === prefix)
+      if (moving) {
+        p.motion = moving
+        n.name = n.name.slice(prefix.length).trim() || n.id
+      }
+      if (p.shape === 'sweep' && p.path?.length === 8 && /^surface\b/i.test(n.name)) {
+        p.shape = 'membrane'
+        p.radius = Math.min(0.22, p.radius ?? 0.05)
+        n.name = n.name.replace(/^surface\s*/i, '') || 'Surface'
+      }
+    }
     if (!p || p.shape !== 'sweep' || !p.path || !/wing|feather|flipper|dorsal fin/i.test(n.id + ' ' + n.name))
       continue
     const a = p.path[0],
@@ -143,6 +166,33 @@ function shapeAppendages(recipe: Recipe) {
     p.curl = p.curl ?? 0.085
     p.profile = [0.18, 0.75, 1, 0.89, 0.7, 0.42, 0.08]
     p.wave = p.wave ?? 0.05
+  }
+}
+// The deployed version-one planner predates animated native shapes.
+// Preserve them as whole named pieces when asking for scene edits.
+function portable(scene: Recipe) {
+  const copy = structuredClone(scene)
+  for (const node of copy.nodes) {
+    const part = node.part
+    if (!part) continue
+    if (part.shape === 'membrane') part.shape = 'sweep'
+    else if (isWildlife(part.shape) || part.shape === 'jellyfish') {
+      node.name = node.name ?? part.shape
+      node.part = { shape: 'ellipsoid', material: part.material, size: [2, 2, 1] }
+    }
+  }
+  return copy
+}
+function restoreParts(scene: Recipe, reply: Recipe) {
+  for (const n of reply.nodes) {
+    const old = scene.nodes.find((p) => p.id === n.id)?.part
+    if (!old || !n.part) continue
+    if ((isWildlife(old.shape) || old.shape === 'jellyfish') && n.part.shape === 'ellipsoid')
+      n.part = structuredClone(old)
+    if (old.shape === 'membrane' && n.part.shape === 'sweep' && n.part.path?.length === 8)
+      n.part.shape = 'membrane'
+    if (old.motion && !n.part.motion)
+      Object.assign(n.part, { motion: old.motion, tempo: old.tempo, travel: old.travel })
   }
 }
 export async function planOnline(
@@ -176,7 +226,7 @@ export async function planOnline(
         body: JSON.stringify({
           v: plannerVersion,
           text: scene ? text.slice(0, 1500) : brief(text, attempt > 0),
-          ...(scene ? { scene } : {}),
+          ...(scene ? { scene: portable(scene) } : {}),
         }),
         signal: controller.signal,
         credentials: 'omit',
@@ -193,7 +243,8 @@ export async function planOnline(
       const { recipe } = validateRecipe(body?.recipe)
       if (!recipe) return { ok: false, reason: 'invalid' }
       if (!scene && missingSubject(text, recipe)) continue
-      if (!scene) shapeAppendages(recipe)
+      shapeAppendages(recipe)
+      if (scene) restoreParts(scene, recipe)
       const provider = typeof body.provider === 'string' ? body.provider.slice(0, 24) : 'online'
       const notes = typeof body.notes === 'string' ? body.notes.replace(/[<>]/g, '').slice(0, 600) : ''
       const entries = Object.entries({ ...cache, [key]: { r: recipe, p: provider, t: now, n: notes } })

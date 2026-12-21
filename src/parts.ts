@@ -1,4 +1,4 @@
-import { loft, profileAt } from './sculpture.ts'
+import { membrane, loft, profileAt } from './sculpture.ts'
 import { fauna } from './fauna.ts'
 import { isWildlife } from './part.ts'
 import { medusa } from './medusa.ts'
@@ -648,6 +648,7 @@ function compose(spec: PartSpec, color: string, seed: number, thin: number) {
   else if (spec.shape === 'pond') pond(x)
   else if (spec.shape === 'crescent') crescent(x)
   else if (isWildlife(spec.shape)) fauna(c, spec, x.color, x.accent)
+  else if (spec.shape === 'membrane') membrane(c, spec, x.color, x.accent)
   else if (spec.shape === 'jellyfish') medusa(c, spec, x.color)
   else if (spec.shape === 'bloom') bloom(x)
   else if (spec.shape === 'leaf') leafBlade(x)

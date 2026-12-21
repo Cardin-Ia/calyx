@@ -22,6 +22,7 @@ export const partShapes = [
   'ellipsoid',
   'torus',
   'jellyfish',
+  'membrane',
 ] as const
 export const materials = [
   'matte',
@@ -55,7 +56,11 @@ export type PartShape = (typeof partShapes)[number]
 export type Material = (typeof materials)[number]
 export type Effect = (typeof effectNames)[number]
 export type Vec3 = [number, number, number]
+export const movements = ['float', 'spin', 'orbit', 'wave', 'follow', 'pulse'] as const
 export type PartSpec = {
+  motion?: (typeof movements)[number]
+  travel?: number
+  tempo?: number
   shape: PartShape
   material: Material
   accent?: string
@@ -101,6 +106,12 @@ export function validatePart(raw: unknown): PartSpec | undefined {
   const shape = pick(p.shape, partShapes)
   if (!shape) return
   const part: PartSpec = { shape, material: pick(p.material, materials) ?? 'matte' }
+  const motion = pick(p.motion, movements)
+  if (motion) {
+    part.motion = motion
+    if (p.travel !== undefined) part.travel = clamp(p.travel, 0, 3, 0.45)
+    if (p.tempo !== undefined) part.tempo = clamp(p.tempo, -6, 6, 1)
+  }
   const accent = hex(p.accent)
   if (accent) part.accent = accent
   if (p.count !== undefined) part.count = Math.round(clamp(p.count, 1, partLimits.count, 1))
@@ -112,6 +123,7 @@ export function validatePart(raw: unknown): PartSpec | undefined {
     const path = p.path.map((q) => vec(q, 4))
     if (path.every(Boolean)) part.path = path as Vec3[]
   }
+  if (shape === 'membrane' && part.path?.length !== 8) return
   const size =
     Array.isArray(p.size) && p.size.length === 3
       ? (p.size.map((n) => clamp(n, 0.02, 3, 0.5)) as Vec3)

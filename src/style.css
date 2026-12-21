@@ -1755,3 +1755,12 @@ body:has(dialog[open]) #hud {
 #dream small{display:block;line-height:1.55;margin:9px 0}
 #dream-start{width:100%}
 #dream-cancel{padding:3px 0}
+#gemini { margin-top:14px; padding:10px 0 0; border-top:var(--line) }
+#gemini summary, #gem-forget, #gemini a { cursor:pointer; color:var(--pink); font-size:13px }
+#gemini small { display:block; line-height:1.5; margin:10px 0 }
+#gem-key, #gem-start {width:100%}
+#gem-key {background:#ffffff08;border:var(--line);border-radius:10px;padding:10px;color:inherit}
+#gemini .gem-attach {display:grid;gap:6px;font-size:13px;margin-top:12px}
+#gem-file{font-size:12px;max-width:100%}
+#gem-file::file-selector-button {border:var(--line);border-radius:18px;background:#ffffff10;padding:6px 10px;color:var(--pink);cursor:pointer}
+#gemini #gem-report {color:var(--pink)}

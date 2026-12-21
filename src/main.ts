@@ -1,3 +1,4 @@
+import { directPlan } from './gemini'
 import { isWildlife } from './part'
 import * as horde from './horde'
 import './studio.css'
@@ -1121,6 +1122,8 @@ const reference = input('reference'),
   preview = el('preview-plant') as HTMLCanvasElement
 const photoHelp = el('plant-help').textContent
 const promptBusy = (busy: boolean) => {
+  geminiPanel.inert = busy
+  input('continue').disabled = busy
   dream.inert = busy
   description.disabled =
     input('generate').disabled =
@@ -1206,6 +1209,7 @@ el('create').onclick = el('revise').onclick = (event) => {
           : 'Describe a change: “Make only the bow blue and move the card to the front”'
       : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
   summarize()
+  geminiPanel.open = !!privateKey
   dream.open = !!jobId
   designer.showModal()
 }
@@ -1218,10 +1222,165 @@ input('continue').onchange = () => {
 }
 let request: AbortController | undefined
 designer.onclose = () => {
+  attached.value = ''
+  personal.value = ''
+  el('gem-report').textContent = ''
   request?.abort()
   request = undefined
   promptBusy(false)
 }
+const geminiPanel = el('gemini') as HTMLDetailsElement
+const personal = input('gem-key'),
+  attached = input('gem-file')
+let privateKey = ''
+function clearGemini() {
+  privateKey = ''
+  personal.value = ''
+  attached.value = ''
+  personal.hidden = false
+  el('gem-forget').hidden = true
+  el('gem-report').textContent = ''
+}
+el('gem-forget').onclick = clearGemini
+window.addEventListener('pagehide', () => {
+  if (privateKey) request?.abort()
+  clearGemini()
+})
+async function jpeg(file: File) {
+  const bitmap = await createImageBitmap(file)
+  try {
+    const pic = document.createElement('canvas')
+    const scale = Math.min(1, 896 / Math.max(bitmap.width, bitmap.height))
+    pic.width = Math.max(1, Math.round(bitmap.width * scale))
+    pic.height = Math.max(1, Math.round(bitmap.height * scale))
+    const ctx = pic.getContext('2d')!
+    ctx.fillStyle = '#888'
+    ctx.fillRect(0, 0, pic.width, pic.height)
+    ctx.drawImage(bitmap, 0, 0, pic.width, pic.height)
+    return pic.toDataURL('image/jpeg', 0.9).split(',')[1]
+  } finally {
+    bitmap.close()
+  }
+}
+async function renderDraft(recipe: Recipe, signal: AbortSignal) {
+  const group = await assembly(compileRecipe(recipe), stage)
+  const oldZoom = stage.zoom,
+    oldScatter = u.scatter.value,
+    oldTouch = u.touch.value
+  // Render the proposed recipe in isolation. Neither the previous scene
+  // (which can include private photos) nor the page UI goes into the review.
+  try {
+    signal.throwIfAborted()
+    stage.scene.remove(cloud)
+    stage.scene.add(group)
+    stage.zoom = 1
+    u.scatter.value = 0
+    u.touch.value = 0
+    return capture(stage, 640, 640, resize, 9).toDataURL('image/jpeg', 0.9).split(',')[1]
+  } finally {
+    dispose(group, cloud.material)
+    stage.scene.add(cloud)
+    stage.zoom = oldZoom
+    u.scatter.value = oldScatter
+    u.touch.value = oldTouch
+    stage.invalidate()
+    stage.render()
+  }
+}
+el('gem-start').onclick = async () => {
+  if (request) return
+  const report = el('gem-report')
+  const progress = (message: string) => (report.textContent = message)
+  const file = attached.files?.[0]
+  const text =
+    description.value.trim() || (file ? 'Recreate the subject in this image as a detailed 3D sculpture.' : '')
+  if (!text) {
+    progress('Enter a description above or attach an image here.')
+    return
+  }
+  const key = privateKey || personal.value.trim()
+  if (!key) {
+    progress('Enter a key from a free, unbilled AI Studio project.')
+    personal.focus()
+    return
+  }
+  privateKey = key
+  personal.value = ''
+  personal.hidden = true
+  el('gem-forget').hidden = false
+  const job = (request = new AbortController())
+  const editing = input('continue').checked
+  const sent = editing && layers ? layersToRecipe(layers) : undefined
+  const scene: Recipe | undefined =
+    sent ??
+    (editing && promptText
+      ? {
+          v: 1,
+          units: 'calyx',
+          title: 'Current plant',
+          seed: 179,
+          nodes: [{ id: 'plant', kind: 'flower', prompt: promptText }],
+        }
+      : undefined)
+  if (editing && layers && !sent) {
+    progress('This arrangement has no compatible pieces. Uncheck Continue to start fresh.')
+    request = undefined
+    return
+  }
+  promptBusy(true)
+  try {
+    const result = await directPlan({
+      key,
+      text,
+      scene,
+      signal: job.signal,
+      progress,
+      reference: file ? await jpeg(file) : undefined,
+      render: input('gem-review').checked ? (draft) => renderDraft(draft, job.signal) : undefined,
+    })
+    if (job.signal.aborted || !designer.open) return
+    const recipe = result.recipe
+    progress('Placing the final pieces…')
+    tour(false)
+    if (sent && layers && sceneGroup) {
+      const next = mergeRecipe(layers, sent, recipe)
+      await updateAssembly(sceneGroup, layers, next, stage)
+      layers = next
+      stage.invalidate()
+      showTrackers()
+      el('name').textContent = recipe.title
+    } else {
+      const note = readNote()
+      if (
+        !(await showAssembly(compileRecipe(recipe), () => designer.open && !job.signal.aborted, recipe.title))
+      )
+        return
+      fillNote(note)
+      input('hue').value = '0'
+      input('glow').value = '78'
+      adjust()
+    }
+    showNotes('')
+    status('Gemini' + (result.review ? ' · ' + result.review : ''), 5500)
+    designer.close()
+  } catch (error) {
+    if (!job.signal.aborted) {
+      progress(
+        error instanceof TypeError
+          ? 'Could not connect to Google. Check your connection.'
+          : error instanceof Error
+            ? error.message
+            : 'Could not generate a design.',
+      )
+    }
+  } finally {
+    if (request === job) {
+      request = undefined
+      promptBusy(false)
+    }
+  }
+}
+
 const online = input('online')
 online.closest('label')!.hidden = el('online-help').hidden = !onlineAvailable()
 online.checked = consent()
@@ -1482,7 +1641,15 @@ el('generate').onclick = async () => {
     return growDesign(revised)
   }
   if (layers && sceneGroup && input('continue').checked) {
-    if (layers.some((l) => isWildlife(l.part?.shape) || l.part?.shape === 'jellyfish')) return editScene(text)
+    if (
+      layers.some(
+        (l) => isWildlife(l.part?.shape) || l.part?.shape === 'jellyfish' || l.part?.shape === 'membrane',
+      )
+    ) {
+      const local = applyEdit(text, layers, lastEdited)
+      if ((local.changed.length && !local.unmatched.length) || !online.checked || !onlineAvailable())
+        return editScene(text)
+    }
     if (online.checked && onlineAvailable()) return continueScene(text)
     if (looksLikeEdit(text)) return editScene(text)
   }
@@ -1683,6 +1850,17 @@ async function keepNote(received: boolean) {
 el('keep-note').onclick = () => keepNote(false)
 el('gift-save').onclick = () => keepNote(true)
 async function openLink() {
+  if (location.hash === '#stardust') {
+    const recipe = planScene(el('stardust').textContent!).recipe!
+    tour(false)
+    gift.hidden = true
+    if (await showAssembly(compileRecipe(recipe), () => location.hash === '#stardust', recipe.title)) {
+      input('glow').value = '85'
+      input('hue').value = '0'
+      adjust()
+    }
+    return
+  }
   const link = parseGift(location.hash, order, designedId)
   if (!link) {
     if (!gift.hidden) {

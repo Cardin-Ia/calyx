@@ -147,6 +147,84 @@ function partObject(l: Layer, stage: Stage) {
     shader.fragmentShader = shader.fragmentShader.replace('vec4(col,intensity)', 'vec4(col,intensity*.48)')
     object.material = shader
   }
+  // Rigid movement includes both particle and solid children. The renderer
+  // restores the authored placement after every pass (including export tiles).
+  if (spec.motion && spec.motion !== 'wave') {
+    const travel = spec.travel ?? 0.45,
+      tempo = spec.tempo ?? 1
+    const serial = l.id?.match(/^(.*?)(\d+)$/)
+    const phase = (hash(serial?.[1] ?? l.id ?? '') % 628) / 100 + Number(serial?.[2] ?? 0) * 2.399963
+    const origin = v(),
+      size = v(),
+      orientation = new T.Quaternion(),
+      target = v()
+    const restore = () => {
+      object.position.copy(origin)
+      object.scale.copy(size)
+      object.quaternion.copy(orientation)
+    }
+    object.userData.animate = () => {
+      origin.copy(object.position)
+      size.copy(object.scale)
+      orientation.copy(object.quaternion)
+      const u = stage.uniforms,
+        beat = tempo * u.time.value + phase
+      const x = Math.cos(beat),
+        y = Math.sin(beat)
+      switch (spec.motion) {
+        case 'spin':
+          object.rotateY(beat)
+          break
+        case 'orbit':
+          object.position.addScaledVector(target.set(x, 0.43 * y, y), travel)
+          break
+        case 'pulse':
+          object.scale.multiplyScalar(1 + 0.22 * travel * y)
+          break
+        case 'float':
+          object.position.addScaledVector(target.set(0.33 * Math.cos(0.73 * beat), y, 0), travel)
+          break
+        case 'follow': {
+          object.position.y += travel * 0.38 * y
+          const parent = object.parent
+          if (parent && u.touch.value > 0.001) {
+            const cam = stage.camera
+            const combined = target
+              .copy(object.position)
+              .applyMatrix4(parent.matrixWorld)
+              .applyMatrix4(cam.matrixWorldInverse)
+            // Pointer coordinates cover the whole viewport. Use the untiled
+            // view size so export tiles all place a follower at one location.
+            combined.x = ((u.pointer.value.x - stage.offsetX * 2) * stage.width * 0.5 + 1.22 * x) / cam.zoom
+            combined.y = ((u.pointer.value.y - stage.offsetY * 2) * stage.height * 0.5 + 1.04 * y) / cam.zoom
+            combined.applyMatrix4(cam.matrixWorld)
+            object.position.lerp(parent.worldToLocal(combined), u.touch.value * 0.94)
+          }
+          break
+        }
+      }
+      return restore
+    }
+  }
+  if (spec.motion === 'wave') {
+    // Mesh surfaces have already been sampled into the particle skin.
+    for (const child of object.children) if (child instanceof T.Mesh) child.visible = false
+    const original = stage.cloud.material as T.ShaderMaterial
+    const shader = object.material === original ? original.clone() : (object.material as T.ShaderMaterial)
+    shader.uniforms = {
+      ...original.uniforms,
+      tempo: { value: spec.tempo ?? 1 },
+      travel: { value: spec.travel ?? 0.45 },
+    }
+    shader.vertexShader =
+      'uniform float tempo, travel;\n' +
+      shader.vertexShader.replace(
+        'vec3 p = position;',
+        'vec3 p = position; p.z+=travel*sin(tempo*time+p.y*2.+p.x);',
+      )
+    object.material = shader
+    object.frustumCulled = false
+  }
   // Flame flicker belongs to lanterns and candles only.
   const fx =
     (spec.fx ?? defaultFx[spec.shape] ?? 0) &

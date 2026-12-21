@@ -439,12 +439,22 @@ export function planScene(raw: string, seed = 179): Plan {
     }
     const before = text.slice(0, animal.index)
     const after = text.slice(animal.index! + word.length)
+    const companion = before.match(
+      /\b(lotus|rose|tulip|lily|daisy|sunflower|poppy|orchid|hibiscus|peony|lavender|blossom|flower)s?\b/,
+    )
+    const lead = companion ? before.slice(0, companion.index! + companion[0].length) : ''
+    const trail = companion
+      ? before
+          .slice(lead.length)
+          .split(/\band\b|\bwith\b|,/)
+          .pop()!
+      : before
     const throat = text.match(/(\w+)[- ]throat/)
     const pigment =
-      firstColor(before.replace(/\w+[- ]throat\w*/g, '')) ??
+      firstColor(trail.replace(/\w+[- ]throat\w*/g, '')) ??
       firstColor(after.match(/\w+ (?:feathers|scales|body)/)?.[0] ?? '')
     const accent = firstColor(after.match(/\w+ (?:wings?|fins?|tips?|edges?|tail)/)?.[0] ?? '')
-    const n = Math.min(5, quantity(before) || 1)
+    const n = Math.min(5, quantity(trail) || (companion && /ies$|s$/.test(word) ? 3 : 1))
     const nodes: RecipeNode[] = Array.from({ length: n }, (_, i) => {
       const t = n === 1 ? 0 : i / (n - 1) - 0.5
       return {
@@ -463,13 +473,52 @@ export function planScene(raw: string, seed = 179): Plan {
           accent: accent?.hex ?? (/monarch/.test(text) ? '#ffce60' : palette[shape][1]),
           tip: throat ? firstColor(throat[1])?.hex : undefined,
           width: /(?:long|large|wide|big)\w* (?:wings|fins|tail)/.test(text) ? 1.19 : 1,
-          fx: effects(text),
+          fx: effects(companion ? trail + after : text),
+          ...(/follow|cursor|mouse|pointer/.test(text)
+            ? { motion: 'follow' as const, tempo: 1.35 + 0.21 * i, travel: 0.78 }
+            : {}),
         },
       }
     })
     const flower = text.match(
       /(?:above|near|beside|with|around|on|and|from) (?:a |an |the )?((?:\w+ ){0,3}(?:flower|rose|tulip|lily|lotus|daisy|sunflower|poppy|orchid|hibiscus|peony|lavender|blossom))s?\b/,
     )
+    if (companion) {
+      const plant = companion[1]
+      const plantText = before
+        .slice(0, before.length - trail.length)
+        .replace(/(?:,? and|,? with|,)\s*$/, '')
+        .trim()
+      for (const [i, node] of nodes.entries()) {
+        const a = (i * 2 * Math.PI) / n + 0.54
+        node.at = [2.78 * Math.cos(a), 0.48 + 2.43 * Math.sin(a), 1.55 + 0.32 * Math.sin(2 * a)]
+        node.scale = n === 1 ? 0.34 : 0.19 + 0.036 * (i % 3)
+        node.rot = [-12, 14 * Math.cos(a), -24 * Math.cos(a)]
+        if (node.part) node.part.material = /glow|luminous/.test(trail) ? 'glow' : 'satin'
+      }
+      nodes.unshift({
+        kind: 'flower',
+        prompt: plantText.slice(0, 200),
+        name: plant,
+        id: 'plant',
+        scale: 0.86,
+        at: [0, -0.46, 0],
+      })
+      const title = plant[0].toUpperCase() + plant.slice(1) + ' & ' + names[shape].toLowerCase()
+      return {
+        recipe: {
+          v: recipeVersion,
+          units: 'calyx',
+          title: n > 1 ? title.replace(/butterfly$/, 'butterflies') : title,
+          seed,
+          nodes,
+        },
+        corrected: [],
+        skipped: [],
+        summary: title,
+        simple: false,
+      }
+    }
     if (flower) {
       for (const node of nodes) {
         node.scale! *= 0.56
@@ -797,6 +846,7 @@ const targets: [RegExp, (l: Layer) => boolean][] = [
   [/\b(?:flowers?|blooms?|stems?)\b/, (l) => l.kind === 'flower'],
 ]
 function matchTargets(command: string, layers: Layer[]) {
+  command = command.replace(/butterflies/g, 'butterfly')
   for (const [pattern, test] of targets)
     if (pattern.test(command)) return layers.flatMap((l, i) => (test(l) ? [i] : []))
   // Names of parts and flowers: "the tulips", "the lantern", "mushrooms".
@@ -915,6 +965,38 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
     }
     previous = hit
     let did = false
+    const motion = /follow|cursor|mouse|pointer/.test(words)
+      ? 'follow'
+      : /spin|rotat/.test(words)
+        ? 'spin'
+        : /orbit/.test(words)
+          ? 'orbit'
+          : /float|hover/.test(words)
+            ? 'float'
+            : /pulse|pulsat|breath/.test(words)
+              ? 'pulse'
+              : /undulat|wave/.test(words)
+                ? 'wave'
+                : undefined
+    if (motion || /faster|slower|stop moving/.test(words)) {
+      for (const i of hit) {
+        const part = layers[i].part
+        if (!part) continue
+        if (/stop|disable/.test(words)) {
+          delete part.motion
+          delete part.tempo
+          delete part.travel
+        } else {
+          if (motion) part.motion = motion
+          if (!part.motion) continue
+          if (/faster|slower/.test(words))
+            part.tempo = Math.max(-6, Math.min(6, (part.tempo ?? 1) * (/faster/.test(words) ? 1.5 : 0.62)))
+        }
+        did = true
+        changed.add(key(i))
+      }
+      if (did) summary.push('updated movement')
+    }
     if (/\b(?:remove|delete|drop|take away|take out)\b/.test(words)) {
       for (const i of [...hit].sort((a, b) => b - a)) {
         summary.push('removed ' + (layers[i].name ?? layers[i].kind))

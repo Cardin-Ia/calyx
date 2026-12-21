@@ -71,3 +71,75 @@ export function loft(c: Cloud, s: PartSpec, base: V, accent: V) {
     c.put(p, color, 0.55 + 0.56 * c.rand(), shade * (s.material === 'glow' ? 1.31 : 1))
   }
 }
+
+// A ruled surface between two independent cubic Bézier edges. The two
+// sides meet along both edges. Local derivatives give the bulge direction.
+export function membrane(c: Cloud, s: PartSpec, base: V, accent: V) {
+  const controls = (
+    s.path?.length === 8
+      ? s.path
+      : [
+          [-1, -1, 0],
+          [-1.6, -0.2, 0],
+          [-0.6, 0.8, 0],
+          [0, 1, 0],
+          [-1, -1, 0],
+          [0.3, -1, 0],
+          [1.5, 0.3, 0],
+          [0, 1, 0],
+        ]
+  ).map((p) => v(p[0], p[1], p[2]))
+  const edge = (k: number, t: number) => {
+    const a = 1 - t
+    return v()
+      .addScaledVector(controls[k], a * a * a)
+      .addScaledVector(controls[k + 1], 3 * a * a * t)
+      .addScaledVector(controls[k + 2], 3 * a * t * t)
+      .addScaledVector(controls[k + 3], t * t * t)
+  }
+  const light = v(-0.43, 0.72, 0.56).normalize(),
+    rib = s.petals ?? 8
+  const segments = 96
+  const rows = Array.from({ length: segments + 1 }, (_, i) => [edge(0, i / segments), edge(4, i / segments)])
+  const total = rows.reduce(
+    (sum, row, i) =>
+      i
+        ? sum +
+          row[0].distanceTo(row[1]) *
+            (row[0].distanceTo(rows[i - 1][0]) + row[1].distanceTo(rows[i - 1][1])) *
+            0.5
+        : 0,
+    0,
+  )
+  const count = Math.max(3800, Math.min(70000, Math.round(total * 7800)))
+  for (let i = 0; i < count; i++) {
+    const t = c.rand() * segments,
+      j = Math.floor(t),
+      u = c.rand(),
+      q = t / segments
+    const [a, b] = rows[j],
+      [d, e] = rows[j + 1]
+    const tangent = d.clone().sub(a).lerp(e.clone().sub(b), u)
+    const across = b.clone().sub(a)
+    const normal = tangent.cross(across).normalize()
+    const p = a
+      .clone()
+      .lerp(b, u)
+      .lerp(d.clone().lerp(e, u), t - j)
+    const vein = sin(u * PI * rib + q * (s.curl ?? 0) * tau)
+    const bow = sin(PI * u) * across.length()
+    const side = c.jitter() < 0 ? -1 : 1
+    p.addScaledVector(normal, bow * ((s.cup ?? 0.1) + side * (s.radius ?? 0.05) + (s.wave ?? 0.017) * vein))
+    const highlight = Math.pow(Math.abs(normal.dot(light)), 5)
+    const tint = base
+      .clone()
+      .lerp(accent, q * q * 0.93)
+      .addScalar(0.19 * highlight + 0.18 * Math.pow(1 - Math.abs(vein), 7))
+    c.put(
+      p,
+      tint,
+      0.71 + c.rand() * 0.47,
+      (0.66 + 0.33 * c.rand() + 0.12 * vein) * (s.material === 'glow' ? 1.4 : 1),
+    )
+  }
+}

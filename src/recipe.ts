@@ -203,6 +203,7 @@ const partFrames: Record<PartShape, Partial<Record<Anchor, Vec3>>> = {
   moth: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
   fish: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
   koi: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
+  membrane: { center: [0, 0, 0] },
   jellyfish: { base: [0, -3.7, 0], top: [0, 3.33, 0], center: [0, 1.57, 0] },
   torus: { base: [0, 0, 0], center: [0, 0, 0] },
 }
@@ -370,7 +371,7 @@ export function frameLayers(items: Layer[]) {
     if (part?.shape === 'ellipsoid') [a, b, h] = [-(part.size?.[1] ?? 0.5), part.size?.[1] ?? 0.5, 1]
     if (part?.shape === 'bloom' || part?.shape === 'torus')
       [a, b, h] = [-0.2 * (part.radius ?? 1), 0.8 * (part.radius ?? 1), 1]
-    if (part?.shape === 'sweep' && part.path) {
+    if ((part?.shape === 'sweep' || part?.shape === 'membrane') && part.path) {
       const ys = part.path.map((q) => q[1] * (part.height ?? 1))
       ;[a, b, h] = [Math.min(...ys), Math.max(...ys), 1]
     }
