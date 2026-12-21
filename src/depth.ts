@@ -66,3 +66,45 @@ export async function estimateDepth(cut: Cutout, signal: AbortSignal) {
     worker.postMessage({ w: cols, h: rows, data: c.getImageData(0, 0, cols, rows).data })
   })
 }
+
+// Single-image depth often leaks distant background into a thin contour.
+// Smooth a weighted field and its support separately so empty pixels never
+// contribute depth. Broad regions anchor the boundary, while narrow stems
+// carry their own estimates when no thicker region is nearby.
+export function continuousDepth(raw: Uint8Array, distance: Float32Array, w: number, h: number) {
+  const values = new Float32Array(raw.length),
+    weight = new Float32Array(raw.length)
+  const radius = Math.max(1, Math.round(0.009 * Math.max(w, h)))
+  for (let i = 0; i < values.length; i++) {
+    if (!distance[i]) continue
+    const t = Math.min(1, distance[i] / (radius * 2))
+    weight[i] = 0.007 + t * t * t
+    values[i] = raw[i] * weight[i]
+  }
+  const scratch = new Float32Array(w * h)
+  function box(a: Float32Array, step: number, count: number, rows: number, startStep: number) {
+    for (let row = 0; row < rows; row++) {
+      const base = row * startStep
+      let sum = 0
+      for (let j = -radius; j < count; j++) {
+        if (j + radius < count) sum += a[base + (j + radius) * step]
+        if (j > radius) sum -= a[base + (j - radius - 1) * step]
+        if (j >= 0) scratch[base + j * step] = sum / (2 * radius + 1)
+      }
+    }
+    a.set(scratch)
+  }
+  for (const field of [values, weight]) {
+    for (let j = 0; j < 3; j++) {
+      box(field, 1, w, h, w)
+      box(field, w, h, w, 1)
+    }
+  }
+  for (let i = 0; i < values.length; i++) {
+    if (!distance[i]) continue
+    const smooth = values[i] / Math.max(1e-10, weight[i])
+    const detail = 0.16 * Math.min(1, distance[i] / (radius * 2))
+    values[i] = Math.min(255, Math.max(0, smooth + detail * (raw[i] - smooth)))
+  }
+  return values
+}

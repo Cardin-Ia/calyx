@@ -1,3 +1,4 @@
+import { continuousDepth } from './depth'
 import { Cloud, v, sat } from './particles'
 
 import { decode, unpack, type Cutout, type Method } from './cutout'
@@ -82,6 +83,7 @@ export async function restoreCutout(
 
 export function sculpt({ image: { data, w, h }, mask, depthMap }: Cutout) {
   const d = relief(mask, w, h)
+  const field = depthMap ? continuousDepth(depthMap, d, w, h) : undefined
   let x0 = w,
     x1 = 0,
     y0 = h,
@@ -113,12 +115,12 @@ export function sculpt({ image: { data, w, h }, mask, depthMap }: Cutout) {
     const thickness = Math.sqrt(f * (2 - f)) * Math.min(1, max * unit * 0.78)
     // Shift the mid-surface independently of the thickness of each slice.
     // Thin structures can stand in front of the main body even at the rim.
-    const mid = depthMap ? (depthMap[i] / 255 - 0.5) * 2.15 : 0
-    const z = thickness * (depthMap ? 0.68 : 1.08 + 0.91 * lum)
+    const mid = field ? (field[i] / 255 - 0.5) * 1.57 : 0
+    const z = thickness * (depthMap ? 1.1 : 1.08 + 0.91 * lum)
     const edge = sat(1 - d[i] / 6)
     // Leave room for bloom without bleaching light fur or white petals.
     color.multiplyScalar(1 - (depthMap ? 0.37 : 0.27) * lum * lum)
-    color.add(v(0.069, 0.054, 0.095)).addScaledVector(v(0.49, 0.39, 0.46), edge)
+    color.add(v(0.069, 0.054, 0.095)).addScaledVector(v(0.49, 0.39, 0.46), depthMap ? edge * 0.53 : edge)
     for (let k = cloud.rand(); k < samples; k++) {
       const p = v(
         (x + cloud.jitter() * 0.53) * unit,

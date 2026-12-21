@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { depthMap } from '../src/depth.ts'
+import { depthMap, continuousDepth } from '../src/depth.ts'
 import { imageRequest, check, result } from '../src/horde.ts'
 import { planScene, applyEdit } from '../src/planner.ts'
 import { compileRecipe } from '../src/recipe.ts'
@@ -71,4 +71,21 @@ test('particle controls round trip in gift links without any depth data', () => 
   )
   assert.ok(!url.includes('secret'))
   assert.deepEqual(parseGift(new URL(url).hash, [1], 12).settings, settings)
+})
+test('background at the rim does not stretch a thin silhouette into a separate shell', () => {
+  const w = 100,
+    h = 40,
+    depth = new Uint8Array(w * h),
+    dist = new Float32Array(w * h)
+  for (let i = 0; i < depth.length; i++) {
+    const x = i % w
+    if (x >= 30 && x <= 70) {
+      dist[i] = Math.min(x - 29, 71 - x)
+      depth[i] = x === 30 ? 0 : 199
+    }
+  }
+  const field = continuousDepth(depth, dist, w, h)
+  assert.ok(field[w * 10 + 30] > 165)
+  assert.ok(Math.abs(field[w * 10 + 50] - 199) < 0.01)
+  assert.ok(field.every(Number.isFinite))
 })
