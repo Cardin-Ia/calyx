@@ -34,6 +34,8 @@ test('real service messages become clear, truthful errors', () => {
   assert.deepEqual([quota.kind, quota.retry], ['quota', 'in 24 hours'])
   assert.match(quota.message, /reserves 180 seconds and 180 are left/)
   assert.equal(explain({ message: 'quota exceeded. Try again in 2:07:10' }).retry, 'in 2 h 7 min')
+  const unknown = explain({ message: 'You have exceeded your free ZeroGPU quota (60s requested vs. 0s left). Try again in 0:00:00.' })
+  assert.deepEqual([unknown.kind, unknown.retry], ['quota', undefined], 'never promises a retry time it was not given')
   const runs = explain({ title: 'ZeroGPU quota exceeded', message: 'You have exceeded your ZeroGPU runs limit.' })
   assert.deepEqual([runs.kind, runs.retry], ['quota', undefined])
   assert.equal(explain({ title: 'ZeroGPU illegal duration', message: 'The requested GPU duration (360s) is larger than the maximum allowed.' }).kind, 'down')

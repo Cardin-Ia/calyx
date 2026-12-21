@@ -12,11 +12,27 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
 
-## Design with Gemini
+## Turn any description into a 3D model
+
+Select **Create**, describe a subject and select **Create** again. Calyx grows flowers, plants and arrangements on your device when it understands every word. Anything else goes to real AI models:
+
+1. [Z-Image Turbo](https://huggingface.co/spaces/Tongyi-MAI/Z-Image-Turbo) draws one reference picture. Choose **Build this in 3D** or **Draw another**. Nothing is spent on 3D until you approve the picture.
+2. TRELLIS.2 (Microsoft, MIT license) turns the picture into a textured mesh. This takes one to two minutes and shows the model's own progress. You can cancel, or close Create and keep exploring.
+3. Calyx spreads up to 640,000 points evenly over the surface, colors them from the texture and lights them using the surface direction. Turn, zoom, use ASCII, export PNGs and save to the gallery as usual. You can also add the saved model to a bouquet.
+
+**AI 3D model** sends any description to these models, including flowers. Finished models stay in this browser (the latest 24), so opening one again uses no quota. **Save artwork → Download original** gives you the GLB file. Links cannot carry a model, so share a PNG.
+
+**Cost and limits.** The models run on free public [Hugging Face Spaces](https://huggingface.co/docs/hub/spaces-zerogpu). Each visitor signs in with their own free account and uses their own daily GPU time. There is no paid fallback. A free account gets five GPU minutes a day, which covers **about one 3D model a day** on these Spaces. If time runs out, or a Space is down, Calyx says so and builds nothing. It never substitutes a simpler shape.
+
+**Privacy.** The description and generated picture go to public Spaces run by their authors. Sign-in shares only your public profile, uses PKCE without a secret and ends when the tab closes. Plant photos and image imports stay on your device.
+
+One picture cannot show hidden sides, so the model invents them. Thin, tangled or overlapping parts are the most likely to go wrong.
+
+## Build a scene from shapes with Gemini
 
 [Try the galaxy lotus](https://cardin-ia.github.io/calyx/#stardust) without a key. Move the pointer to guide the butterflies, then choose **Edit description** and try “Make the butterflies pink and spin faster”.
 
-For custom geometry and visual review, open **Create → Design with Gemini**. Get your own [AI Studio key](https://aistudio.google.com/apikey) on a free project **without billing**. Restrict it to the Gemini API. Keep keys out of commits, URLs and shared messages. The browser cannot verify a project's billing status. Google determines eligibility and quota. See [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing).
+For custom geometry and visual review, open **Create → Build a scene from shapes with your own Gemini key**. Get your own [AI Studio key](https://aistudio.google.com/apikey) on a free project **without billing**. Restrict it to the Gemini API. Keep keys out of commits, URLs and shared messages. The browser cannot verify a project's billing status. Google determines eligibility and quota. See [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing).
 
 1. Enter a description or attach a JPEG, PNG or WebP inside the Gemini section.
 2. Select **Create with Gemini**. Calyx uses Gemini 3.8 Flash, with 3.5 Flash Lite on a missing-model response. The model returns validated scene data. Invalid recipes receive one repair attempt. Optional review sends a 640-pixel rendering of the proposed design for one visual correction.
@@ -28,7 +44,7 @@ Custom membranes use two cubic Bézier edges, variable thickness, ribbing and ar
 
 ## Other ways to create
 
-**Create → Grow design** builds editable geometry. Try “a ruby-throated hummingbird beside a pink lily”, “a monarch butterfly”, “two koi” or “a glowing blue jellyfish”. Select **Edit description** and try “make the wings longer and blue”. The browser runs the wildlife models locally. Descriptions that ask for custom petal shapes use the flexible flower generator.
+**Animated wildlife.** Include the word “animated” to use Calyx’s own moving creatures on your device, such as “an animated ruby-throated hummingbird beside a pink lily” or “an animated glowing blue jellyfish”. Without it, animals go to the 3D models. Select **Edit description** and try “make the wings longer and blue”. The browser runs the wildlife models locally. Descriptions that ask for custom petal shapes use the flexible flower generator.
 
 **Scene controls** include density, point size, drift and pointer attraction or repulsion. Attract / repel pulls points inward at negative values. Drift at zero gathers particles back into the original shape. [Gather by DAO](https://gather.be-of-dao.com/) inspired the depth and particle controls.
 
@@ -49,9 +65,9 @@ Composed scenes optionally show thin tracker brackets with each piece’s number
 
 **Photos.** **Use a plant photo** still runs entirely on your device. It suggests matches and samples colors, and you can correct the description before growing it. The photo never leaves the device, even with online planning enabled.
 
-**Create** starts fresh. **Edit description** continues the current subject. Try “a blue jellyfish” followed by “make the tentacles longer and pink”. Its bell, radial canals, oral arms and filaments form one animated 3D layer. Named plants and simple floral requests also use the on-device renderer. A generator interprets the prompt within the available surface types, so unusual objects can still be approximate.
+**Create** starts fresh. **Edit description** continues the current subject. Try “an animated blue jellyfish” followed by “make the tentacles longer and pink”. Its bell, radial canals, oral arms and filaments form one animated 3D layer. Named plants and simple floral requests also use the on-device renderer. A generator interprets the prompt within the available surface types, so unusual objects can still be approximate.
 
-**AI design (optional, free).** When the site owner configures the planner in [worker/README.md](worker/README.md), turn on **AI design online** in Create to work as you would with a generative AI. The model reasons about exactly what you describe and writes its own art direction (silhouette, parts, proportions, materials, palette and motion). It then models the scene from 3D primitives: explicit petals and blooms, leaf blades, swept tubes, lathe surfaces, ellipsoids, rings, clusters and seed heads, plus the ready-made decor, up to 32 pieces. It doesn’t need a preset for your subject. Its notes are available in the editor. Keep **Continue this scene** on to refine by talking to it, for example “make the bird blue”, “add a second hummingbird lower down” or “make the petals longer and more ruffled”. Pieces it doesn’t change aren’t rebuilt. Turn the option off to start a new scene.
+**Online scene edits (optional, free).** When the site owner configures the planner in [worker/README.md](worker/README.md), turn on **Online scene edits** in Create to change a scene made of separate pieces by describing the change. New subjects use the 3D models above instead. The model reasons about exactly what you describe and writes its own art direction (silhouette, parts, proportions, materials, palette and motion). It then models the scene from 3D primitives: explicit petals and blooms, leaf blades, swept tubes, lathe surfaces, ellipsoids, rings, clusters and seed heads, plus the ready-made decor, up to 32 pieces. It doesn’t need a preset for your subject. Its notes are available in the editor. Keep **Continue this scene** on to refine by talking to it, for example “make the bird blue”, “add a second hummingbird lower down” or “make the petals longer and more ruffled”. Pieces it doesn’t change aren’t rebuilt. Turn the option off to start a new scene.
 
 Only your typed text, and for follow-ups the current scene’s recipe, is sent to Calyx’s planner. It tries the free tiers of Google Gemini, Groq and Cloudflare Workers AI in turn, and free tiers may use inputs to improve their products. Original photos stay on your device. Online follow-ups include the scene recipe, which can contain card inscriptions. When the AI is busy or unavailable, Calyx says so and plans locally.
 

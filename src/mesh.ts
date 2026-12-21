@@ -138,7 +138,7 @@ export function sampleSurfaces(surfaces: Surface[], count: number, seed = 1) {
         for (let j = 0; j < 3; j++) data[o + 3 + j] = color[j] * vary
         data[o + 6] = size * (0.82 + 0.36 * rand())
         // Seeds above .962 drift as dust. Keep a trace of it off a solid edge.
-        data[o + 7] = rand() < 0.0025 ? 0.965 + rand() * 0.02 : rand() * 0.96
+        data[o + 7] = rand() < 0.0008 ? 0.965 + rand() * 0.02 : rand() * 0.96
         for (let j = 0; j < 3; j++) facing[made * 4 + j] = Math.round(n[j] * 127)
         made++
       }

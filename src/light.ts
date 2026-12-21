@@ -196,7 +196,7 @@ void main(){
   float open=exp(-dot(delta,delta)*27.)*touch;
   vec3 N=normalize(n);if(dot(N,e)>0.)N=-N;
   vec3 base=textured>.5?texture2D(map,st).rgb:dye*tone;
-  gl_FragColor=vec4(solidLight(base,N,normalize(-e))*mix(.05,.74,density)*(1.-.7*open),1.);
+  gl_FragColor=vec4(solidLight(base,N,normalize(-e))*mix(.05,.9,density)*(1.-.7*open),1.);
 }`,
   })
   const mesh = new T.Mesh(geometry, material)

@@ -74,7 +74,8 @@ export function explain(error: unknown): SpaceError {
   const text = [e.title, e.message ?? (typeof error === 'string' ? error : '')].filter(Boolean).join(' ')
   if (e.name === 'AbortError') return new SpaceError('cancelled', 'Cancelled.')
   if (/quota|runs limit|too many requests|\b429\b/i.test(text)) {
-    const wait = text.match(/try again in (?:(\d+) days?,? )?(\d+):(\d\d)/i)
+    // “0:00:00” means the service does not know, not that waiting is over.
+    const wait = text.match(/try again in (?!0:00:00)(?:(\d+) days?,? )?(\d+):(\d\d)/i)
     const hours = wait ? Number(wait[1] ?? 0) * 24 + Number(wait[2]) : 0
     const minutes = wait ? Number(wait[3]) : 0
     const retry = !wait

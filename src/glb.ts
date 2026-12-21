@@ -49,6 +49,8 @@ export async function meshParticles(data: ArrayBuffer, count: number, paint?: Su
   const surfaces: Surface[] = []
   const spent: { dispose(): void }[] = []
   const maps: (Texture | null)[] = []
+  // TRELLIS exports face away from the viewer.
+  scene.rotation.y = Math.PI
   scene.updateMatrixWorld(true)
   scene.traverse((node) => {
     if (!(node instanceof Mesh)) return

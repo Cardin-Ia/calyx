@@ -1,0 +1,62 @@
+{
+ "tested": [
+  "a red apple"
+ ],
+ "untested": "Prompts 2 to 12. Free GPU time ran out.",
+ "runs": [
+  {
+   "prompt": "a red apple",
+   "attempt": 1,
+   "route": "proof script, before the app panel existed",
+   "imageSpace": "Tongyi-MAI/Z-Image-Turbo",
+   "imageSeed": 42,
+   "meshSpace": "trellis-community/TRELLIS",
+   "meshSeed": 1,
+   "seconds": 32.6,
+   "result": "fail",
+   "note": "White back and sides"
+  },
+  {
+   "prompt": "a red apple",
+   "attempt": 2,
+   "route": "proof script, before the app panel existed",
+   "imageSpace": "Tongyi-MAI/Z-Image-Turbo",
+   "imageSeed": 7,
+   "meshSpace": "trellis-community/TRELLIS",
+   "meshSeed": 3,
+   "seconds": 29.5,
+   "result": "fail",
+   "note": "White back and sides"
+  },
+  {
+   "prompt": "a red apple",
+   "attempt": 3,
+   "route": "proof script, before the app panel existed",
+   "imageSpace": "Tongyi-MAI/Z-Image-Turbo",
+   "imageSeed": 7,
+   "meshSpace": "cpuai/TRELLIS-2",
+   "meshSeed": 3,
+   "seconds": 81.7,
+   "result": "pass",
+   "note": "Blind reviewer: \"A single red apple\". Flaws: ragged base, pale baked glare"
+  },
+  {
+   "prompt": "a red apple",
+   "route": "real app",
+   "result": "did not finish",
+   "note": "Page reloaded by a source edit during \"Painting the surface\". Operator error."
+  },
+  {
+   "prompt": "a red apple",
+   "route": "real app",
+   "result": "did not finish",
+   "note": "Picture made, then free GPU time ran out before shaping."
+  },
+  {
+   "prompt": "a red apple",
+   "route": "real app",
+   "result": "did not finish",
+   "note": "Free GPU time was already used up."
+  }
+ ]
+}

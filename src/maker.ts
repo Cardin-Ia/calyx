@@ -1,6 +1,6 @@
 import { account, clientId, finishSignIn, signIn, signOut } from './auth'
 import { buildMesh, drawPicture, explain, type Picture } from './spaces'
-import { listModels, removeModel, saveModel, type Made } from './models'
+import { listModels, removeModel, saveDraft, saveModel, takeDraft, type Made } from './models'
 
 // Description → reference picture → approval → 3D model. Nothing else is ever
 // shown in place of a result: a failure says what happened and what to do.
@@ -66,8 +66,8 @@ export function setupMaker(host: Host) {
       say(
         e.message +
           (e.kind === 'quota'
-            ? (e.retry ? ' Try again ' + e.retry : ' Try again tomorrow') +
-              (account() ? '.' : ', or sign in with a free Hugging Face account for more.')
+            ? (e.retry ? ' Try again ' + e.retry + '.' : ' It refills 24 hours after you first used it.') +
+              (account() ? '' : ' Signing in with a free Hugging Face account gives you more.')
             : e.kind === 'cancelled'
               ? ''
               : e.kind === 'refused'
@@ -97,11 +97,25 @@ export function setupMaker(host: Host) {
     picture = made
     display(made.blob)
     controls('picture')
-    say('Is this what you want? The 3D model will follow this picture. Building it uses most of a minute of free GPU time.')
+    offer()
+  }
+  const offer = () =>
+    say(
+      'Is this what you want? The 3D model will follow this picture.' +
+        (account() || !clientId()
+          ? ' Building it uses a large part of your free daily GPU time.'
+          : ' Building needs a free Hugging Face sign-in. Your picture will be kept.'),
+    )
+  async function leave() {
+    if (picture) await saveDraft({ ...picture, prompt }).catch(() => {})
+    await signIn(host.text.value)
   }
   async function build(number = seed()) {
     const from = picture
     if (!from) return
+    // Signed-out visitors get too little GPU time to finish, so ask first
+    // rather than spend it on a model that cannot complete.
+    if (!account() && clientId()) return void leave().catch((e) => say(e.message))
     const began = Date.now()
     const mesh = await work(
       'Starting the 3D model…',
@@ -170,8 +184,8 @@ export function setupMaker(host: Host) {
   function identity() {
     const a = account()
     el('maker-who').textContent = a
-      ? 'Signed in as ' + a.name + '. Models use your free daily GPU time.'
-      : 'Free without an account for about one model a day. Signing in gives you more.'
+      ? 'Signed in as ' + a.name + '. A free account can build about one 3D model a day.'
+      : 'Pictures are free to try. Building in 3D needs a free Hugging Face account, about one model a day.'
     button('maker-sign').textContent = a ? 'Sign out' : 'Sign in with Hugging Face'
     button('maker-sign').hidden = !a && !clientId()
     if (a) el('maker-account').classList.remove('nudge')
@@ -185,16 +199,24 @@ export function setupMaker(host: Host) {
     if (account()) {
       signOut()
       identity()
-    } else void signIn(host.text.value).catch((e) => say(e.message))
+    } else void leave().catch((e) => say(e.message))
   }
   identity()
-  void finishSignIn().then((back) => {
+  void finishSignIn().then(async (back) => {
     if (!back) return
     identity()
     host.text.value = back.draft
     host.toast(back.error ?? 'Signed in with Hugging Face')
     host.dialog.showModal()
     host.text.dispatchEvent(new Event('input'))
+    const kept = await takeDraft().catch(() => undefined)
+    if (!kept || picture || job) return
+    picture = kept
+    prompt = kept.prompt
+    el('maker-title').textContent = prompt
+    display(kept.blob)
+    controls('picture')
+    offer()
   })
   return {
     busy: () => !!job,

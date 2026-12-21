@@ -32,7 +32,15 @@ async function use<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 export async function listModels(): Promise<Made[]> {
-  return (await use<Made[]>('readonly', (s) => s.getAll())).sort((a, b) => b.saved - a.saved)
+  return (await use<Made[]>('readonly', (s) => s.getAll())).filter((m) => m.glb).sort((a, b) => b.saved - a.saved)
+}
+// An approved picture waits here while the visitor signs in on another page.
+export type Draft = { id: 'draft'; prompt: string; blob: Blob; space: string; name: string; seed: number }
+export const saveDraft = (d: Omit<Draft, 'id'>) => use('readwrite', (s) => s.put({ ...d, id: 'draft' }))
+export async function takeDraft() {
+  const d = await use<Draft | undefined>('readonly', (s) => s.get('draft'))
+  if (d) await removeModel('draft')
+  return d
 }
 export const removeModel = (id: string) => use('readwrite', (s) => s.delete(id))
 // Oldest models make room first. A full disk never blocks showing a result.

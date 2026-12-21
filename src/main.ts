@@ -1133,7 +1133,7 @@ el('create').onclick = el('revise').onclick = (event) => {
         : layers?.some((l) => l.part?.shape === 'jellyfish')
           ? 'Try “Make the tentacles longer and pink”'
           : 'Describe a change: “Make only the bow blue and move the card to the front”'
-      : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
+      : 'A red fox sleeping on a mossy log'
   summarize()
   geminiPanel.open = !!privateKey
   maker.refresh()

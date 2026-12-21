@@ -1767,6 +1767,7 @@ body:has(dialog[open]) #hud {
 }
 .create-actions > button:not([hidden]) {
   flex: 1 1 150px;
+  margin: 0;
 }
 #maker {
   display: grid;
@@ -1841,7 +1842,9 @@ body:has(dialog[open]) #hud {
   flex: 0 0 92px;
 }
 #maker-recent button:first-child {
+  display: block;
   width: 100%;
+  padding: 0;
   font-size: 11px;
   text-align: left;
 }
