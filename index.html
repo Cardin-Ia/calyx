@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" href="./calyx.svg" />
-    <script type="module" crossorigin src="./assets/index-BOMJQTvn.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CSmFdFfR.css">
+    <script type="module" crossorigin src="./assets/index-RlrSC6Qy.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D8SGYBsD.css">
   </head>
   <body>
     <main>
@@ -252,7 +252,7 @@
       <div class="panelHead" id="design-title">
         Create<button data-close aria-label="Close"><i data-icon="X"></i></button>
       </div>
-      <p>Describe a plant, animal or scene. Grow design builds editable 3D models. For other subjects, try Imagine anything.</p>
+      <p>Describe a plant, animal or scene. Grow design builds editable 3D models. Use Gemini for custom geometry and visual review, or Imagine anything for a particle image.</p>
       <input type="file" accept="image/*" id="reference" hidden />
       <div class="reference-row">
         <canvas id="preview-plant" width="224" height="224" hidden></canvas
@@ -271,6 +271,18 @@
         maxlength="1500"
         placeholder="A glass terrarium with a tiny fern, mushrooms and a brass lantern"
       ></textarea>
+      <label class="ai-option" id="continue-row" hidden>Continue this scene<input type="checkbox" id="continue" checked /></label>
+      <details id="gemini">
+        <summary>Design with Gemini · 3D &amp; vision</summary>
+        <small>Use a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">free Google AI Studio key</a> from a project without billing. Restrict it to the Gemini API. Calyx keeps it in memory until you disconnect or reload.</small>
+        <input id="gem-key" type="password" autocomplete="off" aria-label="Gemini key" placeholder="Personal Gemini key" />
+        <button type="button" id="gem-forget" hidden>Disconnect Gemini</button>
+        <label class="gem-attach">Optional reference image<input id="gem-file" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <label class="ai-option">Review rendered draft<input type="checkbox" id="gem-review" checked /></label>
+        <small>Google receives the description, any file attached here, the scene recipe including card text when continuing, and a preview if review is on. Free-tier data may be used for training. Review and repairs use additional free quota.</small>
+        <button type="button" class="secondary" id="gem-start">Create with Gemini</button>
+        <small role="status" id="gem-report"></small>
+      </details>
       <details id="dream">
         <summary id="dream-label">Imagine anything · AI image to 3D</summary>
         <small>For subjects beyond the built-in models, generate an image from the description above. Calyx estimates depth locally and approximates the back. Save the result to your gallery.</small>
@@ -280,6 +292,7 @@
         <button type="button" id="dream-cancel" hidden>Discard request</button>
       </details>
       <div id="ideas">
+        <button id="stardust">A floating translucent golden lotus containing a miniature galaxy, with shooting stars orbiting its petals and glowing butterflies that follow my cursor</button>
         <button>A luminous blue jellyfish with long violet tentacles</button>
         <button>A ruby-throated hummingbird hovering beside a pink lily</button>
         <button>A golden flower with orbiting stars, shooting comets and a fiery glow</button>
@@ -290,9 +303,7 @@
       </div>
       <label class="ai-option">AI plant design<input type="checkbox" id="ai" checked /></label>
       <label class="ai-option">AI design online (free, optional)<input type="checkbox" id="online" /></label>
-      <label class="ai-option" id="continue-row" hidden
-        >Continue this scene<input type="checkbox" id="continue" checked
-      /></label>
+
       <small id="ai-notes" hidden></small>
       <small id="online-help"
         >A free AI model reasons about what you describe and builds it from petals, leaves, tubes, lathes and other
