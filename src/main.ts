@@ -9,6 +9,9 @@ import { magic } from './magic'
 import { type Layer, arrangementId } from './arrangement'
 import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
 import { planScene, applyEdit, looksLikeEdit } from './planner'
+import { setupMaker } from './maker'
+import { meshParticles } from './glb'
+import type { Made } from './models'
 import { compileRecipe, layersToRecipe, mergeRecipe, type Recipe } from './recipe'
 import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
@@ -51,6 +54,7 @@ import {
   Undo2,
   Crosshair,
   ClipboardPaste,
+  Box,
 } from 'lucide'
 import { Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
@@ -96,6 +100,7 @@ const icons = {
   Undo2,
   Crosshair,
   ClipboardPaste,
+  Box,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -117,6 +122,7 @@ for (let i = 0; i < 19; i++) {
 const nav = document.querySelector('nav')!
 const dialog = el('upload') as HTMLDialogElement
 let activePhoto: File | undefined, activeCutout: Cutout | undefined
+let activeMade: Made | undefined
 let layers: Layer[] | undefined
 let sceneGroup: Group | undefined
 let lastEdited: number[] = []
@@ -230,6 +236,7 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   fillNote()
   activePhoto = undefined
   activeCutout = undefined
+  activeMade = undefined
   index = id
   promptText = prompt
   neuralShape = shape
@@ -279,7 +286,7 @@ function tour(enabled: boolean) {
   el('tour').setAttribute('aria-pressed', String(enabled))
   el('tour').setAttribute('aria-label', enabled ? 'Stop garden tour' : 'Start garden tour')
   if (enabled) {
-    if (activePhoto) select(0)
+    if (activePhoto || activeMade) select(0)
     if (paused) pause(false)
     status('Garden tour · New flower every 15 seconds')
   }
@@ -442,9 +449,9 @@ el('save').onclick = () => {
     ? 'My Bouquet'
     : promptText
       ? designName(promptText, neuralShape)
-      : activePhoto?.name.replace(/\.[^.]+$/, '') || exhibits[index]?.[1] || 'Your image'
+      : activeMade?.prompt || activePhoto?.name.replace(/\.[^.]+$/, '') || exhibits[index]?.[1] || 'Your image'
   input('art-name').value = defaultName.slice(0, 64)
-  el('original').hidden = !activePhoto
+  el('original').hidden = !activePhoto && !activeMade
   el('saving').textContent = ''
   // Capture the settled artwork, even if save is opened during a transition.
   transition = 1
@@ -462,6 +469,8 @@ el('save').onclick = () => {
 }
 el('original').onclick = () => {
   if (activePhoto) download(activePhoto, activePhoto.name)
+  else if (activeMade)
+    download(new File([activeMade.glb], 'Calyx model.glb', { type: 'model/gltf-binary' }), 'Calyx model.glb')
 }
 function view(): Omit<Gift, 'note'> {
   return {
@@ -487,6 +496,7 @@ function scene(title: string, thumbnail: string): Scene {
     thumbnail,
     saved: Date.now(),
     photo: activePhoto,
+    made: activeMade,
     cut: activeCutout?.method !== 'Original',
     method: activeCutout?.method,
     depthMap: activeCutout?.depthMap,
@@ -635,6 +645,33 @@ async function showAssembly(items: Layer[], test = () => true, title = sceneTitl
   }
   return true
 }
+// Fewer points on phones and low-memory devices; the body beneath keeps shape.
+const detail = () =>
+  navigator.maxTouchPoints > 1 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 320000 : 640000
+async function showModel(made: Made, test = () => true) {
+  const model = await meshParticles(await made.glb.arrayBuffer(), detail())
+  if (!test()) {
+    model.points.dispose()
+    return false
+  }
+  tour(false)
+  select(buttons.length, model.points)
+  cloud.add(...model.body(stage))
+  activeMade = made
+  el('refine').hidden = el('depth-row').hidden = true
+  const title = made.prompt[0].toUpperCase() + made.prompt.slice(1)
+  el('name').textContent = title.length > 46 ? title.slice(0, 44).replace(/\s+\S*$/, '') + '…' : title
+  for (const id of rangeIds) input(id).value = input(id).defaultValue
+  // Low glow keeps surface color and edges readable.
+  input('glow').value = '24'
+  mode(false)
+  adjust()
+  // Open on a three-quarter view, where depth reads best.
+  yaw = 0.55
+  pitch = 0.12
+  cloud.rotation.set(pitch, yaw, 0, 'YXZ')
+  return true
+}
 async function reopen(scene: Scene) {
   const info = el('library-status')
   info.textContent = 'Opening artwork…'
@@ -651,7 +688,9 @@ async function reopen(scene: Scene) {
     // Legacy specimen 11 was the glowing variant. A photo takes priority
     // over numeric IDs because the collection has changed size over time.
     const legacyGlow = !scene.photo && scene.specimen === 11
-    if (scene.layers) {
+    if (scene.made) {
+      if (!(await showModel(scene.made, () => library.open))) return
+    } else if (scene.layers) {
       if (!(await showAssembly(scene.layers, () => library.open))) return
     } else
       select(
@@ -992,7 +1031,7 @@ function summarize() {
             d.cluster ? '3 blooms' : '1 bloom',
           ].join(' · ')
         : 'Built on this device from recognized words. Try an example above.'
-  input('generate').disabled = !text
+  input('generate').disabled = input('make-model').disabled = !text
 }
 input('ai').onchange = summarize
 description.oninput = summarize
@@ -1097,6 +1136,7 @@ el('create').onclick = el('revise').onclick = (event) => {
       : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
   summarize()
   geminiPanel.open = !!privateKey
+  maker.refresh()
   designer.showModal()
 }
 input('continue').onchange = () => {
@@ -1267,6 +1307,18 @@ el('gem-start').onclick = async () => {
   }
 }
 
+const maker = setupMaker({
+  show: async (made) => {
+    if (await showModel(made)) designer.close()
+  },
+  toast: status,
+  dialog: designer,
+  text: description,
+})
+input('make-model').onclick = () => {
+  const text = description.value.trim()
+  if (text && !request) maker.start(text)
+}
 const online = input('online')
 online.closest('label')!.hidden = el('online-help').hidden = !onlineAvailable()
 online.checked = consent()
@@ -1384,60 +1436,17 @@ async function composeScene(text: string) {
   const local = planScene(text, seedOf(text))
   corrected = local.prompt ?? text
   const fixes = local.corrected.map(([a, b]) => '“' + a + '” as “' + b + '”').join(', ')
-  let recipe = local.recipe,
-    via = 'Planned on this device'
-  let notes = ''
-  // Preserve species anatomy and procedural effects rather than flattening
-  // recognized subjects into a pile of unrelated proxy primitives.
-  if (local.simple && !local.skipped.length && text.length <= 200) {
-    corrected = text
+  const recipe = local.recipe
+  // Flowers, plants and arrangements have purpose-built geometry.
+  if (local.simple && !local.skipped.length) {
+    if (text.length <= 200) corrected = text
     return false
   }
-  const native = recipe?.nodes.some((n) => isWildlife(n.part?.shape) || n.part?.shape === 'jellyfish')
-  if (!native && online.checked && onlineAvailable()) {
-    const controller = (request = new AbortController())
-    promptBusy(true)
-    el('recipe').textContent = 'Thinking through the design with a free AI model…'
-    const reply = await planOnline(text, controller.signal)
-    if (request === controller) {
-      request = undefined
-      promptBusy(false)
-    }
-    if (controller.signal.aborted || !designer.open) return true
-    if (reply.ok) {
-      paintMissing(reply.recipe, text)
-      recipe = reply.recipe
-      notes = reply.notes
-      via = 'Designed by AI · ' + reply.provider + (reply.cached ? ' (saved)' : '')
-    } else if (reply.reason === 'invalid' && !recipe && !local.simple) {
-      el('recipe').textContent =
-        'The 3D plan missed the subject. Try a simpler description.'
-      return true
-    } else if (reply.reason === 'refused') {
-      el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
-      return true
-    } else
-      via =
-        'AI design ' +
-        (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') +
-        ' · Planned on this device'
-  }
-  // Never substitute something else for a subject the device cannot model.
-  if (local.skipped.length && !online.checked && onlineAvailable()) {
-    el('recipe').textContent =
-      'Calyx can’t model “' +
-      local.skipped.join('”, “') +
-      '” from built-in parts.'
-    online.closest('label')!.classList.add('nudge')
-    return true
-  }
-  if (!recipe) {
-    if (local.simple) return false
-    el('recipe').textContent =
-      'Calyx cannot build “' +
-      (local.skipped[0] ?? text) +
-      '” on this device yet. Try a flower, plant, vase, wrap, terrarium, pond, lantern, mushrooms or card' +
-      (onlineAvailable() && !online.checked ? ', or turn on online planning.' : '.')
+  // Anything the device cannot fully build goes to the 3D models. It is never
+  // approximated with shapes or swapped for something else.
+  if (local.skipped.length || !recipe) {
+    el('recipe').textContent = ''
+    maker.start(text)
     return true
   }
   const items = compileRecipe(recipe)
@@ -1451,13 +1460,7 @@ async function composeScene(text: string) {
     input('hue').value = '0'
     input('glow').value = '85'
     adjust()
-    showNotes(notes)
-    status(
-      via +
-        (fixes ? ' · Read ' + fixes : '') +
-        (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''),
-      5200,
-    )
+    status('Built on this device' + (fixes ? ' · Read ' + fixes : ''), 5200)
     designer.close()
   } finally {
     promptBusy(false)
@@ -1588,7 +1591,7 @@ function fillNote(note?: Note) {
   input('sender').value = note?.from ?? ''
 }
 function hasPhoto() {
-  return !!activePhoto || !!layers?.some((l) => l.kind === 'photo')
+  return !!activePhoto || !!activeMade || !!layers?.some((l) => l.kind === 'photo')
 }
 function refreshCard() {
   noteStatus.textContent = ''

@@ -250,28 +250,41 @@
       <div class="panelHead" id="design-title">
         Create<button data-close aria-label="Close"><i data-icon="X"></i></button>
       </div>
-      <p>Describe a plant, animal or scene. Grow design builds editable 3D models. Use Gemini for custom geometry and visual review.</p>
+      <p>Describe anything. Flowers, plants and arrangements grow on your device. For everything else, free AI models draw a reference picture and build a real 3D model from it.</p>
       <input type="file" accept="image/*" id="reference" hidden />
-      <div class="reference-row">
-        <canvas id="preview-plant" width="224" height="224" hidden></canvas
-        ><button id="choose-plant"><i data-icon="Images"></i>Use a plant photo</button
-        ><button id="paste-plant"><i data-icon="ClipboardPaste"></i>Paste image</button>
-      </div>
-      <small id="plant-help" role="status"
-        >Photos stay on your device. First use downloads the 89 MB vision model.</small
-      >
-      <div id="suggestions"></div>
-      <div id="swatches"></div>
       <textarea
         id="description"
         aria-label="Flower description"
         rows="4"
         maxlength="1500"
-        placeholder="A glass terrarium with a tiny fern, mushrooms and a brass lantern"
+        placeholder="A red fox sleeping on a mossy log"
       ></textarea>
       <label class="ai-option" id="continue-row" hidden>Continue this scene<input type="checkbox" id="continue" checked /></label>
+      <small id="recipe" aria-live="polite"></small>
+      <div class="create-actions">
+        <button class="primary" id="generate"><i data-icon="Sparkles"></i>Create</button>
+        <button class="secondary" id="make-model" type="button" title="Use the AI 3D models for any description, flowers included"><i data-icon="Box"></i>AI 3D model</button>
+      </div>
+      <section id="maker" hidden aria-label="AI 3D model">
+        <strong id="maker-title"></strong>
+        <img id="maker-picture" alt="Reference picture for your 3D model" hidden />
+        <div class="maker-line"><p id="maker-state" role="status"></p><span id="maker-time" hidden></span></div>
+        <progress id="maker-bar" max="1" hidden></progress>
+        <div class="create-actions">
+          <button type="button" class="primary" id="maker-accept" hidden>Build this in 3D</button>
+          <button type="button" class="secondary" id="maker-redraw" hidden>Draw another</button>
+          <button type="button" class="primary" id="maker-retry" hidden>Try again</button>
+          <button type="button" class="primary" id="maker-open" hidden>Open 3D model</button>
+          <button type="button" class="secondary" id="maker-cancel" hidden>Cancel</button>
+        </div>
+      </section>
+      <div id="maker-account"><small id="maker-who"></small><button type="button" id="maker-sign"></button></div>
+      <section id="maker-history" hidden>
+        <small>Your 3D models · opening one uses no quota</small>
+        <div id="maker-recent"></div>
+      </section>
       <details id="gemini">
-        <summary>Design with Gemini · 3D &amp; vision</summary>
+        <summary>Build a scene from shapes with your own Gemini key</summary>
         <small>Use a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">free Google AI Studio key</a> from a project without billing. Restrict it to the Gemini API. Calyx keeps it in memory until you disconnect or reload.</small>
         <input id="gem-key" type="password" autocomplete="off" aria-label="Gemini key" placeholder="Personal Gemini key" />
         <button type="button" id="gem-forget" hidden>Disconnect Gemini</button>
@@ -291,19 +304,30 @@
         <button>A glass terrarium containing a miniature fern, mushrooms and a tiny brass lantern</button>
         <button>Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card</button>
       </div>
+      <div class="reference-row">
+        <canvas id="preview-plant" width="224" height="224" hidden></canvas
+        ><button id="choose-plant"><i data-icon="Images"></i>Use a plant photo</button
+        ><button id="paste-plant"><i data-icon="ClipboardPaste"></i>Paste image</button>
+      </div>
+      <small id="plant-help" role="status"
+        >Photos stay on your device. First use downloads the 89 MB vision model.</small
+      >
+      <div id="suggestions"></div>
+      <div id="swatches"></div>
       <label class="ai-option">AI plant design<input type="checkbox" id="ai" checked /></label>
-      <label class="ai-option">AI design online (free, optional)<input type="checkbox" id="online" /></label>
+      <label class="ai-option">Online scene edits (free, optional)<input type="checkbox" id="online" /></label>
 
       <small id="ai-notes" hidden></small>
       <small id="online-help"
-        >A free AI model reasons about what you describe and builds it from petals, leaves, tubes, lathes and other
-        primitives, so it can make things Calyx has no preset for. Your prompt and, when continuing, the scene description including card text go to Calyx’s planner, which
-        may forward it to the free tiers of Google Gemini, Groq or Cloudflare Workers AI. Free tiers may use inputs to
-        improve their products. Original images stay on your device.</small
+        >Lets a free language model help change a scene made of separate pieces. Your prompt and the scene description, including
+        card text, go to Calyx’s planner, which may forward them to the free tiers of Google Gemini, Groq or Cloudflare
+        Workers AI. Free tiers may use inputs to improve their products. Original images stay on your device.</small
+      >
+      <small
+        >AI 3D models: your description and the generated picture are sent to public Hugging Face Spaces run by their
+        authors. Avoid private details. Flowers and photo imports never leave your device.</small
       >
       <small>MiniLM runs on this device. First use downloads about 23 MB plus the shared runtime.</small>
-      <small id="recipe" aria-live="polite"></small>
-      <button class="primary" id="generate"><i data-icon="Sparkles"></i>Grow design</button>
     </dialog>
     <dialog id="compose" aria-labelledby="compose-title">
       <div class="panelHead" id="compose-title">

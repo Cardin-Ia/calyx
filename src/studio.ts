@@ -500,7 +500,7 @@ export async function openStudio(current: Layer[] | undefined, source: Scene, do
   wait(false)
   const initial = current
     ? structuredClone(current)
-    : source.photo || source.prompt
+    : source.photo || source.made || source.prompt
       ? fromGallery(source)
       : initialBouquet()
   await add(initial, false, current || initial.length < 3 ? initial.length - 1 : 2)

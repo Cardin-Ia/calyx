@@ -1,0 +1,7 @@
+{
+  "client_id": "https://cardin-ia.github.io/calyx/oauth-client.json",
+  "client_name": "Calyx",
+  "client_uri": "https://cardin-ia.github.io/calyx/",
+  "redirect_uris": ["https://cardin-ia.github.io/calyx/"],
+  "token_endpoint_auth_method": "none"
+}

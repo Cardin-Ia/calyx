@@ -1,0 +1,42 @@
+// Finished models stay in this browser, so opening one again costs no quota.
+export type Made = {
+  id: string
+  prompt: string
+  glb: Blob
+  picture: Blob
+  imageSpace: string
+  imageSeed: number
+  meshSpace: string
+  meshSeed: number
+  seconds: number
+  saved: number
+}
+export const keep = 24
+const name = 'calyx-models'
+async function use<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open(name, 1)
+    r.onupgradeneeded = () => r.result.createObjectStore('models', { keyPath: 'id' })
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
+  })
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction('models', mode)
+      const request = work(tx.objectStore('models'))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onabort = () => reject(tx.error)
+    })
+  } finally {
+    db.close()
+  }
+}
+export async function listModels(): Promise<Made[]> {
+  return (await use<Made[]>('readonly', (s) => s.getAll())).sort((a, b) => b.saved - a.saved)
+}
+export const removeModel = (id: string) => use('readwrite', (s) => s.delete(id))
+// Oldest models make room first. A full disk never blocks showing a result.
+export async function saveModel(model: Made) {
+  await use('readwrite', (s) => s.put(model))
+  for (const old of (await listModels()).slice(keep)) await removeModel(old.id)
+}

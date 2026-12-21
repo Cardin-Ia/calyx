@@ -1,0 +1,55 @@
+// Runs prompts through the real app and the real models, then photographs the
+// result from four sides. Saves every attempt, including failures.
+// usage: node eval/run.cjs <outdir> <attempt> "<prompt>" ...
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path')
+const [, , out, attempt, ...prompts] = process.argv
+const slug = (t) => t.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+async function one(browser, prompt) {
+  const dir = path.join(out, slug(prompt) + '--' + attempt), log = [], errors = []
+  fs.mkdirSync(dir, { recursive: true })
+  const page = await browser.newPage({ viewport: { width: 900, height: 900 } })
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  const record = { prompt, attempt: Number(attempt), started: new Date().toISOString() }
+  try {
+    await page.goto(process.env.APP || 'http://localhost:5173/'); await page.waitForTimeout(1200)
+    await page.click('#create'); await page.fill('#description', prompt)
+    // Create routes by itself; the AI 3D button forces it for subjects Calyx also has flowers for.
+    await page.click(process.env.FORCE ? '#make-model' : '#generate')
+    const until = async (test, ms) => {
+      const end = Date.now() + ms; let last = ''
+      while (Date.now() < end) {
+        const s = await page.evaluate(() => ({ text: document.getElementById('maker-state').textContent, accept: !document.getElementById('maker-accept').hidden, failed: !document.getElementById('maker-retry').hidden, open: document.getElementById('designer').open, maker: !document.getElementById('maker').hidden }))
+        if (s.text !== last) log.push([Math.round(performance.now() / 1000), (last = s.text)])
+        if (test(s)) return s
+        await page.waitForTimeout(300)
+      }
+      throw Error('timed out: ' + last)
+    }
+    let s = await until((s) => s.accept || s.failed || (!s.maker && !s.open), 100000)
+    if (!s.accept) throw Error(s.failed ? s.text : 'Not routed to the 3D models')
+    if (process.env.PICTURE_ONLY) await page.locator('#maker').screenshot({ path: path.join(dir, 'panel.png') })
+    else {
+      await page.click('#maker-accept')
+      s = await until((s) => s.failed || !s.open, 240000)
+      if (s.failed) throw Error(s.text)
+      await page.waitForTimeout(1500)
+      await page.screenshot({ path: path.join(dir, 'app.png') })
+      const made = await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('calyx-models', 1); r.onsuccess = () => { const q = r.result.transaction('models').objectStore('models').getAll(); q.onsuccess = async () => { const m = q.result.sort((a, b) => b.saved - a.saved)[0]; const b64 = (b) => new Promise((f) => { const x = new FileReader(); x.onload = () => f(x.result.split(',')[1]); x.readAsDataURL(b) }); ok({ ...m, glb: await b64(m.glb), picture: await b64(m.picture), type: m.picture.type }) } } }))
+      fs.writeFileSync(path.join(dir, 'model.glb'), Buffer.from(made.glb, 'base64'))
+      fs.writeFileSync(path.join(dir, 'reference.' + (made.type.split('/')[1] || 'png')), Buffer.from(made.picture, 'base64'))
+      Object.assign(record, { imageSpace: made.imageSpace, imageSeed: made.imageSeed, meshSpace: made.meshSpace, meshSeed: made.meshSeed, seconds: made.seconds })
+      await page.evaluate(() => window.calyxPose || 0)
+    }
+    record.ok = true
+  } catch (e) { record.ok = false; record.error = String(e.message).slice(0, 400); await page.screenshot({ path: path.join(dir, 'failure.png') }).catch(() => {}) }
+  Object.assign(record, { log, consoleErrors: errors })
+  fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify(record, null, 1))
+  console.log(record.ok ? 'OK  ' : 'FAIL', prompt, record.seconds ?? '', record.error ?? '', errors.length ? 'console errors: ' + errors.slice(0, 2).join(' | ') : '')
+  await page.close()
+}
+;(async () => {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  for (const p of prompts) await one(browser, p)
+  await browser.close()
+})()

@@ -11,6 +11,7 @@ import { design, effects } from './design'
 import { rgb } from './particles'
 import { ornament } from './ornaments'
 import { skin } from './skin'
+import { meshParticles } from './glb'
 
 export const emptyGeometry = () => new Cloud(1, 179, 1).geometry()
 export function dispose(root: T.Object3D, shared: T.Material | T.Material[]) {
@@ -270,7 +271,11 @@ export function decorate(l: Layer, stage: Stage) {
 }
 export async function makeObject(l: Layer, stage: Stage, editor = false): Promise<T.Object3D> {
   let object: T.Object3D
-  if (l.kind === 'flower' || l.kind === 'photo') {
+  if (l.photo?.made) {
+    const model = await meshParticles(await l.photo.made.glb.arrayBuffer(), editor ? 130000 : 220000)
+    object = new T.Points(model.points, stage.cloud.material)
+    object.add(...model.body(stage))
+  } else if (l.kind === 'flower' || l.kind === 'photo') {
     const p = l.photo
     const source = p?.photo
       ? sculpt(await restoreCutout(p.photo, p.cut, p.mask, p.method, p.depthMap))

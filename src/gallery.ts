@@ -10,6 +10,7 @@ export type Scene = {
   saved: number
   thumbnail: string
   photo?: File
+  made?: import('./models').Made
   cut: boolean
   depthMap?: Uint8Array
   mask?: Uint8Array
