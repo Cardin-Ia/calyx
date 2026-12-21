@@ -20,7 +20,7 @@ export type RemoteConfig = {
   now?: () => number
   timeout?: number
 }
-const cacheKey = 'calyx-sculpture-v' + plannerVersion
+const cacheKey = 'calyx-loft-v' + plannerVersion
 const coolKey = 'calyx-plan-cooldown'
 const consentKey = 'calyx-online-planning'
 function env(): string | undefined {
@@ -90,10 +90,60 @@ function readCache(config: RemoteConfig): Record<string, { r: unknown; p: string
 }
 // These fields already pass through the deployed v1 worker. Give the model
 // the renderer's geometry contract without requiring a new hosted backend.
-function brief(text: string) {
+const botanical =
+  /\b(flower|bloom|plant|bouquet|petal|orchid|rose|lily|sunflower|tulip|daisy|lavender|fern|lotus|poppy|dahlia|garden|vine|blossom|cactus|leaves|floral|tree|grass|peony|cherry|hydrangea|branch|succulent)s?\b/i
+const winged =
+  /\b(\w*bird|butterfl(?:y|ies)|moth|dragonfl(?:y|ies)|eagle|parrot|owl|sparrow|falcon|phoenix|dove|dragon|bee)s?\b/i
+function brief(text: string, repair = false) {
+  const anatomy = winged.test(text)
+    ? 'Include both broad curved wings (each at least as long as the torso), distinct eyes, and fine anatomy. Show a three-quarter side view. '
+    : botanical.test(text)
+      ? 'Use kind flower with prompt for complete plants. Face isolated blooms toward camera (rot [62,0,0]). '
+      : ''
   const guidance =
-    ' Model only requested subjects, no scenery or labels. Use one flower node with its own descriptive prompt per complete plant. Face isolated bloom heads toward camera (rot [62,0,0]). For organic forms sculpt the actual silhouette via sweep with a local curved spine (path from [0,0,0], height 1) and 6-12 profile radius multipliers along it. Sweep and shell support width as depth ratio (1 round, 0.1 flat wing), curl in turns for twist, wave for fluting. Keep thin details narrow and tapered. Join pieces at their surfaces. Give asymmetric natural poses.'
+    ' Isolate only the requested subjects. ' +
+    anatomy +
+    'Use absolute at coordinates, no parents. Each kind part MUST nest shape and material like {"id":"core","name":"Body","kind":"part","at":[0,0,0],"color":"#186592","part":{"shape":"ellipsoid","size":[1,0.6,0.5],"material":"matte"}}. Use sweeps (path relative to at, height 1) and shells with 6-12 profile radius multipliers, width for depth ratio (1 round, 0.1 flat), curl for twist and wave for fluting. Join surfaces. Fill central 6 units. ' +
+    (repair
+      ? 'Rebuild from scratch. Previous response lost the main subject. Use 6 to 12 simple connected part nodes.'
+      : '')
   return text.length + guidance.length <= 1500 ? text + guidance : text.slice(0, 1500)
+}
+
+// A syntactically valid partial reply may have lost the entire subject.
+// Inspect actual parts, never the title or the planner's prose.
+export function missingSubject(text: string, recipe: Recipe) {
+  const solids = recipe.nodes.filter((n) => n.part && !['bloom', 'leaf', 'seedhead'].includes(n.part.shape))
+  if (winged.test(text) && !/\b(?:wingless|folded|perched)\b/i.test(text)) {
+    return solids.length < 3 || !recipe.nodes.some((n) => /wing|feather/i.test(n.id + ' ' + n.name))
+  }
+  if (!botanical.test(text) && !solids.length && recipe.nodes.every((n) => n.kind === 'flower' || n.part)) {
+    return !recipe.nodes.some((n) =>
+      n.prompt
+        ?.toLowerCase()
+        .split(/\W+/)
+        .some((w) => w.length >= 4 && text.toLowerCase().includes(w)),
+    )
+  }
+  return false
+}
+// Small radii are often supplied for the shaft of a wing or fin. Expand
+// that shaft into a tapered blade and keep the root at the attachment.
+function shapeAppendages(recipe: Recipe) {
+  for (const n of recipe.nodes) {
+    const p = n.part
+    if (!p || p.shape !== 'sweep' || !p.path || !/wing|feather|flipper|dorsal fin/i.test(n.id + ' ' + n.name))
+      continue
+    const a = p.path[0],
+      b = p.path[p.path.length - 1]
+    const span = Math.hypot(...a.map((x, i) => x - b[i])) * (p.height ?? 1)
+    if ((p.radius ?? 0.05) >= span * 0.115) continue
+    p.radius = Math.min(3, span * 0.215)
+    p.width = 0.14
+    p.curl = p.curl ?? 0.085
+    p.profile = [0.18, 0.75, 1, 0.89, 0.7, 0.42, 0.08]
+    p.wave = p.wave ?? 0.05
+  }
 }
 export async function planOnline(
   text: string,
@@ -119,35 +169,40 @@ export async function planOnline(
   signal?.addEventListener('abort', abort)
   const timer = setTimeout(abort, config.timeout ?? 25000)
   try {
-    const response = await (config.fetch ?? fetch)(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        v: plannerVersion,
-        text: scene ? text.slice(0, 1500) : brief(text),
-        ...(scene ? { scene } : {}),
-      }),
-      signal: controller.signal,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    })
-    if (response.status === 429 || response.status === 503) {
-      const retry = Math.min(86400, Math.max(30, Number(response.headers.get('retry-after')) || 300))
-      s.setItem(coolKey, String(now + retry * 1000))
-      return { ok: false, reason: 'quota', retryAfter: retry }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await (config.fetch ?? fetch)(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          v: plannerVersion,
+          text: scene ? text.slice(0, 1500) : brief(text, attempt > 0),
+          ...(scene ? { scene } : {}),
+        }),
+        signal: controller.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      })
+      if (response.status === 429 || response.status === 503) {
+        const retry = Math.min(86400, Math.max(30, Number(response.headers.get('retry-after')) || 300))
+        s.setItem(coolKey, String(now + retry * 1000))
+        return { ok: false, reason: 'quota', retryAfter: retry }
+      }
+      if (response.status === 422) return { ok: false, reason: 'refused' }
+      if (!response.ok) return { ok: false, reason: 'unavailable' }
+      const body = (await response.json()) as { recipe?: unknown; provider?: unknown; notes?: unknown }
+      const { recipe } = validateRecipe(body?.recipe)
+      if (!recipe) return { ok: false, reason: 'invalid' }
+      if (!scene && missingSubject(text, recipe)) continue
+      if (!scene) shapeAppendages(recipe)
+      const provider = typeof body.provider === 'string' ? body.provider.slice(0, 24) : 'online'
+      const notes = typeof body.notes === 'string' ? body.notes.replace(/[<>]/g, '').slice(0, 600) : ''
+      const entries = Object.entries({ ...cache, [key]: { r: recipe, p: provider, t: now, n: notes } })
+        .sort((a, b) => b[1].t - a[1].t)
+        .slice(0, 30)
+      s.setItem(cacheKey, JSON.stringify(Object.fromEntries(entries)))
+      return { ok: true, recipe, provider, cached: false, notes }
     }
-    if (response.status === 422) return { ok: false, reason: 'refused' }
-    if (!response.ok) return { ok: false, reason: 'unavailable' }
-    const body = (await response.json()) as { recipe?: unknown; provider?: unknown; notes?: unknown }
-    const { recipe } = validateRecipe(body?.recipe)
-    if (!recipe) return { ok: false, reason: 'invalid' }
-    const provider = typeof body.provider === 'string' ? body.provider.slice(0, 24) : 'online'
-    const notes = typeof body.notes === 'string' ? body.notes.replace(/[<>]/g, '').slice(0, 600) : ''
-    const entries = Object.entries({ ...cache, [key]: { r: recipe, p: provider, t: now, n: notes } })
-      .sort((a, b) => b[1].t - a[1].t)
-      .slice(0, 30)
-    s.setItem(cacheKey, JSON.stringify(Object.fromEntries(entries)))
-    return { ok: true, recipe, provider, cached: false, notes }
+    return { ok: false, reason: 'invalid' }
   } catch {
     if (signal?.aborted) return { ok: false, reason: 'offline' }
     return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'offline' }

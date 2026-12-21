@@ -1220,6 +1220,10 @@ async function composeScene(text: string) {
       recipe = reply.recipe
       notes = reply.notes
       via = 'Designed by AI · ' + reply.provider + (reply.cached ? ' (saved)' : '')
+    } else if (reply.reason === 'invalid' && !recipe && !local.simple) {
+      el('recipe').textContent =
+        'The returned design was incomplete. Your scene is unchanged. Try describing the main shape and its parts.'
+      return true
     } else if (reply.reason === 'refused') {
       el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
       return true
