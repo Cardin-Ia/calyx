@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sampleSurfaces, cornerNormals, meshExtent } from '../src/mesh.ts'
-import { buildMesh, drawPicture, explain, fileUrl, imageSpaces, meshSpaces, picturePrompt, run, SpaceError } from '../src/spaces.ts'
+import { buildMesh, drawPicture, explain, fileUrl, imageSpaces, meshSpaces, meshSpacesFor, picturePrompt, run, SpaceError } from '../src/spaces.ts'
 import { account, challenge, clientId, finishSignIn } from '../src/auth.ts'
 import { readFileSync } from 'node:fs'
 
@@ -60,22 +60,25 @@ test('a service that is down falls back to its mirror; exhausted quota does not'
   await assert.rejects(drawPicture('a mug', 7, options(async (space) => (seen.push(space), { submit: () => job(fail('ZeroGPU quota exceeded', 'quota')) }))), (e) => e.kind === 'quota')
   assert.equal(seen.length, 1, 'quota is not dodged by switching services')
 })
-test('a mesh is built from the approved picture in one session, and failure returns nothing', async () => {
+test('a mesh is built from the approved picture, in one reservation first, and failure returns nothing', async () => {
   const calls = []
   const picture = new Blob(['png'])
-  const connect = async () => ({
-    submit(endpoint, args) {
-      calls.push([endpoint, args])
-      return job(endpoint === '/preprocess_image' ? data(file('cut.webp')) : endpoint === '/extract_glb' ? data(file('m.glb'), file('m.glb')) : data('<div>'))
-    },
-  })
-  const mesh = await buildMesh(picture, 3, options(connect))
-  assert.deepEqual(calls.map((c) => c[0]), ['/start_session', '/preprocess_image', '/image_to_3d', '/extract_glb'])
-  assert.equal(calls[1][1].input, picture)
-  assert.equal(calls[2][1].seed, 3)
+  const reply = (endpoint) => (endpoint === '/preprocess_image' ? data(file('cut.webp')) : /glb$/.test(endpoint) ? data(file('m.glb')) : data('<div>'))
+  const connect = (broken) => async (space) => ({ submit: (endpoint, args) => (calls.push([space, endpoint, args]), job(space === broken ? fail('', '404: Not Found') : reply(endpoint))) })
+  const mesh = await buildMesh(picture, 3, options(connect()))
+  assert.deepEqual(calls.map((c) => c[1]), ['/image_to_glb'])
+  assert.deepEqual([calls[0][2].image, calls[0][2].seed], [picture, 3])
   assert.equal(mesh.space, meshSpaces[0].id)
+  calls.length = 0
+  const second = await buildMesh(picture, 3, options(connect(meshSpaces[0].id)))
+  assert.deepEqual(calls.map((c) => c[1]), ['/image_to_glb', '/start_session', '/preprocess_image', '/image_to_3d', '/extract_glb'])
+  assert.equal(second.space, meshSpaces[1].id, 'reports the service actually used')
   await assert.rejects(buildMesh(picture, 3, options(async () => ({ submit: () => job(data('<div>')) }))), (e) => e instanceof SpaceError && e.kind === 'bad')
   await assert.rejects(buildMesh(picture, 3, options(async () => { throw Error('Could not connect') })), (e) => e.kind === 'down')
+})
+test('an owner’s Space goes first only when it is a valid Space name', () => {
+  assert.equal(meshSpacesFor('someone/trellis-2')[0].id, 'someone/trellis-2')
+  for (const bad of [undefined, '', 'https://evil.example', 'a/b/c']) assert.equal(meshSpacesFor(bad)[0].id, 'Upsampler/trellis-2')
 })
 test('cancelling stops the remote job at once', async () => {
   const control = new AbortController()

@@ -99,13 +99,7 @@ export function setupMaker(host: Host) {
     controls('picture')
     offer()
   }
-  const offer = () =>
-    say(
-      'Is this what you want? The 3D model will follow this picture.' +
-        (account() || !clientId()
-          ? ' Building it uses a large part of your free daily GPU time.'
-          : ' Building needs a free Hugging Face sign-in. Your picture will be kept.'),
-    )
+  const offer = () => say('Is this what you want? The 3D model will follow this picture and use part of your free daily GPU time.')
   async function leave() {
     if (picture) await saveDraft({ ...picture, prompt }).catch(() => {})
     await signIn(host.text.value)
@@ -113,9 +107,6 @@ export function setupMaker(host: Host) {
   async function build(number = seed()) {
     const from = picture
     if (!from) return
-    // Signed-out visitors get too little GPU time to finish, so ask first
-    // rather than spend it on a model that cannot complete.
-    if (!account() && clientId()) return void leave().catch((e) => say(e.message))
     const began = Date.now()
     const mesh = await work(
       'Starting the 3D model…',
@@ -184,8 +175,8 @@ export function setupMaker(host: Host) {
   function identity() {
     const a = account()
     el('maker-who').textContent = a
-      ? 'Signed in as ' + a.name + '. A free account can build about one 3D model a day.'
-      : 'Pictures are free to try. Building in 3D needs a free Hugging Face account, about one model a day.'
+      ? 'Signed in as ' + a.name + '. Models use your own free daily GPU time, enough for a few a day.'
+      : 'Free without an account for about one 3D model a day. Signing in to Hugging Face gives you a few.'
     button('maker-sign').textContent = a ? 'Sign out' : 'Sign in with Hugging Face'
     button('maker-sign').hidden = !a && !clientId()
     if (a) el('maker-account').classList.remove('nudge')

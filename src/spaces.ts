@@ -55,12 +55,38 @@ export const imageSpaces: ImageSpace[] = [
     }),
   },
 ]
-// Copies of Microsoft's TRELLIS.2 (MIT) that fit a free account's limit. The
-// official Space asks for more GPU time than free accounts may request.
-export const meshSpaces = [
-  { id: 'cpuai/TRELLIS-2', name: 'TRELLIS.2' },
-  { id: 'RookieML/TRELLIS.2ModelCreator', name: 'TRELLIS.2 (mirror)' },
-]
+type Step = (endpoint: string, args: Record<string, unknown>, label: string, patience?: number) => Promise<unknown[]>
+export type MeshSpace = { id: string; name: string; build: (step: Step, picture: Blob, seed: number) => Promise<unknown[]> }
+// Picture to GLB in one short GPU reservation. Two reservations can strand a
+// visitor halfway: the shape is paid for and there is no time left to export.
+const single = (id: string, name: string): MeshSpace => ({
+  id,
+  name,
+  build: (step, picture, seed) =>
+    step(
+      '/image_to_glb',
+      { image: picture, seed, resolution: '1024', decimation_target: 200000, texture_size: 2048 },
+      'Building the 3D model · about a minute',
+    ),
+})
+const staged = (id: string, name: string): MeshSpace => ({
+  id,
+  name,
+  async build(step, picture, seed) {
+    await step('/start_session', {}, 'Starting', 30000)
+    const cut = await step('/preprocess_image', { input: picture }, 'Separating the subject', 90000)
+    await step('/image_to_3d', { image: cut[0], seed, resolution: '1024' }, 'Shaping the 3D model')
+    return step('/extract_glb', { decimation_target: 200000, texture_size: 1024 }, 'Painting the surface')
+  },
+})
+// Public copies of Microsoft's TRELLIS.2 (MIT). The official Space asks for
+// more GPU time than free accounts may request. An owner's own duplicate of
+// the first one can be put ahead of it with VITE_CALYX_3D_SPACE.
+export function meshSpacesFor(own = import.meta.env?.VITE_CALYX_3D_SPACE as string | undefined): MeshSpace[] {
+  const list = [single('Upsampler/trellis-2', 'TRELLIS.2 by Upsampler'), staged('cpuai/TRELLIS-2', 'TRELLIS.2 by cpuai')]
+  return own && /^[\w.-]+\/[\w.-]+$/.test(own) ? [single(own, 'TRELLIS.2'), ...list] : list
+}
+export const meshSpaces = meshSpacesFor()
 // One wording for every subject. The description stays first and unaltered.
 export function picturePrompt(text: string) {
   return (
@@ -233,10 +259,8 @@ export function buildMesh(picture: Blob, seed: number, o: Options): Promise<Mesh
   return firstUp(meshSpaces, async (space) => {
     const session = await open(space.id, o)
     try {
-      await run(session, '/start_session', {}, o.signal, () => {}, '', 30000)
-      const cut = await run(session, '/preprocess_image', { input: picture }, o.signal, o.report, 'Separating the subject', 90000)
-      await run(session, '/image_to_3d', { image: cut[0], seed, resolution: '1024' }, o.signal, o.report, 'Shaping the 3D model')
-      const out = await run(session, '/extract_glb', { decimation_target: 200000, texture_size: 1024 }, o.signal, o.report, 'Painting the surface')
+      const step: Step = (endpoint, args, label, patience) => run(session, endpoint, args, o.signal, o.report, label, patience)
+      const out = await space.build(step, picture, seed)
       const url = fileUrl(out, /\.glb$/i)
       if (!url) throw new SpaceError('bad', 'The model returned no 3D file.')
       o.report('Downloading the model…')

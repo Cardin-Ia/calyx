@@ -17,14 +17,16 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 Select **Create**, describe a subject and select **Create** again. Calyx grows flowers, plants and arrangements on your device when it understands every word. Anything else goes to real AI models:
 
 1. [Z-Image Turbo](https://huggingface.co/spaces/Tongyi-MAI/Z-Image-Turbo) draws one reference picture. Choose **Build this in 3D** or **Draw another**. Nothing is spent on 3D until you approve the picture.
-2. TRELLIS.2 (Microsoft, MIT license) turns the picture into a textured mesh. This takes one to two minutes and shows the model's own progress. You can cancel, or close Create and keep exploring.
+2. TRELLIS.2 (Microsoft, MIT license), hosted by [Upsampler](https://huggingface.co/spaces/Upsampler/trellis-2), turns the picture into a textured mesh in about a minute. You can cancel, or close Create and keep exploring.
 3. Calyx spreads up to 640,000 points evenly over the surface, colors them from the texture and lights them using the surface direction. Turn, zoom, use ASCII, export PNGs and save to the gallery as usual. You can also add the saved model to a bouquet.
 
 **AI 3D model** sends any description to these models, including flowers. Finished models stay in this browser (the latest 24), so opening one again uses no quota. **Save artwork → Download original** gives you the GLB file. Links cannot carry a model, so share a PNG.
 
-**Cost and limits.** The models run on free public [Hugging Face Spaces](https://huggingface.co/docs/hub/spaces-zerogpu). Each visitor signs in with their own free account and uses their own daily GPU time. There is no paid fallback. A free account gets five GPU minutes a day, which covers **about one 3D model a day** on these Spaces. If time runs out, or a Space is down, Calyx says so and builds nothing. It never substitutes a simpler shape.
+**Cost and limits.** The models run on free public [Hugging Face Spaces](https://huggingface.co/docs/hub/spaces-zerogpu). Each visitor uses their own daily GPU time, and signing in with a free Hugging Face account gives them more. There is no paid fallback. A free account gets five GPU minutes a day and each model reserves a little over one, so expect **about four 3D models a day**, or one without an account. If time runs out, or a Space is down, Calyx says so and builds nothing. It never substitutes a simpler shape.
 
 **Privacy.** The description and generated picture go to public Spaces run by their authors. Sign-in shares only your public profile, uses PKCE without a secret and ends when the tab closes. Plant photos and image imports stay on your device.
+
+**Host your own copy.** Hugging Face lets a free account host GPU Spaces once it is 30 days old with a verified email. Open [Upsampler/trellis-2](https://huggingface.co/spaces/Upsampler/trellis-2), choose **Duplicate this Space** and select the free ZeroGPU hardware. Then build Calyx with `VITE_CALYX_3D_SPACE=your-name/trellis-2`. Visitors still use their own GPU time. This protects you if the public copy disappears, and does not raise anyone's daily limit.
 
 One picture cannot show hidden sides, so the model invents them. Thin, tangled or overlapping parts are the most likely to go wrong.
 
