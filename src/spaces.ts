@@ -84,7 +84,14 @@ export function explain(error: unknown): SpaceError {
         : hours
           ? 'in ' + hours + ' h ' + minutes + ' min'
           : 'in ' + Math.max(1, minutes) + ' min'
-    return new SpaceError('quota', 'Your free Hugging Face GPU time is used up.', retry)
+    const need = text.match(/(\d+)s requested vs\.? (\d+)s left/i)
+    return new SpaceError(
+      'quota',
+      need
+        ? 'Not enough free Hugging Face GPU time: this step reserves ' + need[1] + ' seconds and ' + need[2] + ' are left.'
+        : 'Your free Hugging Face GPU time is used up for now.',
+      retry,
+    )
   }
   if (/nsfw|safety|not allowed content|moderat/i.test(text))
     return new SpaceError('refused', 'The model declined this description.')

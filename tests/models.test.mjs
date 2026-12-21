@@ -32,6 +32,7 @@ const options = (connect, extra = {}) => ({ signal: new AbortController().signal
 test('real service messages become clear, truthful errors', () => {
   const quota = explain({ title: 'ZeroGPU quota exceeded', message: 'You have exceeded your ZeroGPU quota (180s requested vs. 180s left). Try again in 23:59:58. Authenticate with a Hugging Face token for more quota' })
   assert.deepEqual([quota.kind, quota.retry], ['quota', 'in 24 hours'])
+  assert.match(quota.message, /reserves 180 seconds and 180 are left/)
   assert.equal(explain({ message: 'quota exceeded. Try again in 2:07:10' }).retry, 'in 2 h 7 min')
   const runs = explain({ title: 'ZeroGPU quota exceeded', message: 'You have exceeded your ZeroGPU runs limit.' })
   assert.deepEqual([runs.kind, runs.retry], ['quota', undefined])
@@ -156,4 +157,13 @@ test('normals weld across texture seams and empty meshes are rejected', () => {
   const n = cornerNormals(quad, [0, 1, 2, 3, 4, 5])
   assert.deepEqual([...n.slice(3, 6)], [...n.slice(9, 12)], 'a gentle fold is smooth')
   assert.throws(() => sampleSurfaces([{ position: [0, 0, 0, 0, 0, 0, 0, 0, 0], color: () => [1, 1, 1] }], 10), /no visible surface/)
+})
+
+test('only descriptions Calyx fully understands stay on the device', async () => {
+  const { growsHere, correct } = await import('../src/planner.ts')
+  const other = ['a red apple', 'a cat', 'a rose gold ring', 'a cat wearing a flower crown', 'a tree house', 'a wooden bowl of fruit', 'a rock guitarist', 'a painting of a rose', 'a lamb', 'a hummingbird beside a pink lily', 'a candle', 'a marble statue of a woman holding a rose']
+  for (const text of other) assert.equal(growsHere(text), false, text)
+  const plants = ['a pale lavender daisy with 20 pointed petals and a gold center', 'a cascade of lilac wisteria with silver tips', 'a wilting black rose with dew', 'sunflowers in a clay pot', 'A reed and a cattail beside a pond with fireflies', 'Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card', 'An animated luminous blue jellyfish with long violet tentacles']
+  for (const text of plants) assert.equal(growsHere(text), true, text)
+  assert.deepEqual(correct('a lamb and a handle').fixes, [])
 })

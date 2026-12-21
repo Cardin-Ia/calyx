@@ -8,7 +8,7 @@ import { setTrackers, clearTrackers, updateTrackers } from './hud'
 import { magic } from './magic'
 import { type Layer, arrangementId } from './arrangement'
 import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
-import { planScene, applyEdit, looksLikeEdit } from './planner'
+import { planScene, applyEdit, looksLikeEdit, growsHere, unfamiliar } from './planner'
 import { setupMaker } from './maker'
 import { meshParticles } from './glb'
 import type { Made } from './models'
@@ -1438,13 +1438,14 @@ async function composeScene(text: string) {
   const fixes = local.corrected.map(([a, b]) => '“' + a + '” as “' + b + '”').join(', ')
   const recipe = local.recipe
   // Flowers, plants and arrangements have purpose-built geometry.
-  if (local.simple && !local.skipped.length) {
+  const here = growsHere(text, local)
+  if (here && local.simple) {
     if (text.length <= 200) corrected = text
     return false
   }
   // Anything the device cannot fully build goes to the 3D models. It is never
   // approximated with shapes or swapped for something else.
-  if (local.skipped.length || !recipe) {
+  if (!here || !recipe) {
     el('recipe').textContent = ''
     maker.start(text)
     return true
@@ -1474,6 +1475,12 @@ el('generate').onclick = async () => {
     // Supply the previous subject even for elliptical follow-ups like
     // “more ruffled, with a gold center”. Explicit changes take precedence.
     const prior = promptText
+    const strange = unfamiliar(text)
+    if (strange.length) {
+      el('recipe').textContent =
+        'This flower can’t take on “' + strange.join('”, “') + '”. Uncheck Continue to make it with the AI 3D models instead.'
+      return
+    }
     if (online.checked && onlineAvailable()) {
       const controller = (request = new AbortController())
       promptBusy(true)

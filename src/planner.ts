@@ -72,10 +72,51 @@ function distance(a: string, b: string) {
     }
   return d[a.length][b.length]
 }
-// Correct a word only when exactly one known word is close enough.
+// Words that may describe a plant without naming another subject. Used only
+// to decide whether Calyx fully understands a description.
+const descriptive = new Set(
+  (
+    'tip tips tipped edge edges edged rim rims center centre centers core heart point points pointed round rounded sharp thin slender narrow ' +
+    'wide broad thick long short curved curly curled wavy ruffled frilly frilled layered layers layer pointy open closed half fully blooming ' +
+    'delicate elegant bright vivid vibrant cheerful fresh dewy dew wet dry dried wilting wilted withered fragile fluffy fuzzy smooth ' +
+    'velvety silky wild exotic tropical alpine rare beautiful pretty lovely dreamy magical mystical enchanted ethereal fantasy imaginary ' +
+    'alien neon pastel rich warm cool colorful colourful multicolored multicoloured rainbow iridescent opalescent pearlescent metallic ' +
+    'spotted striped speckled freckled dotted star shaped bell cup cupped trumpet cascade cascading cluster clusters clustered spiral ' +
+    'spiraling swirl swirling twist twisted twisting climbing hanging upright drooping arching stamen stamens pollen pistil calyx sepals ' +
+    'buds bud thorn thorns leafy leafless bare foliage botanical floral natural realistic detailed large spring summer autumn winter ' +
+    'night midnight dawn dusk sunset sunrise moonlit moonlight sunlit sun moon sky dust mist fog smoke rain aura halo comet comets ' +
+    'meteor meteors planet planets constellation nebula milky way fairy pixie glitter magic flame flames motes streaks trail trails ' +
+    'very really extra more many single double each every all other its your like as from at for or no not without but also just ' +
+    'elegantly softly gently brightly slowly head heads seed seeds spike spikes velvet lace gilded victorian silk clay terracotta marble ' +
+    'pot pots calla sprouting growing rising tied brown green message saying says reading card'
+  ).split(' '),
+)
+// Rings, wings and buildings end like verbs but name things of their own.
+const thing = /^(?:.*(?:ring|king|wing|wings|building|painting|drawing|string|clothing|wedding|lightning|ceiling|railing|earring|carving|bed|shed|sled|weed))$/
+export function unfamiliar(raw: string) {
+  const text = correct(raw).text.toLowerCase().replace(/["“”][^"“”]*["“”]/g, ' ')
+  return text.split(/[^a-z#0-9]+/).filter((w) => {
+    if (w.length < 2 || /^#?[0-9a-f]*\d[0-9a-f]*$/.test(w) || numbers.includes(w)) return false
+    const known = (x: string) => vocabulary.has(x) || filler.has(x) || descriptive.has(x) || Object.hasOwn(colors, x)
+    if (known(w) || known(singular(w))) return false
+    return !(w.length >= 6 && /(?:ing|ed)$/.test(w) && !thing.test(w))
+  })
+}
+// Calyx draws a description itself only if it understands every word and the
+// subject is a plant. One familiar word is not enough: a rose gold ring is
+// not a rose. Animated wildlife is available when asked for as such.
+export function growsHere(raw: string, plan = planScene(raw)) {
+  if (!(plan.simple || plan.recipe) || plan.skipped.some((s) => unfamiliar(s).length)) return false
+  const animated = /\banimated\b|\bfollow(?:s|ing)? my (?:cursor|mouse|pointer)\b/i.test(raw)
+  if (animated && plan.recipe?.nodes.some((n) => isWildlife(n.part?.shape) || n.part?.shape === 'jellyfish')) return true
+  if (unfamiliar(raw).length) return false
+  return plan.simple || plan.recipe!.nodes.some((n) => n.kind === 'flower' || n.part?.shape === 'seedhead')
+}
+// Correct a word only when exactly one known word is close enough and starts
+// alike, so a lamb never becomes a lamp.
 export function correct(text: string) {
   const fixes: [string, string][] = []
-  const out = text.replace(/[a-z]{4,}/gi, (word) => {
+  const out = text.replace(/[a-z]{6,}/gi, (word) => {
     const w = word.toLowerCase()
     if (vocabulary.has(w) || filler.has(w) || vocabulary.has(singular(w))) return word
     const limit = w.length >= 8 ? 2 : 1
@@ -83,6 +124,7 @@ export function correct(text: string) {
       score = 9,
       tie = false
     for (const v of vocabulary) {
+      if (v[0] !== w[0]) continue
       const d = distance(w, v)
       if (d < score) [best, score, tie] = [v, d, false]
       else if (d === score) tie = true
