@@ -12,15 +12,26 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
 
-## Create and send a flower
+## Create flowers, objects and whole scenes
 
-Select **Create** (sparkles) and describe a flower in English. Try “a golden flower with orbiting stars shooting by and a fiery glow,” “a cascade of lilac wisteria with silver tips,” or “an icy crystal lotus in a galaxy of falling snow.” **Edit description** lets you grow it again.
+Select **Create** (sparkles) and describe what you want. A single flower such as “a golden flower with orbiting stars shooting by and a fiery glow” grows with the classic designer. Describe a scene and Calyx plans it on your device, then assembles separate animated 3D pieces:
 
-**Use a plant photo** suggests three possible matches and samples colors from the subject. Pick a suggestion, adjust its swatches or edit the description, then select **Grow design**. Calyx grows a new interactive interpretation and saves the recipe. A single photo can give ambiguous results, especially for mixed bouquets. Use **Import image** for a relief that preserves the original pixels.
+- “A reed and a cattail beside a pond with fireflies” gives a feathery reed panicle, a brown cattail spike, long leaves, rippling water and sparse moving lights.
+- “A translucent obsidian rose with molten gold veins, falling embers and a crescent crystal vase” gives a rose with pulsing vein light, embers that fall independently, and a hollow, faceted crescent vessel that you can select on its own.
+- “A glass terrarium containing a miniature fern, mushrooms and a tiny brass lantern” puts soil, moss, mushrooms and a flickering lantern inside a see-through cloche on a brass dish.
+- “Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card” builds the wrap, five stems, the bow and the card.
 
-The AI runs on your device with no account, API key or Calyx usage quota. The first use downloads MiniLM (23 MB) for descriptions or CLIP (89 MB) for vision, plus a shared runtime. The original photo stays local. A shared design link contains the editable description and measurements.
+The local vocabulary covers the 42 flower profiles, 11 growth habits (reed, cattail, fern, grass, vine and more), vases including a crescent vessel, wraps, bows, cards, charms, terrariums, ponds, mushrooms, lanterns, candles, stones, moss, berries, seed heads and bowls. Effects include orbits, comets, fire, falling embers, frost, sparkles, fireflies, hearts, galaxies, ripples, luminous veins and flame flicker. When something can’t be built on the device, Calyx names it and leaves it out rather than substituting a flower.
 
-MiniLM compares descriptions with 42 bloom profiles, 11 plant structures, 10 shape traits and seven visual themes. It blends measurements independently and honors explicit choices such as petal counts. Try “a reed and cattail with fireflies”, “two twisting vines with an orchid” or “a spiral of thin amber petals”. The geometry and animated effects are procedural, so unfamiliar species and fantasy descriptions are approximations. A smaller rule-based generator works when AI is off or unavailable.
+Composed scenes show thin tracker brackets with each piece’s number, name and live coordinates. Use the crosshair on the right to hide them. They never appear in exports, clean view or gifts.
+
+**Edit by description.** With a scene open, select **Edit description** and describe a change, for example “Make only the bow blue and move the card to the front”, “make the mushrooms purple”, “move the lantern to the left”, “make the card bigger”, “write ‘Happy spring’ on the card”, “remove the charm” or “add a candle”. Only the named pieces change. The camera, other pieces, their seeds, your manual placement and the card text stay as they were. **Edit bouquet** opens the studio, where every piece can be selected, dragged, resized, stacked and undone.
+
+**Photos.** **Use a plant photo** still runs entirely on your device. It suggests matches and samples colors, and you can correct the description before growing it. The photo never leaves the device, even with online planning enabled.
+
+**Online planning (optional).** If the site owner configures the free planner described in [worker/README.md](worker/README.md), an **Online planning** switch appears. It’s off until you turn it on, and it’s used only for descriptions the device can’t build. It sends only your typed text, which may be forwarded to the free tiers of Google Gemini, Groq or Cloudflare Workers AI. Free tiers may use inputs to improve their products. A small notice says whether a scene was planned on the device or online and by which service. If every service is busy, Calyx falls back to local planning and keeps the current scene.
+
+The MiniLM and CLIP models run on your device with no account, API key or usage quota. The first use downloads MiniLM (23 MB) for descriptions or CLIP (89 MB) for vision, plus a shared runtime. A smaller rule-based generator works when AI is off or unavailable.
 
 Choose the **envelope** to add a greeting, name, message of up to 300 characters and signature. Replace “For” with your own words or clear it. Save a PNG, keep the interactive gift in the gallery or copy its link. Compatible devices also offer system sharing.
 
@@ -29,7 +40,7 @@ Select the **crossed-out eye** or press **H** to hide controls. The pointer stay
 ## Build a bouquet or collage
 
 1. Open **Arrange** (flower icon). Start with the sample arrangement, a generated flower or the current image. **Clear** starts a blank canvas.
-2. Choose flowers or saved gallery models. Add a vase, tussy-mussy, ribbon or charm under **Decor**. Wraps include brown kraft paper and clear cellophane. **Cards** offers five borders and five typefaces with custom ink, paper, trim, size and text. Use up to 16 items. Adding a saved arrangement inserts its individual layers.
+2. Choose flowers or saved gallery models. Add a vase, tussy-mussy, ribbon or charm under **Decor**. Wraps include brown kraft paper and clear cellophane. **Cards** offers five borders and five typefaces with custom ink, paper, trim and text. They’re painted at twice the previous resolution with paper fibre, gilded trim and letterpress ink. **Font size** goes up to 300, and long messages shrink only as far as they must to fit. Vases, wraps, ribbons, charms and card edges carry the same glowing particle skin as the flowers. Use up to 16 items. Adding a saved arrangement inserts its individual layers.
 3. Click or tap an item in the scene, drag to place it, and pull a corner to resize. Double-tap or Alt-click to cycle through overlapping pieces. On desktop, drag new items from the tray onto the canvas. Use **Bring to front** or **Send to back** (keyboard shortcuts ] and [) for stacking. Items without a stack order intersect naturally in 3D. The numbered strip also selects hidden pieces. **Fine position** adds tilt and precise placement. **Turn view** previews other angles. Tap again to return to the front. You can duplicate, delete or undo changes.
 4. Select **View in 3D** to rotate, adjust, export or save the editable composition, or **Send** to add a note. Recipients can open the enclosed cards at full size.
 
@@ -83,10 +94,22 @@ npm run build
 npm run preview
 ```
 
-The production build in `dist/` uses relative URLs. Run `npm run deploy` to publish it to the `gh-pages` branch of the configured origin. In GitHub Settings → Pages, use **Deploy from a branch**, **gh-pages**, **/ (root)**. No server, API keys or external assets are required at runtime.
+`npm test` covers the scene planner, recipe validation (including malicious input), part geometry budgets, scoped edits, link round trips, the online client and the Worker with mocked providers (quota, timeouts, refusals, bad keys and exhausted budgets), and a scan for committed keys.
+
+To point the site at a deployed planner, set the **public** Worker URL when building. Never put API keys in `VITE_` variables:
+
+```sh
+VITE_CALYX_PLANNER_URL=https://calyx-planner.<your-subdomain>.workers.dev/plan npm run build
+```
+
+Without it, the online switch is hidden and everything runs locally.
+
+The production build in `dist/` uses relative URLs. Run `npm run deploy` to publish it to the `gh-pages` branch of the configured origin. In GitHub Settings → Pages, use **Deploy from a branch**, **gh-pages**, **/ (root)**. No server, API keys or external assets are required at runtime. The optional planner Worker is deployed separately.
 
 ### Source
 
+- `src/planner.ts` plans scenes and conversational edits on the device. `src/recipe.ts` and `src/part.ts` define and validate the versioned scene recipe and compile it into layers. `src/parts.ts` builds revolved, swept, clustered and compound parts. `src/skin.ts` samples meshes into particles by triangle area. `src/hud.ts` draws the piece trackers. `src/remote.ts` is the opt-in online planner client.
+- `worker/` is the optional Cloudflare Worker planner. See [worker/README.md](worker/README.md).
 - `src/design.ts` interprets flower descriptions. `src/note.ts` draws cards and encodes gift links.
 - `src/garden.ts` and `src/particles.ts` generate geometry and bake lighting.
 - `src/light.ts` handles GPU animation, bloom and the ASCII atlas.

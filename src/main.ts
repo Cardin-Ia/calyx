@@ -579,7 +579,16 @@ el('arrange').onclick = el('rearrange').onclick = () => {
     status('Could not load bouquet studio.')
   })
 }
-async function showAssembly(items: Layer[], test = () => true, title?: string) {
+// Recipe scenes carry named pieces; older bouquets keep their own title.
+function sceneTitle(items: Layer[]) {
+  if (!items.some((l) => l.id)) return
+  const vessel = items.find((l) => l.kind === 'holder' || l.kind === 'vase' || l.part)
+  const flower = items.find((l) => l.kind === 'flower' && l.name)
+  if (vessel && flower && (vessel.kind === 'holder' || vessel.kind === 'vase'))
+    return flower.name + ' ' + (vessel.kind === 'holder' ? 'posy' : 'vase')
+  return (vessel ?? flower ?? items.find((l) => l.name))?.name
+}
+async function showAssembly(items: Layer[], test = () => true, title = sceneTitle(items)) {
   await Promise.all(
     items
       .filter((l) => l.kind === 'card')
