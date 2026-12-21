@@ -1,0 +1,156 @@
+import { validateRecipe } from '../../src/recipe.ts'
+import { chain, type Env, type Provider } from './providers.ts'
+
+// Calyx planner: a narrow, text-only endpoint. Not a proxy. It accepts one
+// short description, asks the first eligible free provider for a recipe,
+// validates it, and returns only the recipe and the provider name. It never
+// logs user text, never stores it, and never forwards images.
+export type Deps = { fetch: typeof fetch; now: () => number; providers?: Provider[] }
+const cooldown = new Map<string, number>()
+const disabled = new Set<string>()
+const perIp = new Map<string, { day: string; n: number }>()
+let local = { day: '', n: 0 }
+export function resetState() {
+  cooldown.clear()
+  disabled.clear()
+  perIp.clear()
+  local = { day: '', n: 0 }
+}
+const day = (now: number) => new Date(now).toISOString().slice(0, 10)
+function cors(origin: string | null, env: Env) {
+  const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  return origin && allowed.includes(origin) ? origin : undefined
+}
+function reply(status: number, body: unknown, origin?: string, extra: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      ...(origin ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {}),
+      ...extra,
+    },
+  })
+}
+async function hashIp(ip: string) {
+  const data = new TextEncoder().encode('calyx:' + ip)
+  const digest = await crypto.subtle.digest('SHA-256', data)
+  return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+function stripNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripNulls)
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, stripNulls(v)]))
+  return value
+}
+export function parseRecipe(text: string) {
+  const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
+  let raw: unknown
+  try {
+    raw = stripNulls(JSON.parse(body))
+  } catch {
+    return { refused: false, recipe: undefined }
+  }
+  const title = (raw as { title?: unknown })?.title
+  if (title === 'refused') return { refused: true, recipe: undefined }
+  return { refused: false, recipe: validateRecipe(raw).recipe }
+}
+export async function handle(request: Request, env: Env, deps: Deps = { fetch, now: Date.now }) {
+  const origin = cors(request.headers.get('origin'), env)
+  const url = new URL(request.url)
+  if (request.method === 'OPTIONS') {
+    if (!origin) return new Response(null, { status: 403 })
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'access-control-allow-origin': origin,
+        'access-control-allow-methods': 'POST',
+        'access-control-allow-headers': 'content-type',
+        'access-control-max-age': '86400',
+        vary: 'Origin',
+      },
+    })
+  }
+  const providers = (deps.providers ?? chain).filter((p) => p.enabled(env))
+  if (request.method === 'GET' && url.pathname === '/health')
+    return reply(200, { providers: providers.map((p) => p.name), version: 1 }, origin)
+  if (url.pathname !== '/plan') return reply(404, { error: 'not found' }, origin)
+  if (request.method !== 'POST') return reply(405, { error: 'method' }, origin, { allow: 'POST' })
+  // Browsers send Origin; CORS alone is not protection, so budgets follow.
+  if (!origin) return reply(403, { error: 'origin' })
+  if (!/^application\/json\b/.test(request.headers.get('content-type') ?? '')) return reply(415, { error: 'type' }, origin)
+  const length = Number(request.headers.get('content-length') ?? 0)
+  if (length > 2048) return reply(413, { error: 'size' }, origin)
+  const raw = await request.text()
+  if (raw.length > 2048) return reply(413, { error: 'size' }, origin)
+  let text = ''
+  try {
+    const body = JSON.parse(raw) as { v?: unknown; text?: unknown }
+    if (body.v !== 1 || typeof body.text !== 'string') throw Error()
+    text = body.text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()
+  } catch {
+    return reply(400, { error: 'body' }, origin)
+  }
+  if (text.length < 3 || text.length > 400 || /\b(?:https?|javascript|data):/i.test(text)) return reply(400, { error: 'text' }, origin)
+  if (!providers.length) return reply(503, { error: 'disabled' }, origin, { 'retry-after': '3600' })
+  const now = deps.now()
+  const today = day(now)
+  // Per-visitor limits: the platform rate limiter when bound, plus a daily cap.
+  const ip = await hashIp(request.headers.get('cf-connecting-ip') ?? 'unknown')
+  if (env.RATE_LIMITER && !(await env.RATE_LIMITER.limit({ key: ip })).success)
+    return reply(429, { error: 'slow down' }, origin, { 'retry-after': '60' })
+  const mine = perIp.get(ip)
+  const count = mine?.day === today ? mine.n : 0
+  if (count >= Number(env.PER_IP_DAILY ?? 20)) return reply(429, { error: 'daily' }, origin, { 'retry-after': '3600' })
+  perIp.set(ip, { day: today, n: count + 1 })
+  if (perIp.size > 5000) perIp.clear()
+  // Global daily budget, kept well under every provider's free allowance.
+  const limit = Number(env.DAILY_LIMIT ?? 200)
+  if (env.BUDGET) {
+    const used = Number((await env.BUDGET.get('day:' + today)) ?? 0)
+    if (used >= limit) return reply(429, { error: 'budget' }, origin, { 'retry-after': '3600' })
+    await env.BUDGET.put('day:' + today, String(used + 1), { expirationTtl: 172800 })
+  } else {
+    if (local.day !== today) local = { day: today, n: 0 }
+    if (local.n >= limit) return reply(429, { error: 'budget' }, origin, { 'retry-after': '3600' })
+    local.n++
+  }
+  const deadline = now + 30000
+  let wait = 3600
+  for (const p of providers) {
+    if (disabled.has(p.name)) continue
+    const until = cooldown.get(p.name) ?? 0
+    if (until > deps.now()) {
+      wait = Math.min(wait, Math.ceil((until - deps.now()) / 1000))
+      continue
+    }
+    const left = deadline - deps.now()
+    if (left < 2000) break
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), Math.min(14000, left))
+    let attempt
+    try {
+      attempt = await p.run(text, env, controller.signal, deps.fetch)
+    } catch {
+      attempt = { ok: false as const, kind: controller.signal.aborted ? ('transient' as const) : ('invalid' as const) }
+    } finally {
+      clearTimeout(timer)
+    }
+    if (attempt.ok) {
+      const parsed = parseRecipe(attempt.text)
+      if (parsed.refused) return reply(422, { error: 'refused' }, origin)
+      if (parsed.recipe) return reply(200, { recipe: parsed.recipe, provider: p.name }, origin)
+      continue
+    }
+    if (attempt.kind === 'refused') return reply(422, { error: 'refused' }, origin)
+    if (attempt.kind === 'auth') disabled.add(p.name)
+    if (attempt.kind === 'quota' || attempt.kind === 'transient') {
+      const seconds = Math.min(86400, attempt.retryAfter ?? (attempt.kind === 'quota' ? 60 : 20))
+      cooldown.set(p.name, deps.now() + seconds * 1000)
+      wait = Math.min(wait, seconds)
+    }
+  }
+  return reply(503, { error: 'unavailable' }, origin, { 'retry-after': String(Math.max(30, wait)) })
+}
+export default { fetch: (request: Request, env: Env) => handle(request, env) }

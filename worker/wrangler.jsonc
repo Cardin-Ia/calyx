@@ -1,0 +1,25 @@
+// Calyx planner on Workers Free. Deploy only from an account on the Free
+// plan with no paid add-ons. Secrets are set with `wrangler secret put` and
+// never committed. Every provider starts disabled.
+{
+  "name": "calyx-planner",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    "ALLOWED_ORIGINS": "https://cardin-ia.github.io,http://localhost:5173",
+    "DAILY_LIMIT": "200",
+    "PER_IP_DAILY": "20",
+    "GEMINI_ENABLED": "false",
+    "GROQ_ENABLED": "false",
+    "WORKERS_AI_ENABLED": "false",
+    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "GROQ_MODEL": "openai/gpt-oss-120b",
+    "WORKERS_AI_MODEL": "@cf/openai/gpt-oss-20b"
+  },
+  "ai": { "binding": "AI" },
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "4207", "simple": { "limit": 4, "period": 60 } }]
+  // Optional: a KV namespace for an exact global daily budget (one write per
+  // planned request, far below the free KV write allowance at DAILY_LIMIT).
+  // "kv_namespaces": [{ "binding": "BUDGET", "id": "<your namespace id>" }]
+}

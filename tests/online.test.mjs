@@ -1,0 +1,194 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { planOnline, consent, onlineAvailable, endpoint } from '../src/remote.ts'
+import { handle, resetState, parseRecipe } from '../worker/src/index.ts'
+import { chain, hosts, extractText } from '../worker/src/providers.ts'
+
+const recipe = { v: 1, units: 'calyx', seed: 1, title: 'teapot', nodes: [{ id: 'pot', kind: 'part', part: { shape: 'revolve', material: 'glaze', profile: [0.4, 0.9, 1, 0.8, 0.3] } }] }
+const memory = () => {
+  const m = new Map()
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }
+}
+const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
+
+test('online planning is off without an endpoint or the visitor’s consent', async () => {
+  const storage = memory()
+  let calls = 0
+  const fetch = async () => (calls++, json(200, { recipe, provider: 'Groq' }))
+  assert.equal(onlineAvailable({}), false)
+  assert.equal((await planOnline('a teapot', undefined, { storage, fetch })).reason, 'disabled')
+  assert.equal((await planOnline('a teapot', undefined, { endpoint: 'https://p.example/plan', storage, fetch })).reason, 'disabled')
+  assert.equal(endpoint({ endpoint: 'http://evil.example/plan' }), undefined, 'https only')
+  assert.equal(endpoint({ endpoint: 'https://u:p@p.example/plan' }), undefined, 'no credentials in URL')
+  assert.equal(endpoint({ endpoint: 'https://p.example/plan?key=secret' }), undefined, 'no query strings')
+  assert.equal(calls, 0)
+})
+test('the client sends text only, validates, caches and honors Retry-After', async () => {
+  const storage = memory()
+  consent({ storage }, true)
+  const sent = []
+  let now = 1000
+  let mode = 'ok'
+  const fetch = async (url, init) => {
+    sent.push({ url, init })
+    if (mode === 'ok') return json(200, { recipe, provider: 'Groq' })
+    if (mode === '429') return json(429, { error: 'quota' }, { 'retry-after': '120' })
+    if (mode === 'bad') return json(200, { recipe: { v: 1, nodes: [{ id: 'X!', kind: 'shader' }] } })
+    if (mode === 'slow') return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+  }
+  const config = { endpoint: 'https://p.example/plan', storage, fetch, now: () => now, timeout: 50 }
+  const first = await planOnline('A teapot ', undefined, config)
+  assert.equal(first.ok, true)
+  assert.equal(first.provider, 'Groq')
+  assert.deepEqual(Object.keys(JSON.parse(sent[0].init.body)), ['v', 'text'])
+  assert.equal(sent[0].init.credentials, 'omit')
+  assert.equal((await planOnline('a teapot', undefined, config)).cached, true, 'normalized cache hit')
+  assert.equal(sent.length, 1)
+  mode = 'bad'
+  assert.equal((await planOnline('a kettle', undefined, config)).reason, 'invalid')
+  mode = 'slow'
+  assert.equal((await planOnline('a lamp', undefined, config)).reason, 'timeout')
+  mode = '429'
+  const limited = await planOnline('a jug', undefined, config)
+  assert.deepEqual([limited.reason, limited.retryAfter], ['quota', 120])
+  const calls = sent.length
+  now += 60000
+  assert.equal((await planOnline('a cup', undefined, config)).reason, 'cooldown')
+  assert.equal(sent.length, calls, 'no request while cooling down')
+  now += 61000
+  mode = 'ok'
+  assert.equal((await planOnline('a cup', undefined, config)).ok, true)
+})
+
+const env = (extra = {}) => ({ ALLOWED_ORIGINS: 'https://cardin-ia.github.io', GEMINI_ENABLED: 'true', GROQ_ENABLED: 'true', WORKERS_AI_ENABLED: 'true', GEMINI_API_KEY: 'test-key-a', GROQ_API_KEY: 'test-key-b', ...extra })
+const ask = (text = 'a porcelain teapot with roses', init = {}) =>
+  new Request('https://planner.example/plan', {
+    method: 'POST',
+    headers: { origin: 'https://cardin-ia.github.io', 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.' + Math.floor(Math.random() * 250), ...(init.headers ?? {}) },
+    body: init.body ?? JSON.stringify({ v: 1, text }),
+  })
+const fakeAi = (impl) => ({ run: impl })
+const providerReply = (text) => ({
+  gemini: json(200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] }),
+  groq: json(200, { choices: [{ message: { content: text } }] }),
+})
+
+test('the worker rejects foreign origins, wrong methods, oversized and malformed bodies', async () => {
+  resetState()
+  const deps = { fetch: async () => assert.fail('no provider call'), now: () => 0 }
+  assert.equal((await handle(new Request('https://planner.example/plan', { method: 'POST', body: '{}' }), env(), deps)).status, 403)
+  assert.equal((await handle(ask('x', { headers: { origin: 'https://evil.example' } }), env(), deps)).status, 403)
+  assert.equal((await handle(new Request('https://planner.example/plan', { headers: { origin: 'https://cardin-ia.github.io' } }), env(), deps)).status, 405)
+  assert.equal((await handle(ask('', { body: JSON.stringify({ v: 1, text: 'x'.repeat(3000) }) }), env(), deps)).status, 413)
+  assert.equal((await handle(ask('', { body: 'nope' }), env(), deps)).status, 400)
+  assert.equal((await handle(ask('see https://evil.example now'), env(), deps)).status, 400)
+  assert.equal((await handle(new Request('https://planner.example/anything', { method: 'POST' }), env(), deps)).status, 404, 'not a generic proxy')
+  const none = await handle(ask(), { ALLOWED_ORIGINS: 'https://cardin-ia.github.io' }, deps)
+  assert.equal(none.status, 503, 'disabled until configured')
+})
+test('the worker falls back across free providers and validates the result', async () => {
+  resetState()
+  const urls = []
+  const fetch = async (url) => {
+    urls.push(new URL(url).hostname)
+    if (url.includes('googleapis')) return json(429, {}, { 'retry-after': '90' })
+    return providerReply(JSON.stringify(recipe)).groq
+  }
+  const res = await handle(ask(), env({ AI: fakeAi(async () => assert.fail('not needed')) }), { fetch, now: () => 0 })
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.equal(body.provider, 'Groq')
+  assert.equal(body.recipe.nodes[0].part.shape, 'revolve')
+  assert.ok(urls.every((h) => hosts.includes(h)), 'only documented free API hosts')
+  // Gemini is now cooling down and is skipped without a request.
+  urls.length = 0
+  await handle(ask('a glass bottle'), env(), { fetch, now: () => 1000 })
+  assert.deepEqual(urls, ['api.groq.com'])
+})
+test('invalid output moves on; Workers AI answers when the others are exhausted', async () => {
+  resetState()
+  const fetch = async (url) => (url.includes('googleapis') ? providerReply('{"v":1,"nodes":"no"}').gemini : json(500, {}))
+  const ai = fakeAi(async () => ({ response: '```json\n' + JSON.stringify(recipe) + '\n```' }))
+  const res = await handle(ask(), env({ AI: ai }), { fetch, now: () => 0 })
+  assert.equal(res.status, 200)
+  assert.equal((await res.json()).provider, 'Workers AI')
+})
+test('when every provider is exhausted the worker says so with Retry-After', async () => {
+  resetState()
+  const fetch = async () => json(429, {}, { 'retry-after': '600' })
+  const ai = fakeAi(async () => {
+    throw new Error('3036: account limited, daily free allocation of neurons exceeded')
+  })
+  const res = await handle(ask(), env({ AI: ai }), { fetch, now: () => 0 })
+  assert.equal(res.status, 503)
+  assert.ok(Number(res.headers.get('retry-after')) >= 30)
+})
+test('a safety refusal stops the chain instead of trying another provider', async () => {
+  resetState()
+  const urls = []
+  const fetch = async (url) => {
+    urls.push(url)
+    return json(200, { promptFeedback: { blockReason: 'SAFETY' } })
+  }
+  const res = await handle(ask(), env(), { fetch, now: () => 0 })
+  assert.equal(res.status, 422)
+  assert.equal(urls.length, 1)
+  assert.equal(parseRecipe(JSON.stringify({ ...recipe, title: 'refused' })).refused, true)
+})
+test('bad credentials disable a provider; budgets cap visitors and the day', async () => {
+  resetState()
+  let gemini = 0
+  const fetch = async (url) => (url.includes('googleapis') ? (gemini++, json(403, {})) : providerReply(JSON.stringify(recipe)).groq)
+  await handle(ask(), env(), { fetch, now: () => 0 })
+  await handle(ask('another teapot'), env(), { fetch, now: () => 0 })
+  assert.equal(gemini, 1, 'misconfigured key is not retried')
+  resetState()
+  const same = (t) => ask(t, { headers: { 'cf-connecting-ip': '198.51.100.7' } })
+  const deps = { fetch, now: () => 0 }
+  const statuses = []
+  for (let i = 0; i < 4; i++) statuses.push((await handle(same('teapot ' + i), env({ PER_IP_DAILY: '3' }), deps)).status)
+  assert.deepEqual(statuses, [200, 200, 200, 429])
+  resetState()
+  let day = 0
+  for (let i = 0; i < 3; i++) day = (await handle(ask('vase ' + i), env({ DAILY_LIMIT: '2' }), deps)).status
+  assert.equal(day, 429)
+  let limited = false
+  const limiter = { limit: async () => ({ success: (limited = !limited) && false }) }
+  resetState()
+  assert.equal((await handle(ask(), env({ RATE_LIMITER: limiter }), deps)).status, 429)
+})
+test('extracts text from every documented Workers AI response shape', () => {
+  assert.equal(extractText({ response: 'a' }), 'a')
+  assert.equal(extractText({ choices: [{ message: { content: 'b' } }] }), 'b')
+  assert.equal(extractText({ output: [{ content: [{ type: 'output_text', text: 'c' }] }] }), 'c')
+  assert.equal(extractText({ response: { v: 1 } }), '{"v":1}')
+})
+
+function files(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name)
+    if (/node_modules|\.git$|^dist$|\.wrangler/.test(name)) return []
+    return statSync(path).isDirectory() ? files(path) : [path]
+  })
+}
+test('no keys, paid routes or remote image paths exist in the source', () => {
+  const root = new URL('..', import.meta.url).pathname
+  const sources = files(root).filter((f) => /\.(ts|mjs|js|json|jsonc|html|md|example|toml)$/.test(f) && !/package-lock/.test(f))
+  for (const f of sources) {
+    const text = readFileSync(f, 'utf8')
+    assert.ok(!/AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z]{20,}/.test(text), 'key-like string in ' + f)
+  }
+  const front = files(join(root, 'src')).filter((f) => f.endsWith('.ts')).map((f) => [f, readFileSync(f, 'utf8')])
+  for (const [f, text] of front) {
+    assert.ok(!/GEMINI_API_KEY|GROQ_API_KEY|VITE_[A-Z_]*KEY/.test(text), 'secret name in frontend ' + f)
+    if (/reference|photo|cutout|vision|subject|editor/.test(f)) assert.ok(!/remote/.test(text), 'photo code must not reach the network planner: ' + f)
+  }
+  const worker = readFileSync(join(root, 'worker/src/providers.ts'), 'utf8')
+  assert.ok(!/billing|upgrade|paid|checkout/i.test(worker.replace(/never upgrade/g, '')))
+  assert.deepEqual([...hosts], ['generativelanguage.googleapis.com', 'api.groq.com'])
+  assert.deepEqual(chain.map((p) => p.name), ['Gemini', 'Groq', 'Workers AI'])
+  const config = readFileSync(join(root, 'worker/wrangler.jsonc'), 'utf8')
+  for (const flag of ['GEMINI_ENABLED', 'GROQ_ENABLED', 'WORKERS_AI_ENABLED']) assert.match(config, new RegExp('"' + flag + '": "false"'))
+})

@@ -138,6 +138,7 @@ export function encodeLayers(items: Layer[]) {
     l.id,
     l.name,
     l.part,
+    l.parent,
   ])
   return btoa(String.fromCharCode(...deflateSync(strToU8(JSON.stringify(raw)))))
     .replaceAll('+', '-')
@@ -185,6 +186,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         id,
         name,
         part,
+        parent,
       ] = row
       if (
         typeof kind !== 'string' ||
@@ -222,6 +224,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
       if (typeof id === 'string' && /^[a-z][a-z0-9-]{0,27}$/.test(id)) l.id = id
       const label = clean(name, 32)
       if (label) l.name = label
+      if (typeof parent === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(parent)) l.parent = parent
       if (kind === 'part') {
         const spec = validatePart(part)
         if (!spec) throw Error()

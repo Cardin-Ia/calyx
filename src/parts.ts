@@ -9,7 +9,7 @@ import type { PartSpec, Material } from './part.ts'
 // terrarium, pond, crescent vessel) built from the same primitives. Every
 // part is a particle cloud at the root, so it shares Calyx's glow, sway and
 // pointer response. Solid surfaces are real meshes sampled into the cloud.
-export const partBudget = 140000
+export const partBudget = 160000
 const finishes: Record<Material, Finish> = {
   matte: 'glaze',
   glaze: 'glaze',
@@ -321,8 +321,16 @@ function generic(x: Ctx) {
     }
   }
 }
-export function buildPart(spec: PartSpec, color: string, seed = 179, material?: T.Material) {
+function compose(spec: PartSpec, color: string, seed: number, thin: number) {
   const c = new Cloud(1, seed, 200000)
+  if (thin < 1) {
+    // Thin evenly rather than truncating, so every piece of a compound keeps
+    // its shape when a recipe asks for many or very large parts.
+    const put = c.put.bind(c)
+    c.put = (...args: Parameters<Cloud['put']>) => {
+      if (c.rand() < thin) put(...args)
+    }
+  }
   const x: Ctx = {
     c,
     meshes: new T.Group(),
@@ -337,11 +345,20 @@ export function buildPart(spec: PartSpec, color: string, seed = 179, material?: 
   else if (spec.shape === 'pond') pond(x)
   else if (spec.shape === 'crescent') crescent(x)
   else generic(x)
-  skin(x.meshes, { density: 2600, budget: 60000, seed: seed + 1 }, c)
-  const geometry = c.geometry()
-  const root = material ? new T.Points(geometry, material) : new T.Points(geometry)
+  skin(x.meshes, { density: 2600 * Math.min(1, thin * 1.5), budget: 60000, seed: seed + 1 }, c)
+  return { geometry: c.geometry(), meshes: x.meshes }
+}
+export function buildPart(spec: PartSpec, color: string, seed = 179, material?: T.Material) {
+  let built = compose(spec, color, seed, 1)
+  const count = built.geometry.getAttribute('position').count
+  if (count > partBudget) {
+    built.geometry.dispose()
+    built.meshes.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+    built = compose(spec, color, seed, (partBudget / count) * 0.94)
+  }
+  const root = material ? new T.Points(built.geometry, material) : new T.Points(built.geometry)
   root.userData.part = spec.shape
-  for (const mesh of [...x.meshes.children]) root.add(mesh)
+  for (const mesh of [...built.meshes.children]) root.add(mesh)
   return root
 }
 // Count particles and bounds without a GPU. Used by tests and budgets.
