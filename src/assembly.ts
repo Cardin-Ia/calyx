@@ -4,7 +4,10 @@ import { Cloud, v } from './particles'
 import type { Stage } from './light'
 import { limit, type Layer } from './arrangement'
 import { restoreCutout, sculpt } from './photo'
-import { magic } from './magic'
+import { magic, enchant } from './magic'
+import { buildPart } from './parts'
+import { design, effects } from './design'
+import { rgb } from './particles'
 import { ornament } from './ornaments'
 import { skin } from './skin'
 
@@ -80,8 +83,45 @@ function sample(source: T.BufferGeometry, l: Layer, count: number) {
   source.dispose()
   return g
 }
+function hash(text = '') {
+  let h = 2166136261
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0
+  return h % 2147483647
+}
+const defaultFx: Partial<Record<string, number>> = { pond: 128, lantern: 1024, candle: 1024 }
+function partObject(l: Layer, stage: Stage) {
+  const spec = l.part!
+  const object = buildPart(spec, l.color, hash(l.id ?? l.name ?? spec.shape) || 179, stage.cloud.material as T.Material)
+  const fx = spec.fx ?? defaultFx[spec.shape] ?? 0
+  const h = spec.height ?? 1
+  enchant(object, stage, fx, {
+    radius: (spec.radius ?? 1) * 2.3,
+    flame: spec.shape === 'lantern' ? [0, 0.5 * h, 0] : [0, 0.86 * h, 0],
+  })
+  return object
+}
+// Sample particles whose colour matches the vein pigment so the light can
+// travel along the real veins independently of the petals and embers.
+function veinPoints(g: T.BufferGeometry, hex: number, max = 2600) {
+  const tint = g.getAttribute('tint'),
+    pos = g.getAttribute('position'),
+    mask = g.getAttribute('pigment')
+  const target = rgb(hex).normalize()
+  const found: number[] = []
+  const c = new T.Vector3()
+  for (let i = 0; i < tint.count && found.length < max * 3 * 6; i++) {
+    if (!mask.getX(i)) continue
+    c.set(tint.getX(i), tint.getY(i), tint.getZ(i))
+    if (c.length() > 0.25 && c.normalize().dot(target) > 0.992) found.push(pos.getX(i), pos.getY(i), pos.getZ(i))
+  }
+  const step = Math.max(1, Math.floor(found.length / 3 / max))
+  const out: number[] = []
+  for (let i = 0; i < found.length; i += 3 * step) out.push(found[i], found[i + 1], found[i + 2])
+  return new Float32Array(out)
+}
 // Build a decor mesh and give it a particle skin in the shared Calyx material.
 export function decorate(l: Layer, stage: Stage) {
+  if (l.kind === 'part') return partObject(l, stage)
   const object = ornament(l)
   const shimmer = new T.Points(
     skin(object, { density: l.kind === 'card' ? 9000 : 2600, budget: l.kind === 'card' ? 9000 : 60000 }),
@@ -101,7 +141,12 @@ export async function makeObject(l: Layer, stage: Stage, editor = false): Promis
         ? generate(l.prompt, l.shape)
         : grow(l.style)
     object = new T.Points(sample(source, l, editor ? 165000 : 240000), stage.cloud.material)
-    if (l.prompt) magic(object, stage, l.prompt, l.shape)
+    if (l.prompt) {
+      magic(object, stage, l.prompt, l.shape)
+      const d = design(l.prompt, l.shape)
+      if (effects(l.prompt, l.shape) & 512 && d.vein !== null)
+        enchant(object, stage, 512, { veins: veinPoints((object as T.Points).geometry, d.vein) })
+    }
   } else object = decorate(l, stage)
   place(object, l)
   return object
@@ -119,4 +164,31 @@ export async function assembly(items: Layer[], stage: Stage) {
     dispose(group, stage.cloud.material)
     throw error
   }
+}
+// Apply a validated edit to a live scene. Pieces whose content is unchanged
+// keep their GPU objects, seeds and animation state; only their placement is
+// refreshed. Changed or new pieces are rebuilt, removed ones are disposed.
+const placement = ['x', 'y', 'z', 'angle', 'scale', 'pitch', 'yaw', 'depth', 'order'] as const
+function content(l: Layer) {
+  const copy: Record<string, unknown> = { ...l }
+  for (const key of placement) delete copy[key]
+  return JSON.stringify(copy)
+}
+export async function updateAssembly(group: T.Group, before: Layer[], after: Layer[], stage: Stage) {
+  const old = [...group.children]
+  const used = new Set<number>()
+  const next: T.Object3D[] = []
+  for (const [i, l] of after.entries()) {
+    const j = before.findIndex((b, k) => !used.has(k) && (l.id ? b.id === l.id : k === i) && content(b) === content(l))
+    if (j >= 0 && old[j]) {
+      used.add(j)
+      place(old[j], l)
+      next.push(old[j])
+    } else next.push(await makeObject(l, stage))
+  }
+  old.forEach((o, k) => {
+    if (!used.has(k)) dispose(o, stage.cloud.material)
+  })
+  for (const o of next) group.add(o)
+  return group
 }

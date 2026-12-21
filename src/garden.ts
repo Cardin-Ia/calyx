@@ -755,7 +755,11 @@ class Garden extends Cloud {
           if (d.light < 0) c.multiplyScalar(1 + d.light)
           c.lerp(pollen, 0.59 * (1 - smooth(0.02, 0.27, t))).lerp(edge ?? white, rim * (edge ? 0.99 : 0.45))
           const vein = pow(abs(cos(s * 26 + sin(t * 4 + phase))), 20)
+          // Coloured veins follow the same branching curves as white venation.
+          const colored = d.vein === null ? 0 : pow(abs(cos(s * 11 + sin(t * 5 + phase) * 1.6)), 34) * smooth(0.06, 0.3, t)
           c.lerp(white, (d.stripes ? 0.49 : 0.096) * vein + 0.21 * Math.exp(-m * 34))
+          if (colored > 0.02) c.lerp(rgb(d.vein!), Math.min(1, colored * 1.3))
+          if (d.translucent) c.lerp(white, 0.12 * rim + 0.05)
           let light =
             (0.53 +
               0.57 * smooth(0, 0.61, t) +
@@ -763,7 +767,9 @@ class Garden extends Cloud {
               0.05 * sin(105 * s + 8 * t)) *
             (0.76 + 0.45 * this.rand())
           if (d.spots && t < 0.72 && sin(t * 67 + s * 6 + phase) + cos(s * 28 + t * 12) > 1.73) light *= 0.21
-          this.put(pos, c, 0.68 + 0.64 * this.rand(), light, 'petal')
+          if (colored > 0.3) light = Math.max(light, 1.05 + 0.4 * colored)
+          if (d.translucent) light *= 0.74 + 0.5 * rim
+          this.put(pos, c, (d.translucent ? 0.55 : 0.68) + 0.64 * this.rand(), light, 'petal')
           if (this.rand() < 0.026 * rim) this.dust(pos, edge ?? c, 0.12)
         }
       }
@@ -848,7 +854,7 @@ class Garden extends Cloud {
         const ball = ['hydrangea', 'forget me not'].includes(d.species)
         const hanging = ['lily of the valley', 'wisteria', 'bluebell'].includes(d.species)
         const lavender = d.species === 'lavender'
-        const stems = d.cluster || lavender ? 3 : 1
+        const stems = d.cluster || (lavender && !d.single) ? 3 : 1
         const total = ball ? 66 : lavender ? 44 : 13
         for (let branch = 0; branch < stems; branch++) {
           const x = (branch - (stems - 1) * 0.5) * 1.56

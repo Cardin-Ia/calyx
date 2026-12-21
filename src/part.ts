@@ -1,0 +1,98 @@
+// Part-level schema shared by recipes, layers and links. No imports, so
+// arrangement.ts and recipe.ts can both depend on it without a cycle.
+export const partShapes = [
+  'mushroom',
+  'lantern',
+  'terrarium',
+  'pond',
+  'crescent',
+  'stone',
+  'moss',
+  'candle',
+  'revolve',
+  'sweep',
+  'cluster',
+  'seedhead',
+  'shell',
+] as const
+export const materials = [
+  'matte',
+  'glaze',
+  'glass',
+  'crystal',
+  'metal',
+  'satin',
+  'velvet',
+  'paper',
+  'film',
+  'pearl',
+  'glow',
+  'water',
+] as const
+// Bit positions match design.effects() for the first seven entries.
+export const effectNames = [
+  'orbit',
+  'shooting',
+  'fire',
+  'frost',
+  'sparkle',
+  'hearts',
+  'galaxy',
+  'ripple',
+  'falling',
+  'veins',
+  'flicker',
+] as const
+export type PartShape = (typeof partShapes)[number]
+export type Material = (typeof materials)[number]
+export type Effect = (typeof effectNames)[number]
+export type Vec3 = [number, number, number]
+export type PartSpec = {
+  shape: PartShape
+  material: Material
+  accent?: string
+  count?: number
+  height?: number
+  radius?: number
+  profile?: number[]
+  path?: Vec3[]
+  fx?: number
+}
+export const partLimits = { profile: 16, path: 8, count: 48 }
+export const clamp = (x: unknown, min: number, max: number, def: number) =>
+  typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : def
+export const hex = (x: unknown) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x.toLowerCase() : undefined)
+export const pick = <T extends string>(x: unknown, list: readonly T[]) =>
+  typeof x === 'string' && (list as readonly string[]).includes(x) ? (x as T) : undefined
+// Plain text only: drop control characters, markup brackets and links.
+export function clean(x: unknown, n: number) {
+  if (typeof x !== 'string') return undefined
+  return x
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f<>]/g, '')
+    .replace(/\b(?:https?|javascript|data|file|blob):\S*/gi, '')
+    .slice(0, n)
+}
+export const vec = (x: unknown, r: number): Vec3 | undefined =>
+  Array.isArray(x) && x.length === 3 ? (x.map((n) => clamp(n, -r, r, 0)) as Vec3) : undefined
+
+export function validatePart(raw: unknown): PartSpec | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+  const p = raw as Record<string, unknown>
+  const shape = pick(p.shape, partShapes)
+  if (!shape) return
+  const part: PartSpec = { shape, material: pick(p.material, materials) ?? 'matte' }
+  const accent = hex(p.accent)
+  if (accent) part.accent = accent
+  if (p.count !== undefined) part.count = Math.round(clamp(p.count, 1, partLimits.count, 1))
+  if (p.height !== undefined) part.height = clamp(p.height, 0.1, 6, 1)
+  if (p.radius !== undefined) part.radius = clamp(p.radius, 0.05, 3, 1)
+  if (Array.isArray(p.profile) && p.profile.length >= 2 && p.profile.length <= partLimits.profile)
+    part.profile = p.profile.map((n) => clamp(n, 0, 2, 0.5))
+  if (Array.isArray(p.path) && p.path.length >= 2 && p.path.length <= partLimits.path) {
+    const path = p.path.map((q) => vec(q, 4))
+    if (path.every(Boolean)) part.path = path as Vec3[]
+  }
+  if (p.fx !== undefined) part.fx = Math.round(clamp(p.fx, 0, (1 << effectNames.length) - 1, 0))
+  return part
+}
+

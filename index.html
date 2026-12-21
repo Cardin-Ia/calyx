@@ -239,9 +239,9 @@
     </dialog>
     <dialog id="designer" aria-labelledby="design-title">
       <div class="panelHead" id="design-title">
-        Create a plant<button data-close aria-label="Close"><i data-icon="X"></i></button>
+        Create<button data-close aria-label="Close"><i data-icon="X"></i></button>
       </div>
-      <p>Describe a flower or plant, or start from a photo.</p>
+      <p>Describe a flower, plant, vessel or whole scene, or start from a photo. Describe a change to edit the current scene.</p>
       <input type="file" accept="image/*" id="reference" hidden />
       <div class="reference-row">
         <canvas id="preview-plant" width="224" height="224" hidden></canvas
@@ -256,15 +256,23 @@
         id="description"
         aria-label="Flower description"
         rows="4"
-        maxlength="200"
-        placeholder="A pale lavender daisy with 20 pointed petals and a gold center"
+        maxlength="400"
+        placeholder="A glass terrarium with a tiny fern, mushrooms and a brass lantern"
       ></textarea>
       <div id="ideas">
         <button>A golden flower with orbiting stars, shooting comets and a fiery glow</button>
-        <button>A reed and cattail with fireflies</button>
-        <button>An icy crystal lotus in a galaxy of falling snow</button>
+        <button>A reed and a cattail beside a pond with fireflies</button>
+        <button>A translucent obsidian rose with molten gold veins, falling embers and a crescent crystal vase</button>
+        <button>A glass terrarium containing a miniature fern, mushrooms and a tiny brass lantern</button>
+        <button>Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card</button>
       </div>
       <label class="ai-option">AI plant design<input type="checkbox" id="ai" checked /></label>
+      <label class="ai-option">Online planning (free, optional)<input type="checkbox" id="online" /></label>
+      <small id="online-help"
+        >Used only for descriptions this device cannot build. Sends just your typed text to Calyx’s planner, which may
+        forward it to the free tiers of Google Gemini, Groq or Cloudflare Workers AI. Free tiers may use inputs to improve
+        their products. Photos and notes never leave your device.</small
+      >
       <small>MiniLM runs on this device. First use downloads about 23 MB plus the shared runtime.</small>
       <small id="recipe" aria-live="polite"></small>
       <button class="primary" id="generate"><i data-icon="Sparkles"></i>Grow design</button>

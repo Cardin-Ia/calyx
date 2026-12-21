@@ -1,0 +1,123 @@
+import { validateRecipe, type Recipe } from './recipe.ts'
+
+// Optional online planning through Calyx's own Cloudflare Worker. Disabled
+// unless a public endpoint is configured AND the visitor opts in. Only the
+// typed description is sent: never photos, notes, gallery data or keys. The
+// worker chooses a free provider; this client adds timeouts, cooldowns,
+// Retry-After handling, caching and strict validation of the reply.
+export const plannerVersion = 1
+export type RemoteResult =
+  | { ok: true; recipe: Recipe; provider: string; cached: boolean }
+  | { ok: false; reason: 'disabled' | 'cooldown' | 'timeout' | 'quota' | 'refused' | 'invalid' | 'offline' | 'unavailable'; retryAfter?: number }
+export type RemoteConfig = {
+  endpoint?: string
+  fetch?: typeof fetch
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+  now?: () => number
+  timeout?: number
+}
+const cacheKey = 'calyx-plan-cache-v' + plannerVersion
+const coolKey = 'calyx-plan-cooldown'
+const consentKey = 'calyx-online-planning'
+function env(): string | undefined {
+  try {
+    return (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_CALYX_PLANNER_URL || undefined
+  } catch {
+    return undefined
+  }
+}
+type Store = NonNullable<RemoteConfig['storage']>
+function memory(): Store {
+  const map = new Map<string, string>()
+  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) }
+}
+function store(config: RemoteConfig): Store {
+  if (config.storage) return config.storage
+  try {
+    return globalThis.localStorage ?? memory()
+  } catch {
+    return memory()
+  }
+}
+export function endpoint(config: RemoteConfig = {}) {
+  const url = config.endpoint ?? env()
+  if (!url) return
+  try {
+    const u = new URL(url)
+    // HTTPS only (localhost allowed for development), no credentials or query.
+    if (u.username || u.password || u.search || u.hash) return
+    if (u.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return
+    return u.href
+  } catch {
+    return
+  }
+}
+export function onlineAvailable(config: RemoteConfig = {}) {
+  return !!endpoint(config)
+}
+export function consent(config: RemoteConfig = {}, value?: boolean) {
+  const s = store(config)
+  if (value !== undefined) value ? s.setItem(consentKey, '1') : s.removeItem(consentKey)
+  return s.getItem(consentKey) === '1'
+}
+export function normalize(text: string) {
+  return text.toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim().slice(0, 400)
+}
+function readCache(config: RemoteConfig): Record<string, { r: unknown; p: string; t: number }> {
+  try {
+    return JSON.parse(store(config).getItem(cacheKey) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+export async function planOnline(text: string, signal?: AbortSignal, config: RemoteConfig = {}): Promise<RemoteResult> {
+  const url = endpoint(config)
+  if (!url || !consent(config)) return { ok: false, reason: 'disabled' }
+  const now = (config.now ?? Date.now)()
+  const s = store(config)
+  const key = normalize(text)
+  const cache = readCache(config)
+  const hit = cache[key]
+  if (hit) {
+    const { recipe } = validateRecipe(hit.r)
+    if (recipe) return { ok: true, recipe, provider: hit.p, cached: true }
+  }
+  const until = Number(s.getItem(coolKey) ?? 0)
+  if (until > now) return { ok: false, reason: 'cooldown', retryAfter: Math.ceil((until - now) / 1000) }
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  signal?.addEventListener('abort', abort)
+  const timer = setTimeout(abort, config.timeout ?? 25000)
+  try {
+    const response = await (config.fetch ?? fetch)(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ v: plannerVersion, text: text.slice(0, 400) }),
+      signal: controller.signal,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    })
+    if (response.status === 429 || response.status === 503) {
+      const retry = Math.min(86400, Math.max(30, Number(response.headers.get('retry-after')) || 300))
+      s.setItem(coolKey, String(now + retry * 1000))
+      return { ok: false, reason: 'quota', retryAfter: retry }
+    }
+    if (response.status === 422) return { ok: false, reason: 'refused' }
+    if (!response.ok) return { ok: false, reason: 'unavailable' }
+    const body = (await response.json()) as { recipe?: unknown; provider?: unknown }
+    const { recipe } = validateRecipe(body?.recipe)
+    if (!recipe) return { ok: false, reason: 'invalid' }
+    const provider = typeof body.provider === 'string' ? body.provider.slice(0, 24) : 'online'
+    const entries = Object.entries({ ...cache, [key]: { r: recipe, p: provider, t: now } })
+      .sort((a, b) => b[1].t - a[1].t)
+      .slice(0, 30)
+    s.setItem(cacheKey, JSON.stringify(Object.fromEntries(entries)))
+    return { ok: true, recipe, provider, cached: false }
+  } catch {
+    if (signal?.aborted) return { ok: false, reason: 'offline' }
+    return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'offline' }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
+}

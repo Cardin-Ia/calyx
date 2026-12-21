@@ -4,7 +4,10 @@ import { fonts } from './arrangement'
 import { openStudio } from './studio'
 import { magic } from './magic'
 import { type Layer, arrangementId } from './arrangement'
-import { assembly, dispose, emptyGeometry } from './assembly'
+import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
+import { planScene, applyEdit, looksLikeEdit } from './planner'
+import { compileRecipe } from './recipe'
+import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
 import { giftLink, parseGift, greeting, drawCard, type Note, type Gift } from './note'
@@ -44,7 +47,7 @@ import {
   Eraser,
   Undo2,
 } from 'lucide'
-import { Vector2, type BufferGeometry } from 'three'
+import { Vector2, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
 import { infer } from './infer'
 import { validateShape, design } from './design'
@@ -107,6 +110,8 @@ const nav = document.querySelector('nav')!
 const dialog = el('upload') as HTMLDialogElement
 let activePhoto: File | undefined, activeCutout: Cutout | undefined
 let layers: Layer[] | undefined
+let sceneGroup: Group | undefined
+let lastEdited: number[] = []
 let neuralShape: number[] | undefined
 let promptText: string | undefined
 let clean = false
@@ -568,7 +573,10 @@ async function showAssembly(items: Layer[], test = () => true) {
   }
   select(arrangementId, emptyGeometry())
   layers = items
+  sceneGroup = group
+  lastEdited = []
   stage.cloud.add(group)
+  el('revise').hidden = false
   return true
 }
 async function reopen(scene: Scene) {
@@ -906,6 +914,7 @@ const promptBusy = (busy: boolean) => {
   description.disabled =
     input('generate').disabled =
     input('ai').disabled =
+    input('online').disabled =
     input('choose-plant').disabled =
       busy
   el('ideas').inert = el('suggestions').inert = busy
@@ -954,7 +963,10 @@ el('create').onclick = el('revise').onclick = () => {
   preview.hidden = true
   el('suggestions').replaceChildren()
   el('plant-help').textContent = photoHelp
-  description.value = promptText ?? ''
+  description.value = layers ? '' : (promptText ?? '')
+  description.placeholder = layers
+    ? 'Describe a change: “Make only the bow blue and move the card to the front”'
+    : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
   summarize()
   designer.showModal()
 }
@@ -964,9 +976,89 @@ designer.onclose = () => {
   request = undefined
   promptBusy(false)
 }
+const online = input('online')
+online.closest('label')!.hidden = el('online-help').hidden = !onlineAvailable()
+online.checked = consent()
+online.onchange = () => consent({}, online.checked)
+function seedOf(text: string) {
+  let h = 179
+  for (const ch of text) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0
+  return h % 2147483647
+}
+// Apply a conversational edit to the current scene, keeping the camera,
+// unaffected pieces and their seeds exactly as they are.
+async function editScene(text: string) {
+  const result = applyEdit(text, layers!, lastEdited)
+  if (!result.changed.length) {
+    el('recipe').textContent =
+      'I could not match “' + (result.unmatched[0] ?? text) + '” to a piece. Name one, such as the bow, card, vase or tulips.'
+    return
+  }
+  promptBusy(true)
+  el('recipe').textContent = 'Updating ' + result.changed.length + ' piece' + (result.changed.length > 1 ? 's' : '') + '…'
+  try {
+    await updateAssembly(sceneGroup!, layers!, result.layers, stage)
+    layers = result.layers
+    lastEdited = result.layers.flatMap((l, i) => (l.id && result.changed.includes(l.id) ? [i] : []))
+    const note = result.summary.join(', ')
+    status(note[0].toUpperCase() + note.slice(1) + (result.unmatched.length ? ' · Skipped: ' + result.unmatched.join('; ') : ''), 5200)
+    designer.close()
+  } catch {
+    el('recipe').textContent = 'Could not apply that change. The scene is unchanged.'
+  } finally {
+    promptBusy(false)
+  }
+}
+async function composeScene(text: string) {
+  const local = planScene(text, seedOf(text))
+  let recipe = local.recipe,
+    via = 'Planned on this device'
+  const unsure = local.skipped.length > 0 || (!local.simple && !recipe)
+  if (unsure && online.checked && onlineAvailable()) {
+    const controller = (request = new AbortController())
+    promptBusy(true)
+    el('recipe').textContent = 'Planning online with a free model…'
+    const reply = await planOnline(text, controller.signal)
+    if (request === controller) {
+      request = undefined
+      promptBusy(false)
+    }
+    if (controller.signal.aborted || !designer.open) return true
+    if (reply.ok) {
+      recipe = reply.recipe
+      via = 'Planned online · ' + reply.provider + (reply.cached ? ' (saved)' : '')
+    } else via = 'Online planning ' + (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') + ' · Planned on this device'
+  }
+  if (!recipe) {
+    if (local.simple) return false
+    el('recipe').textContent =
+      'Calyx cannot build “' + (local.skipped[0] ?? text) + '” on this device yet. Try a flower, plant, vase, wrap, terrarium, pond, lantern, mushrooms or card' +
+      (onlineAvailable() && !online.checked ? ', or turn on online planning.' : '.')
+    return true
+  }
+  const items = compileRecipe(recipe)
+  promptBusy(true)
+  el('recipe').textContent = 'Growing ' + items.length + ' pieces…'
+  try {
+    tour(false)
+    const draft = readNote()
+    if (!(await showAssembly(items, () => designer.open))) return true
+    fillNote(draft)
+    input('hue').value = '0'
+    input('glow').value = '85'
+    adjust()
+    status(via + (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''), 5200)
+    designer.close()
+  } finally {
+    promptBusy(false)
+  }
+  return true
+}
 el('generate').onclick = async () => {
   const text = description.value.trim()
-  if (!text) return
+  if (!text || request) return
+  if (layers && sceneGroup && looksLikeEdit(text)) return editScene(text)
+  if (await composeScene(text)) return
   let shape: number[] | undefined
   if (input('ai').checked) {
     const controller = (request = new AbortController())

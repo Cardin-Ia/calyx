@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Cloud, v } from './particles'
+import { Cloud, v } from './particles.ts'
 
 // Decor and generated objects share the flowers' particle language. Every
 // triangle is sampled in proportion to its area, so a vase, a bow or an
@@ -39,7 +39,7 @@ export function surfaceArea(geometry: T.BufferGeometry, matrix = new T.Matrix4()
   }
   return total
 }
-export function skin(root: T.Object3D, options: SkinOptions = {}) {
+export function skin(root: T.Object3D, options: SkinOptions = {}, into?: Cloud) {
   const { density = 2600, budget = 70000, seed = 31, dust = 0.012 } = options
   root.updateMatrixWorld(true)
   const inverse = root.matrixWorld.clone().invert()
@@ -68,7 +68,7 @@ export function skin(root: T.Object3D, options: SkinOptions = {}) {
   })
   const total = tris.reduce((s, t) => s + t.area, 0)
   const target = Math.min(budget, Math.round(total * density))
-  const cloud = new Cloud(1, seed, Math.max(1, target + 64))
+  const cloud = into ?? new Cloud(1, seed, Math.max(1, target + 64))
   if (!target) return cloud.geometry()
   // Systematic sampling over the cumulative area keeps counts exact and even.
   const step = total / target

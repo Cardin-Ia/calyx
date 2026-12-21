@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { validateShape } from './design.ts'
+import { validatePart, clean, type PartSpec } from './part.ts'
 import type { Scene } from './gallery'
 
 export const arrangementId = 13
@@ -14,6 +15,7 @@ export const styles = {
   ribbon: ['Satin bow', 'Velvet tails', 'Double bow'],
   card: ['Botanical', 'Gilt frame', 'Hearts', 'Constellation', 'Plain'],
   charm: ['Heart', 'Star', 'Pearl strand'],
+  part: ['Object'],
 }
 export const typeNames = {
   flower: 'Flower',
@@ -23,6 +25,7 @@ export const typeNames = {
   ribbon: 'Ribbon',
   card: 'Card',
   charm: 'Charm',
+  part: 'Object',
 }
 export const fonts = ['Cormorant Garamond', 'Dancing Script', 'Great Vibes', 'Manrope Variable', 'monospace']
 export type Kind = keyof typeof styles
@@ -48,6 +51,11 @@ export type Layer = {
   font?: number
   fontSize?: number
   accent?: string
+  // Stable recipe identity for conversational edits. Optional for older items.
+  id?: string
+  name?: string
+  parent?: string
+  part?: PartSpec
 }
 export function layer(kind: Kind, style = 0): Layer {
   const result: Layer = { kind, style, x: 0, y: 0, z: 0, angle: 0, scale: 1, color: '#ffe2c2' }
@@ -77,6 +85,8 @@ export function layer(kind: Kind, style = 0): Layer {
       }
     case 'charm':
       return { ...result, y: -1.96, z: 1.65, color: '#ffd388' }
+    case 'part':
+      return { ...result, color: '#d9c7a4', part: { shape: 'stone', material: 'matte' } }
   }
 }
 export function initialBouquet(): Layer[] {
@@ -125,6 +135,9 @@ export function encodeLayers(items: Layer[]) {
     l.font,
     l.fontSize,
     l.order,
+    l.id,
+    l.name,
+    l.part,
   ])
   return btoa(String.fromCharCode(...deflateSync(strToU8(JSON.stringify(raw)))))
     .replaceAll('+', '-')
@@ -169,6 +182,9 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         font,
         fontSize,
         order,
+        id,
+        name,
+        part,
       ] = row
       if (
         typeof kind !== 'string' ||
@@ -202,6 +218,14 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         l.yaw = number(yaw, -1e5, 1e5)
         l.hue = number(hue, -180, 180)
         l.depth = number(depth, 0.1, 2.2, 1)
+      }
+      if (typeof id === 'string' && /^[a-z][a-z0-9-]{0,27}$/.test(id)) l.id = id
+      const label = clean(name, 32)
+      if (label) l.name = label
+      if (kind === 'part') {
+        const spec = validatePart(part)
+        if (!spec) throw Error()
+        l.part = spec
       }
       if (kind === 'card') {
         l.text = typeof text === 'string' ? text.slice(0, 300) : ''

@@ -4,7 +4,7 @@ import flowers from './botany.json' with { type: 'json' }
 // These are growth habits rather than whole specimens. Each can contribute
 // stems to a mixed design, independent of the classifier's best flower match.
 // The indexes here also identify the geometry builders in plant.ts and the rows in structures.json.
-const forms = [
+export const forms = [
   /\b(?:cat ?tails?|typha|bulrush(?:es)?|reed mace)\b/,
   /\b(?:reeds?|rushes|pampas|plumes?|fountain grass|foxtails?)\b/,
   /\b(?:wheat|rye|oats?|barley|millet|grains?|wheatgrass)\b/,
@@ -55,7 +55,7 @@ export function plan(text: string, inferred = 0) {
 
 // Preserve multi-word names, including in the offline path. Treat plant
 // names used as color adjectives separately from the following species.
-const labels = flowers.map((row) => String(row[0]).toLowerCase()).sort((a, b) => b.length - a.length)
+export const labels = flowers.map((row) => String(row[0]).toLowerCase()).sort((a, b) => b.length - a.length)
 export function namedFlower(text: string, habit?: RegExp) {
   const nouns = text.replace(
     /\b(lavender|rose|violet) (?=(?:daisy|tulip|lily|lotus|peony|orchid|poppy|rose|dahlia|iris)\b)/g,

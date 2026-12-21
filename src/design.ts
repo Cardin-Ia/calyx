@@ -23,7 +23,7 @@ const profiles: Record<string, [number, number, number, number, number, string, 
   iris: [6, 1, 0.26, 0.51, 0.08, 'indigo', 'gold'],
   bloom: [10, 2, 0.36, 0.62, 0.125, 'violet', 'gold'],
 }
-const colors: Record<string, number> = {
+export const colors: Record<string, number> = {
   blue: 0x307afa,
   cobalt: 0x2350ca,
   sapphire: 0x1857d4,
@@ -74,6 +74,18 @@ const colors: Record<string, number> = {
   emerald: 0x12b378,
   mint: 0x7effbd,
   lime: 0xb1f54a,
+  obsidian: 0x2e2340,
+  onyx: 0x2a2630,
+  jet: 0x241c2c,
+  brass: 0xd2a149,
+  copper: 0xd77a45,
+  bronze: 0xb07a3a,
+  sage: 0x9cbf8f,
+  olive: 0x8a9a3b,
+  moss: 0x6e9a45,
+  kraft: 0xc9935d,
+  tan: 0xd2a679,
+  beige: 0xead7b5,
 }
 export function validateShape(value: unknown): number[] | undefined {
   if (!Array.isArray(value) || ![9, 10, 11, 12].includes(value.length) || !Number.isInteger(value[0])) return
@@ -105,6 +117,9 @@ export function effects(prompt: string, shape?: number[]) {
     /sparkle|firefl|fairy|glitter|pixie/i,
     /hearts|heart.shaped|heart confetti/i,
     /galaxy|galactic|nebula|cosmic|milky way/i,
+    /\bripples?\b(?! petal)|rippling water|\bpond\b|\blake\b/i,
+    /(?:falling|drifting|raining|tumbling|cascading) (?:\w+ )?(?:embers?|sparks?|ash|cinders?)|(?:embers?|sparks?|ash|cinders?) (?:falling|drifting|raining)/i,
+    /(?:molten|glowing|luminous|shining|light(?:ed)?|liquid|burning) (?:\w+ )?vein|veins? (?:of|that) (?:glow|light)/i,
   ]
   return patterns.reduce((bits, p, i) => (p.test(prompt) ? bits | (1 << i) : bits), shape?.[9] ?? 0)
 }
@@ -176,7 +191,8 @@ export function design(prompt: string, shape?: number[]) {
   const palette: string[] = []
   let center = pollen,
     edge = '',
-    leaf = ''
+    leaf = '',
+    vein = ''
   for (const match of text.matchAll(/#[0-9a-f]{6}\b|[a-z]+/g)) {
     const name = match[0]
     if (
@@ -195,6 +211,7 @@ export function design(prompt: string, shape?: number[]) {
     else if (/^ (tip|rim|edge|border|fringe)/.test(after) || /(?:tipped|edged) (?:in |with )?$/.test(before))
       edge = name
     else if (/^ (leaves|leaf|stem)/.test(after)) leaf = name
+    else if (/^ (?:\w+ )?(veins?|veining|veined)/.test(after) || /(?:veins?|veined) (?:of |in |with )?$/.test(before)) vein = name
     else palette.push(name)
   }
   if (fx & 4 && !palette.length) palette.push('orange', 'gold')
@@ -242,12 +259,15 @@ export function design(prompt: string, shape?: number[]) {
     tip: color(palette[1] ?? palette[0] ?? base),
     edge: edge ? color(edge) : null,
     leaf: leaf ? color(leaf) : null,
+    vein: vein ? color(vein) : null,
+    translucent: /translucent|transparent|glassy|see.through|crystal(?:line)? petals/.test(text),
     light: /pale|light |pastel|soft /.test(text) ? 0.37 : /dark|deep|midnight/.test(text) ? -0.31 : 0,
     spots: /spot|freck|speck/.test(text) || (!!shape && /foxglove|tiger lily/.test(text)),
     stripes: /stripe|streak/.test(text),
     glow: !!fx || /glow|luminous|neon|biolumin/.test(text),
     rainbow: /rainbow/.test(text),
     bare: /no leaves|without leaves|leafless/.test(text),
+    single: /\bsingle\b|\bone stem\b/.test(text),
     cluster: /bouquet|cluster|trio|three flowers|three blooms/.test(text) || quantity(species + 's?') === 3,
   }
 }

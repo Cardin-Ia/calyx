@@ -1,0 +1,525 @@
+import { colors, effects } from './design.ts'
+import { forms, labels } from './plan.ts'
+import { validateRecipe, compileRecipe, recipeVersion, type Recipe, type RecipeNode } from './recipe.ts'
+import { limit, type Layer } from './arrangement.ts'
+import type { PartSpec } from './part.ts'
+
+// Deterministic, offline scene planning. It recognizes a vocabulary of
+// flowers, growth habits, vessels, decorations and objects, splits a
+// description into clauses and lays parts out with named attachments. When
+// it meets a noun it cannot build, it says so rather than substituting a
+// flower. Online planners produce the same recipe format.
+
+const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+const toHex = (n: number) => '#' + n.toString(16).padStart(6, '0')
+const flowerWords = /\b(?:flowers?|blooms?|blossoms?|petals?|florets?|buds?)\b/
+const sizeWords = /\b(?:tiny|miniature|mini|small|little|dwarf|petite)\b/
+const bigWords = /\b(?:large|big|giant|huge|tall|grand)\b/
+// Words that describe effects or materials but are not objects themselves.
+const filler = new Set(
+  (
+    'a an the of with and in into on onto inside within beside next to by near containing contains holding ' +
+    'filled full some few several many lots lot its it their them that which who is are be wrap wrapped tie tied add ' +
+    'put place set make create grow show me please little tiny miniature mini small large big giant huge tall soft ' +
+    'bright glowing luminous pale dark deep light shiny glossy matte translucent transparent clear handwritten written ' +
+    'hand fiery fire glow glowing gentle sparse moving shooting orbiting stars star falling drifting embers ember sparks ' +
+    'fireflies firefly snow frost icy ice galaxy cosmic hearts sparkles sparkle sparkling molten veins vein veined ' +
+    'twinkling floating flying by around above over under below behind front back side left right center middle top ' +
+    'bottom crystal glass brass gold golden silver velvet satin paper kraft brown porcelain ceramic copper bronze wooden ' +
+    'stone rippling water waters lights light single double pair bunch bouquet arrangement scene'
+  ).split(' '),
+)
+type Catalog = { pattern: RegExp; build: (c: Clause) => RecipeNode | undefined; role: string }
+type Clause = { text: string; count: number; color?: string; colorName?: string; small: boolean; big: boolean; quoted?: string }
+
+function quantity(text: string) {
+  const m = text.match(/\b(\d{1,2}|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a pair of|a few|several)\b/)
+  if (!m) return 0
+  if (m[1] === 'a pair of') return 2
+  if (m[1] === 'a few' || m[1] === 'several') return 3
+  return Number(m[1]) || Math.max(0, numbers.indexOf(m[1]))
+}
+function firstColor(text: string) {
+  for (const m of text.matchAll(/#[0-9a-f]{6}\b|[a-z]+/g)) {
+    const w = m[0]
+    if (w.startsWith('#')) return { hex: w, name: w }
+    if (Object.hasOwn(colors, w) && !/^ (?:\w+ )?veins?/.test(text.slice(m.index! + w.length))) return { hex: toHex(colors[w]), name: w }
+  }
+}
+function singular(word: string) {
+  return word.replace(/(?:ies)$/, 'y').replace(/(?:es)$/, (s) => (/(ch|sh|x|ss)es$/.test(word) ? '' : 'e')).replace(/s$/, '')
+}
+let counter = 0
+const id = (base: string) => base.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) + '-' + ++counter
+
+function part(shape: PartSpec['shape'], c: Clause, extra: Partial<PartSpec> = {}, name: string = shape): RecipeNode {
+  return { id: id(name), kind: 'part', name, part: { shape, material: 'matte', ...extra }, ...(c.color ? { color: c.color } : {}) }
+}
+const catalog: Catalog[] = [
+  {
+    role: 'terrarium',
+    pattern: /\b(?:terrarium|terrariums|cloche|bell jar|glass dome|glass globe)\b/,
+    build: (c) => ({ ...part('terrarium', c, { material: 'glass', accent: '#c99a4a' }), color: c.color ?? '#cfefff' }),
+  },
+  {
+    role: 'pond',
+    pattern: /\b(?:pond|pool|lake|water garden|puddle)\b/,
+    build: (c) => ({ ...part('pond', c, { material: 'water', accent: '#8f8a80', fx: 128 }), color: c.color ?? '#1d5f7a' }),
+  },
+  {
+    role: 'vase',
+    pattern: /\b(?:vases?|vessels?|urns?|jars?|amphora|pitcher)\b/,
+    build: (c) => {
+      if (/crescent|moon/.test(c.text))
+        return {
+          ...part('crescent', c, { material: /glass|crystal|clear/.test(c.text) ? 'crystal' : 'glaze', accent: '#e8c27a' }, 'crescent vase'),
+          color: c.color ?? (/crystal|glass/.test(c.text) ? '#bfe6ff' : '#9fb8d8'),
+        }
+      const style = /amphora|urn/.test(c.text) ? 2 : /glass|crystal|fluted|clear/.test(c.text) ? 1 : 0
+      return { id: id('vase'), kind: 'vase', name: 'vase', style, ...(c.color ? { color: c.color } : {}) }
+    },
+  },
+  {
+    role: 'wrap',
+    pattern: /\b(?:kraft|brown paper|paper wrap|wrapping|wrapped|cellophane|tussy.?mussy|posy holder|cone)\b/,
+    build: (c) => {
+      const style = /cellophane|clear/.test(c.text) ? 4 : /kraft|brown/.test(c.text) ? 3 : /silver/.test(c.text) ? 1 : /lace|gild/.test(c.text) ? 0 : 2
+      const color = c.colorName && c.colorName !== 'brown' ? c.color : undefined
+      return { id: id('wrap'), kind: 'holder', name: style === 3 ? 'kraft wrap' : 'wrap', style, ...(color ? { color } : {}) }
+    },
+  },
+  {
+    role: 'ribbon',
+    pattern: /\b(?:bows?|ribbons?)\b/,
+    build: (c) => ({ id: id('bow'), kind: 'ribbon', name: 'bow', style: /velvet/.test(c.text) ? 1 : /double/.test(c.text) ? 2 : 0, ...(c.color ? { color: c.color } : {}) }),
+  },
+  {
+    role: 'card',
+    pattern: /\b(?:cards?|notes?|tags?|letter)\b/,
+    build: (c) => ({
+      id: id('card'),
+      kind: 'card',
+      name: 'card',
+      text: c.quoted ?? 'With love',
+      fontSize: 170,
+      font: /handwritten|script|cursive/.test(c.text) ? 1 : /calligraph|elegant/.test(c.text) ? 2 : /typed|modern/.test(c.text) ? 3 : 1,
+      style: /plain/.test(c.text) ? 4 : /gilt|gold/.test(c.text) ? 1 : /heart/.test(c.text) ? 2 : /star|constellation/.test(c.text) ? 3 : 0,
+      ...(c.color ? { color: c.color } : {}),
+    }),
+  },
+  {
+    role: 'charm',
+    pattern: /\b(?:charms?|pendants?|pearl strand|pearls|locket)\b/,
+    build: (c) => ({ id: id('charm'), kind: 'charm', name: 'charm', style: /pearl/.test(c.text) ? 2 : /star/.test(c.text) ? 1 : 0, ...(c.color ? { color: c.color } : {}) }),
+  },
+  {
+    role: 'mushroom',
+    pattern: /\b(?:mushrooms?|toadstools?|fungi|fungus)\b/,
+    build: (c) => ({ ...part('mushroom', c, { count: Math.min(7, c.count || 3), accent: '#f4e7cf' }, 'mushrooms'), color: c.color ?? (/toadstool|fairy/.test(c.text) ? '#d8352b' : '#c46d3c') }),
+  },
+  {
+    role: 'lantern',
+    pattern: /\b(?:lanterns?|lamps?)\b/,
+    build: (c) => ({ ...part('lantern', c, { material: 'metal', fx: 1024 }, 'lantern'), color: c.color ?? '#d2a149' }),
+  },
+  {
+    role: 'candle',
+    pattern: /\b(?:candles?|tealights?)\b/,
+    build: (c) => ({ ...part('candle', c, { fx: 1024, radius: 0.5 }, 'candle'), color: c.color ?? '#fff1d6' }),
+  },
+  {
+    role: 'stones',
+    pattern: /\b(?:stones?|pebbles?|rocks?|boulders?)\b/,
+    build: (c) => ({ ...part('cluster', c, { count: Math.min(24, c.count || 7), radius: 0.6, accent: '#d8d2c4' }, 'stones'), color: c.color ?? '#9c968c' }),
+  },
+  {
+    role: 'moss',
+    pattern: /\b(?:moss|lichen)\b/,
+    build: (c) => ({ ...part('moss', c, { radius: 0.8, accent: '#c7e07a' }, 'moss'), color: c.color ?? '#4f8a35' }),
+  },
+  {
+    role: 'berries',
+    pattern: /\b(?:berries|beads|baubles|orbs?)\b(?! branch)/,
+    build: (c) => ({ ...part('cluster', c, { count: Math.min(24, c.count || 9), radius: 0.5, accent: '#ffffff' }, 'berries'), color: c.color ?? '#d8304e' }),
+  },
+  {
+    role: 'dandelion',
+    pattern: /\b(?:dandelion clock|dandelion seed ?head|seed ?heads?|puffball)\b/,
+    build: (c) => ({ ...part('seedhead', c, { radius: 0.55, accent: '#9cc27a' }, 'seed head'), color: c.color ?? '#f4f2ea' }),
+  },
+  {
+    role: 'bowl',
+    pattern: /\b(?:bowls?|dish|planter|pots?)\b/,
+    build: (c) => ({
+      ...part('shell', c, { material: /glass/.test(c.text) ? 'glass' : /metal|brass|copper/.test(c.text) ? 'metal' : 'glaze', radius: 0.9, height: 0.9, profile: [0.55, 0.85, 1, 1.05, 1.08] }, 'bowl'),
+      color: c.color ?? '#b5674a',
+    }),
+  },
+]
+const plantForms = forms
+function flowerName(text: string) {
+  const name = labels.find((n) => new RegExp('\\b' + n + '(?:s|es)?\\b').test(text))
+  if (name) return name
+  for (const key of ['bloom', 'blossom', 'flower', 'petal', 'floret'])
+    if (new RegExp('\\b' + key + 's?\\b').test(text)) return 'flower'
+}
+export type Plan = {
+  recipe?: Recipe
+  // A single flower or plant: use the classic designer with the full text.
+  simple: boolean
+  skipped: string[]
+  summary: string
+}
+
+function splitClauses(text: string) {
+  const quotes: string[] = []
+  const masked = text.replace(/["“”']([^"“”']{1,120})["“”']/g, (_, q) => {
+    quotes.push(q)
+    return ' __q' + (quotes.length - 1) + '__ '
+  })
+  const parts = masked
+    .split(/\s*(?:,|;|\.(?=\s|$)|\band\b|\bwith\b|\bbeside\b|\bnext to\b|\bcontaining\b|\bholding\b|\binside\b|\bwithin\b|\binto\b|\bin\b|\bplus\b|\bthen\b|\bunder\b|\bnear\b|\bby\b)\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return parts.map((p) => {
+    const q = p.match(/__q(\d+)__/)
+    return { text: p.replace(/__q\d+__/g, '').trim(), quoted: q ? quotes[Number(q[1])] : undefined }
+  })
+}
+function describe(raw: { text: string; quoted?: string }): Clause {
+  const t = raw.text
+  const color = firstColor(t)
+  return { text: t, count: quantity(t), color: color?.hex, colorName: color?.name, small: sizeWords.test(t), big: bigWords.test(t), quoted: raw.quoted }
+}
+// Leftover content words that no catalog understood: report, never invent.
+function unknownWords(text: string) {
+  return text
+    .replace(/__q\d+__/g, '')
+    .split(/[^a-z#0-9-]+/)
+    .filter((w) => w.length > 2 && !filler.has(w) && !Object.hasOwn(colors, w) && !/^\d+$/.test(w) && !numbers.includes(w) && !/^#/.test(w))
+}
+
+export function planScene(input: string, seed = 179): Plan {
+  counter = 0
+  const objects: { role: string; node: RecipeNode; clause: Clause }[] = []
+  const flowers: { node: RecipeNode; clause: Clause; species: string; habit: boolean }[] = []
+  const modifiers: string[] = []
+  const skipped: string[] = []
+  for (const raw of splitClauses(input)) {
+    const lower = raw.text
+      .toLowerCase()
+      .replaceAll('-', ' ')
+      .replace(/\bgolden\b/g, 'gold')
+      .replace(/\bwater lily\b/g, 'lotus')
+      .replace(/\blilies\b/g, 'lily')
+      .replace(/\bdaisies\b/g, 'daisy')
+    const c = describe({ text: lower, quoted: raw.quoted })
+    const species = flowerName(lower)
+    const object = catalog.find((k) => k.pattern.test(lower))
+    // Prefer a flower name over a container word inside the same clause only
+    // when the container is a plant habit ("lavender sprigs").
+    if (object && !(species && species !== 'flower' && !/vase|wrap|bow|card|terrarium|pond|lantern|mushroom|candle/.test(object.role))) {
+      const node = object.build(c)
+      if (node) {
+        if (c.small) node.scale = 0.7
+        if (c.big) node.scale = 1.2
+        objects.push({ role: object.role, node, clause: c })
+      }
+      continue
+    }
+    const habit = plantForms.findIndex((f) => f.test(lower))
+    if (species && (species !== 'flower' || habit < 0 || habit === 8)) {
+      const n = Math.max(1, Math.min(limit, c.count || 1))
+      const noun = species === 'flower' ? 'flower' : species
+      const words = lower
+        .replace(/^(?:wrap|tie|add|put|place|make|grow|create|show)\s+/, '')
+        .replace(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an|the|some|several|few)\b/g, '')
+        .replace(/\bsprigs?\b|\bstems?\b|\bbunch(?:es)?\b|\bof\b/g, (w) => (/^(?:sprig|stem)/.test(w) ? '__single__' : ''))
+        .replace(new RegExp('\\b' + noun + '(?:s|es)?\\b'), noun)
+        .replace(/\s+/g, ' ')
+        .trim()
+      const single = words.includes('__single__')
+      const cleanWords = words.replace(/\s*__single__\s*/g, ' ').trim()
+      flowers.push({ node: { id: id(noun), kind: 'flower', name: noun, prompt: (single ? 'single ' : '') + (cleanWords || noun) + (single ? ' stem' : ''), count: n }, clause: c, species: noun, habit: false })
+      continue
+    }
+    if (habit >= 0) {
+      const noun = lower.match(plantForms[habit])![0]
+      const n = c.count || 1
+      flowers.push({
+        node: { id: id(singular(noun)), kind: 'flower', name: singular(noun), prompt: (n === 1 ? 'one ' : numbers[Math.min(8, n)] + ' ') + lower.replace(/^(?:a|an|the|one|two|three)\s+/, '') },
+        clause: c,
+        species: 'habit:' + habit,
+        habit: true,
+      })
+      continue
+    }
+    // Clauses with no object are modifiers: veins, effects or colors.
+    const leftover = unknownWords(lower)
+    const effectful = effects(lower) !== 0 || /\bveins?\b|\bglow|light|shimmer|sparkl/.test(lower)
+    if (effectful || !leftover.length) modifiers.push(lower)
+    else skipped.push(raw.text.trim())
+  }
+  const species = new Set(flowers.filter((f) => !f.habit).map((f) => f.species))
+  const simple = !objects.length && (species.size <= 1 || flowers.every((f) => f.habit || f.species === 'flower')) && flowers.length > 0
+  if (simple || (!flowers.length && !objects.length))
+    return {
+      simple: flowers.length > 0,
+      skipped: flowers.length ? skipped : skipped.length ? skipped : [input.trim()],
+      summary: flowers.length ? 'Single design' : 'Nothing recognized',
+    }
+  // Attach modifiers: vein and color phrases to the preceding flower, scene
+  // effects (fireflies, embers, comets) to the first flower.
+  for (const m of modifiers) {
+    const target = flowers[0]
+    if (!target) continue
+    target.node.prompt = (target.node.prompt + ' with ' + m).slice(0, 200)
+  }
+  const nodes: RecipeNode[] = []
+  const container = objects.find((o) => ['vase', 'wrap', 'terrarium', 'pond', 'bowl'].includes(o.role))
+  const role = container?.role
+  if (container) {
+    const n = container.node
+    if (role === 'terrarium') n.at = [0, -0.55, 0]
+    else if (role === 'pond') n.at = [0.35, -2.85, 0.55]
+    else if (role === 'wrap') n.at = [0, -2.05, 0]
+    else if (role === 'bowl') n.at = [0, -2.6, 0]
+    else n.at = n.kind === 'part' ? [0, -2.1, 0] : [0, -2.38, 0]
+    nodes.push(n)
+  }
+  const inside = role === 'terrarium'
+  // Flowers: inside a vessel they rise from its floor; beside a pond they
+  // stand on the bank; otherwise they form a loose fan.
+  const totalStems = flowers.reduce((s, f) => s + (f.node.count ?? 1), 0)
+  let slot = 0
+  flowers.forEach((f, i) => {
+    const n = f.node
+    const count = n.count ?? 1
+    const center = slot + (count - 1) / 2 - (totalStems - 1) / 2
+    slot += count
+    if (container && role !== 'pond') {
+      n.parent = container.node.id
+      n.anchor = role === 'terrarium' ? 'floor' : 'mouth'
+      n.attach = 'base'
+      const crowd = totalStems >= 3 ? 0.72 : 1
+      const h = role === 'terrarium' ? 0.3 : (role === 'wrap' ? 0.6 : 0.64) * crowd
+      n.scale = (f.clause.small ? 0.8 : 1) * h
+      const lift = role === 'terrarium' ? 0 : role === 'wrap' ? -1.2 : -1.05
+      n.at = [center * (inside ? 0.35 : 0.5), lift + 0.35 * (1 - crowd) - Math.abs(center) * 0.22, inside ? -0.25 : -0.1 - 0.12 * i]
+      n.spread = inside ? 0.3 : 0.62
+    } else if (role === 'pond') {
+      n.scale = 0.66
+      n.at = [-1.55 + i * 0.95, -0.35 + 0.08 * i, -0.95 + 0.25 * i]
+    } else {
+      n.scale = totalStems > 4 ? 0.6 : 0.7
+      n.at = [center * 0.85, 0.5 - Math.abs(center) * 0.12, -0.2 * i]
+      n.spread = 0.6
+    }
+    nodes.push(n)
+  })
+  // Accessories attach to the container's front, or float near the front.
+  const placements: Record<string, [number, number, number]> = {
+    ribbon: [0, 0.15, 0.15],
+    card: [1.15, -0.15, 0.45],
+    charm: [-0.55, -0.2, 0.3],
+    mushroom: [0.62, 0, 0.32],
+    lantern: [-0.7, 0, 0.25],
+    candle: [-0.6, 0, 0.4],
+    stones: [0.25, 0, 0.55],
+    moss: [0, 0, 0.3],
+    berries: [0.6, 0, 0.5],
+    dandelion: [0.9, 0, -0.2],
+    bowl: [0, 0, 0],
+    vase: [1.3, 0, 0],
+  }
+  for (const o of objects) {
+    if (o === container) continue
+    const n = o.node
+    const at = placements[o.role] ?? [0, 0, 0.3]
+    if (container) {
+      n.parent = container.node.id
+      if (inside || role === 'pond') {
+        n.anchor = inside ? 'floor' : 'base'
+        n.attach = 'base'
+        n.scale = (n.scale ?? 1) * (inside ? (o.role === 'lantern' ? 0.62 : 0.85) : 0.9)
+        n.at = role === 'pond' ? [at[0] + 1.4, 0, at[2] + 0.5] : at
+      } else {
+        n.anchor = 'front'
+        n.attach = 'center'
+        n.at = at
+        if (o.role === 'card') {
+          n.rot = [0, 0, -9]
+          n.scale = 0.72
+        }
+        if (o.role === 'ribbon') n.at = [0, role === 'wrap' ? 0.5 : 0.15, 0.1]
+      }
+    } else n.at = [at[0], -2.2 + at[1], 0.8 + at[2]]
+    if (o.role === 'card') n.layer = 1
+    nodes.push(n)
+  }
+  const title = flowers[0]?.node.name ?? objects[0]?.node.name ?? 'scene'
+  const { recipe, errors } = validateRecipe({ v: recipeVersion, units: 'calyx', seed, title, nodes })
+  return {
+    recipe,
+    simple: false,
+    skipped: recipe ? skipped : [...skipped, ...errors],
+    summary: nodes.map((n) => (n.count && n.count > 1 ? n.count + ' × ' : '') + (n.name ?? n.kind)).join(' · '),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Conversational edits become validated patches against stable layer IDs.
+// Everything not named keeps its seed, transform, stacking and text.
+export type Edit = { layers: Layer[]; changed: string[]; summary: string[]; unmatched: string[] }
+const editVerb =
+  /^(?:please |now |then |also )*(?:make|turn|change|colou?r|paint|dye|move|put|place|bring|send|shift|push|pull|add|remove|delete|drop|take|rotate|tilt|turn|enlarge|shrink|scale|resize|grow|swap|replace|set|write|switch|give|raise|lower)\b/
+export function looksLikeEdit(text: string) {
+  return editVerb.test(text.trim().toLowerCase()) || /\bonly the\b/.test(text.toLowerCase())
+}
+const targets: [RegExp, (l: Layer) => boolean][] = [
+  [/\b(?:bows?|ribbons?)\b/, (l) => l.kind === 'ribbon'],
+  [/\b(?:cards?|notes?|tags?)\b/, (l) => l.kind === 'card'],
+  [/\b(?:wraps?|wrapping|paper|kraft|cellophane|tussy.?mussy|holder)\b/, (l) => l.kind === 'holder'],
+  [/\b(?:vases?|vessels?|jars?|urns?)\b/, (l) => l.kind === 'vase' || l.part?.shape === 'crescent'],
+  [/\bcharms?\b/, (l) => l.kind === 'charm'],
+  [/\b(?:everything|all|whole scene)\b/, () => true],
+  [/\b(?:flowers?|blooms?|stems?)\b/, (l) => l.kind === 'flower'],
+]
+function matchTargets(command: string, layers: Layer[]) {
+  for (const [pattern, test] of targets) if (pattern.test(command)) return layers.flatMap((l, i) => (test(l) ? [i] : []))
+  // Names of parts and flowers: "the tulips", "the lantern", "mushrooms".
+  const hits = layers.flatMap((l, i) => {
+    const name = (l.name ?? l.part?.shape ?? (l.kind === 'flower' ? (l.prompt ?? '') : '')).toLowerCase()
+    if (!name) return []
+    const words = name.split(/\s+/).filter((w) => w.length > 2)
+    return words.some((w) => new RegExp('\\b' + singular(w) + '(?:s|es)?\\b').test(command)) ? [i] : []
+  })
+  return hits
+}
+export function applyEdit(text: string, current: Layer[], lastTarget: number[] = []): Edit {
+  const layers = structuredClone(current)
+  const changed = new Set<string>()
+  const summary: string[] = []
+  const unmatched: string[] = []
+  const commands = text
+    .toLowerCase()
+    .replace(/["“”]([^"“”]*)["“”]/g, (_, q) => '⟦' + encodeURIComponent(q) + '⟧')
+    .split(/\s*(?:[,;.]\s*|\band then\b|\bthen\b|\band\b(?=\s+(?:make|turn|change|move|put|bring|send|add|remove|delete|rotate|tilt|enlarge|shrink|swap|set|write|give|colou?r|paint)\b))\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  let previous = lastTarget
+  for (const command of commands) {
+    const quoted = command.match(/⟦([^⟧]*)⟧/)
+    const words = command.replace(/⟦[^⟧]*⟧/g, '')
+    let hit = matchTargets(words, layers)
+    if (!hit.length && /\b(?:it|them|that|those)\b/.test(words)) hit = previous
+    const key = (i: number) => layers[i].id ?? 'item-' + i
+    if (/^(?:please )?add\b/.test(words)) {
+      const plan = planScene(words.replace(/^(?:please )?add\s+/, ''))
+      const added = plan.recipe ? compileRecipe(plan.recipe) : []
+      const anchor = layers.find((l) => l.kind === 'vase' || l.kind === 'holder' || l.part?.shape === 'terrarium' || l.part?.shape === 'crescent')
+      for (const l of added) {
+        if (layers.length >= limit) break
+        l.id = (l.id ?? 'item') + '-' + (layers.length + 1)
+        if (anchor && l.kind !== 'flower') {
+          l.x = Math.min(4, anchor.x + 1.1)
+          l.y = anchor.y + 0.2
+          l.z = Math.min(3, anchor.z + 0.9)
+        }
+        layers.push(l)
+        changed.add(l.id)
+        summary.push('added ' + (l.name ?? l.kind))
+      }
+      if (!added.length) unmatched.push(command)
+      continue
+    }
+    if (!hit.length) {
+      unmatched.push(command)
+      continue
+    }
+    previous = hit
+    let did = false
+    if (/\b(?:remove|delete|drop|take away|take out)\b/.test(words)) {
+      for (const i of [...hit].sort((a, b) => b - a)) {
+        summary.push('removed ' + (layers[i].name ?? layers[i].kind))
+        changed.add(key(i))
+        layers.splice(i, 1)
+      }
+      previous = []
+      continue
+    }
+    const color = firstColor(words.replace(/\b(?:front|back)\b/g, ''))
+    if (color && /\b(?:make|turn|change|colou?r|paint|dye|switch|set|give)\b/.test(words)) {
+      for (const i of hit) {
+        const l = layers[i]
+        if (l.kind === 'flower' && l.prompt) {
+          // Recolor a flower by rewriting the color words in its own prompt.
+          const stripped = l.prompt.replace(new RegExp('\\b(?:' + Object.keys(colors).join('|') + ')\\b', 'g'), '').replace(/\s+/g, ' ').trim()
+          l.prompt = (color.name + ' ' + stripped).slice(0, 200)
+        } else if (l.kind === 'card' && /\b(?:ink|text|writing|letters?)\b/.test(words)) l.ink = color.hex
+        else l.color = color.hex
+        changed.add(key(i))
+      }
+      summary.push('colored ' + describeTargets(hit, layers) + ' ' + color.name)
+      did = true
+    }
+    const direction = words.match(/\b(?:to|toward|towards|in|at)?\s*(?:the\s+)?(front|back|forward|backward|left|right|up|down|top|bottom|center|middle)\b/)
+    if (direction && /\b(?:move|put|place|bring|send|shift|push|pull|raise|lower)\b/.test(words)) {
+      const d = direction[1]
+      const others = layers.filter((_, i) => !hit.includes(i))
+      for (const i of hit) {
+        const l = layers[i]
+        if (d === 'front' || d === 'forward') {
+          l.z = Math.min(3, Math.max(l.z, ...others.map((o) => o.z)) + 0.45)
+          l.order = Math.max(0, ...others.map((o) => o.order ?? 0)) + 1
+          if (l.kind === 'card') l.x = Math.max(-1.2, Math.min(1.2, l.x))
+        } else if (d === 'back' || d === 'backward') {
+          l.z = Math.max(-3, Math.min(l.z, ...others.map((o) => o.z)) - 0.45)
+          l.order = Math.min(0, ...others.map((o) => o.order ?? 0)) - 1
+        } else if (d === 'left') l.x = Math.max(-4, l.x - 0.8)
+        else if (d === 'right') l.x = Math.min(4, l.x + 0.8)
+        else if (d === 'up' || d === 'top') l.y = Math.min(4, l.y + 0.6)
+        else if (d === 'down' || d === 'bottom') l.y = Math.max(-4, l.y - 0.6)
+        else l.x = 0
+        changed.add(key(i))
+      }
+      summary.push('moved ' + describeTargets(hit, layers) + ' ' + (d === 'front' || d === 'back' ? 'to the ' + d : d))
+      did = true
+    }
+    const factor = /\b(?:twice|double)\b/.test(words) ? 2 : /\bhalf\b/.test(words) ? 0.5 : /\b(?:bigger|larger|enlarge|grow)\b/.test(words) ? 1.25 : /\b(?:smaller|shrink|tinier)\b/.test(words) ? 0.8 : 0
+    if (factor) {
+      for (const i of hit) {
+        layers[i].scale = Number(Math.min(2, Math.max(0.12, layers[i].scale * factor)).toFixed(3))
+        changed.add(key(i))
+      }
+      summary.push((factor > 1 ? 'enlarged ' : 'shrank ') + describeTargets(hit, layers))
+      did = true
+    }
+    const turn = words.match(/\b(?:rotate|tilt|turn)\b.*?(-?\d+)?\s*(?:degrees?)?\s*(left|right|clockwise|counterclockwise|anticlockwise)?/)
+    if (turn && /\b(?:rotate|tilt)\b/.test(words)) {
+      const amount = Number(turn[1]) || 15
+      const sign = /right|clockwise/.test(turn[2] ?? '') && !/counter|anti/.test(turn[2] ?? '') ? -1 : 1
+      for (const i of hit) {
+        layers[i].angle = Math.max(-180, Math.min(180, layers[i].angle + sign * amount))
+        changed.add(key(i))
+      }
+      summary.push('rotated ' + describeTargets(hit, layers))
+      did = true
+    }
+    if (quoted && /\b(?:write|say|says|read|reads|text|message)\b/.test(words)) {
+      for (const i of hit)
+        if (layers[i].kind === 'card') {
+          layers[i].text = decodeURIComponent(quoted[1]).slice(0, 300)
+          changed.add(key(i))
+        }
+      summary.push('rewrote the card')
+      did = true
+    }
+    if (!did) unmatched.push(command)
+  }
+  return { layers, changed: [...changed], summary, unmatched }
+}
+function describeTargets(hit: number[], layers: Layer[]) {
+  const names = [...new Set(hit.map((i) => layers[i]?.name ?? layers[i]?.kind ?? 'item'))]
+  return 'the ' + names.join(' and ')
+}
