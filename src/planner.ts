@@ -314,7 +314,10 @@ export function planScene(raw: string, seed = 179): Plan {
     // Clauses with no object are modifiers: veins, effects or colors.
     const leftover = unknownWords(lower)
     const effectful = effects(lower) !== 0 || /\bveins?\b|\bglow|light|shimmer|sparkl/.test(lower)
-    if (effectful || !leftover.length) modifiers.push(lower)
+    // An effect phrase is a modifier only if it names nothing else: "glowing
+    // embers" modifies, "a glowing jellyfish" names a subject we cannot build.
+    const effectWords = /^(?:glow\w*|light\w*|shimmer\w*|sparkl\w*|twinkl\w*|veins?|veined|orbit\w*|comets?|meteors?|stars?|flames?|fiery|blaz\w*|embers?|snow\w*|frost\w*|ice|icy|hearts?|galax\w*|nebula|cosmic|fairy|glitter|pixie|ripples?|halo|planets?|constellations?|streaks?|trails?|smoke|mist|dust|motes?|ash|cinders?|sparks?)$/
+    if (!leftover.length || (effectful && leftover.every((w) => effectWords.test(w)))) modifiers.push(lower)
     else skipped.push(raw.text.trim())
   }
   const species = new Set(flowers.filter((f) => !f.habit).map((f) => f.species))

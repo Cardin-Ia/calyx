@@ -1075,7 +1075,10 @@ designer.onclose = () => {
 const online = input('online')
 online.closest('label')!.hidden = el('online-help').hidden = !onlineAvailable()
 online.checked = consent()
-online.onchange = () => consent({}, online.checked)
+online.onchange = () => {
+  consent({}, online.checked)
+  online.closest('label')!.classList.remove('nudge')
+}
 function seedOf(text: string) {
   let h = 179
   for (const ch of text) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0
@@ -1180,6 +1183,13 @@ async function composeScene(text: string) {
       el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
       return true
     } else via = 'AI design ' + (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') + ' · Planned on this device'
+  }
+  // Never substitute something else for a subject the device cannot model.
+  if (local.skipped.length && !online.checked && onlineAvailable()) {
+    el('recipe').textContent =
+      'Calyx can’t model “' + local.skipped.join('”, “') + '” on this device. Turn on AI design online above to build it.'
+    online.closest('label')!.classList.add('nudge')
+    return true
   }
   if (!recipe) {
     if (local.simple) return false

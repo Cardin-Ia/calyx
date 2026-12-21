@@ -186,3 +186,9 @@ test('absolute coordinates under a parent are not offset twice', () => {
   assert.ok(Math.hypot(head.x - body.x, head.y - body.y) < 0.3, 'absolute position kept')
   assert.ok(hat.y > body.y, 'small offsets still snap to the anchor')
 })
+test('an unknown glowing subject is reported, not turned into a plant', () => {
+  const plan = planScene('A glowing blue jellyfish with long trailing tentacles drifting over a coral branch')
+  assert.ok(plan.skipped.some((s) => /jellyfish/.test(s)), JSON.stringify(plan.skipped))
+  assert.equal(planScene('a golden flower with orbiting stars and a fiery glow').skipped.length, 0)
+  assert.equal(planScene('a rose with glowing embers').skipped.length, 0)
+})

@@ -1743,3 +1743,10 @@ body:has(dialog[open]) #hud {
     line-clamp: 2;
   }
 }
+
+/* Draw attention to the AI switch when the device cannot model a request. */
+.ai-option.nudge {
+  outline: 1px solid var(--pink);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
