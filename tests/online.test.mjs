@@ -235,7 +235,7 @@ function files(dir) {
     return statSync(path).isDirectory() ? files(path) : [path]
   })
 }
-test('no keys, paid routes or remote image paths exist in the source', () => {
+test('no personal keys, paid planner routes or remote photo uploads exist in the source', () => {
   const root = new URL('..', import.meta.url).pathname
   const sources = files(root).filter(
     (f) => /\.(ts|mjs|js|json|jsonc|html|md|example|toml)$/.test(f) && !/package-lock/.test(f),

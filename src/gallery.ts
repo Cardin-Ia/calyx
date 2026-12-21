@@ -11,6 +11,7 @@ export type Scene = {
   thumbnail: string
   photo?: File
   cut: boolean
+  depthMap?: Uint8Array
   mask?: Uint8Array
   method?: import('./cutout').Method
   moonlight?: boolean

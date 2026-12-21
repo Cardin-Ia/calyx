@@ -686,6 +686,45 @@ class Garden extends Cloud {
           )
         }
     }
+    // Use the detailed exhibit anatomy for named species. Keep the freeform
+    // generator for custom morphology and explicit petal/layer requests.
+    if (
+      !floret &&
+      d.natural &&
+      ['rose', 'lily', 'stargazer lily', 'sunflower', 'lotus', 'poppy', 'tulip'].includes(d.species)
+    ) {
+      const put = this.put
+      if (d.dyed || d.edge !== null) {
+        const base = rgb(d.base),
+          tip = rgb(d.tip),
+          rim = d.edge === null ? null : rgb(d.edge)
+        this.put = (pos, col, size, light, part) => {
+          if (part === 'petal') {
+            const distance = pos.distanceTo(p) / r
+            const value = Math.max(col.x, col.y, col.z)
+            const white = Math.min(col.x, col.y, col.z) / Math.max(0.01, value)
+            if (d.dyed) {
+              col = base.clone().lerp(tip, smooth(0.13, 0.93, distance))
+              col.lerp(rgb(0xfff7f2), sat(0.54 * white * white + 0.45 * d.light))
+              col.multiplyScalar(value * (1 + Math.min(0, d.light)))
+            }
+            if (rim) col = col.clone().lerp(rim, smooth(0.79, 0.95, distance))
+          }
+          put.call(this, pos, col, size, light, part)
+        }
+      }
+      try {
+        if (d.species === 'rose') this.rose(p, axis, r * 0.89)
+        else if (d.species === 'sunflower') this.sunflower(p, axis, r)
+        else if (d.species === 'lotus') this.lotus(p, axis, r)
+        else if (d.species === 'poppy') this.poppy(p, axis, r)
+        else if (d.species === 'tulip') this.tulip(p, v(axis.x, 1, 0.46), r * 0.69)
+        else this.lily(p, axis, r, 0.58)
+      } finally {
+        this.put = put
+      }
+      return
+    }
     const kind = d.botanical ? d.species : ''
     const pollen = rgb(d.center),
       rainbow = [0xff2b52, 0xff802c, 0xffec42, 0x5ef897, 0x3bdfff, 0x684bff, 0xff39c6]
@@ -756,7 +795,8 @@ class Garden extends Cloud {
           c.lerp(pollen, 0.59 * (1 - smooth(0.02, 0.27, t))).lerp(edge ?? white, rim * (edge ? 0.99 : 0.45))
           const vein = pow(abs(cos(s * 26 + sin(t * 4 + phase))), 20)
           // Coloured veins follow the same branching curves as white venation.
-          const colored = d.vein === null ? 0 : pow(abs(cos(s * 11 + sin(t * 5 + phase) * 1.6)), 34) * smooth(0.06, 0.3, t)
+          const colored =
+            d.vein === null ? 0 : pow(abs(cos(s * 11 + sin(t * 5 + phase) * 1.6)), 34) * smooth(0.06, 0.3, t)
           c.lerp(white, (d.stripes ? 0.49 : 0.096) * vein + 0.21 * Math.exp(-m * 34))
           if (colored > 0.02) c.lerp(rgb(d.vein!), Math.min(1, colored * 1.3))
           if (d.translucent) c.lerp(white, 0.12 * rim + 0.05)

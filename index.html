@@ -112,6 +112,10 @@
           <label>Glow<input id="glow" type="range" min="0" max="180" value="69" /></label>
           <label>Hue<input id="hue" type="range" min="-180" max="180" value="0" /></label>
           <label>Speed<input id="speed" type="range" min="10" max="250" value="100" /></label>
+          <label>Density<input id="density" type="range" min="3" max="100" value="100" /></label>
+          <label>Point size<input id="grain" type="range" min="40" max="220" value="100" /></label>
+          <label>Drift<input id="drift" type="range" min="0" max="100" value="0" /></label>
+          <label>Attract / repel<input id="force" type="range" min="-400" max="400" value="100" /></label>
           <div id="type-row" hidden>
             <label>Letter size<input id="glyph" type="range" min="1" max="5" step="1" value="3" /></label>
             <label
@@ -246,7 +250,7 @@
       <div class="panelHead" id="design-title">
         Create<button data-close aria-label="Close"><i data-icon="X"></i></button>
       </div>
-      <p>Describe a flower, plant, vessel or whole scene, or start from a photo. Describe a change to edit the current scene.</p>
+      <p>Describe a plant, animal or scene. Grow design builds editable 3D models. For other subjects, try Imagine anything.</p>
       <input type="file" accept="image/*" id="reference" hidden />
       <div class="reference-row">
         <canvas id="preview-plant" width="224" height="224" hidden></canvas
@@ -265,8 +269,17 @@
         maxlength="1500"
         placeholder="A glass terrarium with a tiny fern, mushrooms and a brass lantern"
       ></textarea>
+      <details id="dream">
+        <summary id="dream-label">Imagine anything · AI image to 3D</summary>
+        <small>For subjects beyond the built-in models, generate an image from the description above. Calyx estimates depth locally and approximates the back. Save the result to your gallery.</small>
+        <small>Free community queue · waits can exceed 30 minutes. Your prompt goes to AI Horde volunteers and anonymous images are shared with LAION. Treat both as public. Avoid private details.</small>
+        <button type="button" class="secondary" id="dream-start">Generate with AI Horde</button>
+        <small id="dream-state" role="status"></small>
+        <button type="button" id="dream-cancel" hidden>Discard request</button>
+      </details>
       <div id="ideas">
         <button>A luminous blue jellyfish with long violet tentacles</button>
+        <button>A ruby-throated hummingbird hovering beside a pink lily</button>
         <button>A golden flower with orbiting stars, shooting comets and a fiery glow</button>
         <button>A reed and a cattail beside a pond with fireflies</button>
         <button>A translucent obsidian rose with molten gold veins, falling embers and a crescent crystal vase</button>
@@ -336,15 +349,14 @@
           Import image<button aria-label="Close"><i data-icon="X"></i></button>
         </div>
         <p>
-          Turn a photo into a rotating 3D point cloud. Calyx estimates depth from the silhouette and shading,
-          then mirrors the back. Subject detection runs on this device. Use Edit cutout after import to refine
-          the result.
+          Turn a photo into a rotating particle sculpture. AI estimates depth on this device. The back is approximated. Use Edit cutout to refine the edges.
         </p>
         <label class="drop" id="drop"
           ><input type="file" id="file" accept="image/*" /><i data-icon="ImagePlus"></i
           ><strong>Choose, drop or paste an image</strong><small>Processed on this device · Ctrl/⌘+V</small></label
         >
         <button type="button" id="paste-import" class="secondary"><i data-icon="ClipboardPaste"></i>Paste image</button>
+        <label>AI depth · 26 MB on first use<input id="neural-depth" type="checkbox" checked /></label>
         <label>Remove background<input id="cut" type="checkbox" checked /></label>
         <p id="error" role="alert"></p>
       </form>

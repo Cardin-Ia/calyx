@@ -1,3 +1,5 @@
+import { isWildlife } from './part'
+import * as horde from './horde'
 import './studio.css'
 import { paintCard } from './ornaments'
 import { fonts } from './arrangement'
@@ -56,6 +58,7 @@ import { infer } from './infer'
 import { validateShape, design, colors as palette } from './design'
 import { grow, exhibits, generate, designedId } from './garden'
 import { Stage } from './light'
+import { estimateDepth } from './depth'
 import { sculpt, restoreCutout } from './photo'
 import { prepare, pack, type Cutout } from './cutout'
 import { editCutout } from './editor'
@@ -338,6 +341,10 @@ function adjust() {
   stage.setCharacters(input('letters').value)
   c.bloom.value = Number(input('glow').value) / 100
   c.hue.value = (Number(input('hue').value) * Math.PI) / 180
+  u.density.value = Number(input('density').value) / 100
+  u.grainSize.value = Number(input('grain').value) / 100
+  u.drift.value = Number(input('drift').value) / 100
+  u.force.value = Number(input('force').value) / 100
   cloud.scale.z = Number(input('depth').value) / 100
   fullRotation = input('spin').checked
 }
@@ -410,7 +417,7 @@ input('volume').oninput = () => music.setVolume(+input('volume').value)
 
 const savePanel = el('save-panel') as HTMLDialogElement
 const library = el('library') as HTMLDialogElement
-const rangeIds = ['glow', 'hue', 'speed', 'depth', 'glyph', 'letters']
+const rangeIds = ['density', 'grain', 'drift', 'force', 'glow', 'hue', 'speed', 'depth', 'glyph', 'letters']
 const resolution = el('resolution') as HTMLSelectElement
 const poster = el('poster') as HTMLImageElement
 let defaultName = ''
@@ -482,6 +489,7 @@ function scene(title: string, thumbnail: string): Scene {
     photo: activePhoto,
     cut: activeCutout?.method !== 'Original',
     method: activeCutout?.method,
+    depthMap: activeCutout?.depthMap,
     mask: activeCutout ? pack(activeCutout.mask) : undefined,
   }
 }
@@ -505,7 +513,8 @@ el('download').onclick = async () => {
   button.disabled = resolution.disabled = true
   clearExport()
   const side = Number(resolution.value)
-  const name = 'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (c.ascii.value ? '-ASCII' : '') + '.png'
+  const name =
+    'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (c.ascii.value ? '-ASCII' : '') + '.png'
   el('saving').textContent = 'Rendering ' + (side === 7680 ? '8K' : '4K') + ' artwork…'
   try {
     await new Promise((r) => setTimeout(r, 50))
@@ -630,7 +639,9 @@ async function reopen(scene: Scene) {
   const info = el('library-status')
   info.textContent = 'Opening artwork…'
   try {
-    const cutout = scene.photo ? await restoreCutout(scene.photo, scene.cut, scene.mask, scene.method) : undefined
+    const cutout = scene.photo
+      ? await restoreCutout(scene.photo, scene.cut, scene.mask, scene.method, scene.depthMap)
+      : undefined
     const model = cutout ? sculpt(cutout) : scene.prompt ? generate(scene.prompt, scene.shape) : undefined
     if (!library.open) {
       model?.dispose()
@@ -643,9 +654,15 @@ async function reopen(scene: Scene) {
     if (scene.layers) {
       if (!(await showAssembly(scene.layers, () => library.open))) return
     } else
-      select(scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen, model, scene.prompt, scene.shape)
+      select(
+        scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen,
+        model,
+        scene.prompt,
+        scene.shape,
+      )
     moonlight(index === 10 && (scene.moonlight ?? legacyGlow))
     activePhoto = scene.photo
+    if (scene.photo?.name === 'Calyx-dream.webp') el('name').textContent = 'AI sculpture'
     activeCutout = cutout
     applyView(scene)
     fillNote(scene.note)
@@ -725,12 +742,24 @@ async function load(file: File) {
       message.textContent = 'Finding the subject on this device…'
     })
     if (job.signal.aborted || !dialog.open) return
+    const neural = input('neural-depth').checked
+    if (neural) {
+      message.textContent = 'Estimating depth on this device…'
+      cutout.depthMap = await estimateDepth(cutout, job.signal).catch(() => undefined)
+      if (job.signal.aborted || !dialog.open) return
+    }
     const geometry = sculpt(cutout)
     dialog.close()
     tour(false)
     select(buttons.length, geometry)
     activePhoto = file
+    if (file.name === 'Calyx-dream.webp') el('name').textContent = 'AI sculpture'
     activeCutout = cutout
+    if (neural)
+      status(
+        cutout.depthMap ? 'AI depth · Depth Anything V2' : 'AI depth unavailable · Used silhouette depth',
+        4200,
+      )
     if (cutout.fallback) status('Subject detection unavailable. Use Edit cutout to refine the image.', 5000)
   } catch {
     if (!job.signal.aborted) message.textContent = 'Could not read that image. Try a PNG, JPEG or WebP file.'
@@ -741,7 +770,9 @@ async function load(file: File) {
 }
 // Images can be pasted (Ctrl/⌘+V) or read with a button. They stay local.
 function pastedImage(e: ClipboardEvent) {
-  const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'))
+  const item = [...(e.clipboardData?.items ?? [])].find(
+    (i) => i.kind === 'file' && i.type.startsWith('image/'),
+  )
   const file = item?.getAsFile()
   return file ? new File([file], file.name || 'pasted-image.png', { type: file.type }) : undefined
 }
@@ -898,7 +929,8 @@ function frame(now: number) {
   cloud.rotation.x += (pitch + 0.068 * Math.sin(elapsed * 0.63) - cloud.rotation.x) * ease
   cloud.rotation.y += (yaw + auto - cloud.rotation.y) * ease
   stage.render(paused)
-  if (trackersOn && sceneGroup && layers) updateTrackers(stage.camera, canvas.clientWidth, canvas.clientHeight)
+  if (trackersOn && sceneGroup && layers)
+    updateTrackers(stage.camera, canvas.clientWidth, canvas.clientHeight)
   requestAnimationFrame(frame)
 }
 function cleanView(enabled: boolean) {
@@ -946,7 +978,116 @@ function swatches() {
     tray.append(label)
   }
 }
+// Keep a single free generation alive while the visitor explores other scenes.
+// Loading the result is always explicit and cannot replace work in progress.
+const dream = el('dream') as HTMLDetailsElement
+const dreamButton = input('dream-start'),
+  cancelDream = input('dream-cancel')
+const dreamState = el('dream-state')
+let jobId = '',
+  ready: File | undefined,
+  pending = false,
+  timer = 0,
+  failures = 0
+function refreshDream() {
+  dreamButton.textContent = ready ? 'Open sculpture' : jobId ? 'Generating…' : 'Generate with AI Horde'
+  dreamButton.disabled = pending || (!!jobId && !ready) || (!ready && !description.value.trim())
+  cancelDream.hidden = !jobId
+}
+function clearDream() {
+  window.clearTimeout(timer)
+  jobId = ''
+  ready = undefined
+  failures = 0
+  try {
+    sessionStorage.removeItem('calyx-job')
+  } catch {}
+  refreshDream()
+}
+async function pollDream(id: string) {
+  if (id !== jobId) return
+  try {
+    const state = await horde.check(id)
+    if (jobId !== id) return
+    if (state.faulted) {
+      clearDream()
+      dreamState.textContent = 'The worker could not complete this design.'
+      return
+    }
+    if (state.done) {
+      const file = await horde.result(id)
+      if (id !== jobId) return
+      ready = file
+      dreamState.textContent = 'Image ready. Open it to estimate depth and sculpt the particles.'
+      el('dream-label').textContent = 'Your AI image is ready'
+      status('AI image ready · Open Create to view', 6000)
+      refreshDream()
+      return
+    }
+    failures = 0
+    const seconds = Number(state.wait_time) || 0
+    dreamState.textContent =
+      (state.processing ? 'Rendering…' : 'In queue · ' + state.queue_position + ' ahead') +
+      (seconds ? ' · about ' + Math.ceil(seconds / 60) + ' min' : '') +
+      '. You can close Create and keep exploring.'
+    timer = window.setTimeout(() => pollDream(id), seconds > 100 ? 15000 : 5000)
+  } catch (e) {
+    if (id !== jobId) return
+    const message = e instanceof Error ? e.message : 'Queue unavailable.'
+    if (++failures >= 4 || /expired|usable|host|data/.test(message)) {
+      clearDream()
+      dreamState.textContent = message
+      return
+    }
+    dreamState.textContent = 'Waiting for AI Horde to reconnect…'
+    timer = window.setTimeout(() => pollDream(id), 20000)
+  }
+}
+cancelDream.onclick = () => {
+  const id = jobId
+  clearDream()
+  el('dream-label').textContent = 'Imagine anything · AI image to 3D'
+  dreamState.textContent = 'Discarded.'
+  if (id) void horde.cancel(id)
+}
+dreamButton.onclick = async () => {
+  if (ready) {
+    const file = ready
+    clearDream()
+    designer.close()
+    el('dream-label').textContent = 'Imagine anything · AI image to 3D'
+    dreamState.textContent = ''
+    dialog.showModal()
+    input('neural-depth').checked = true
+    input('cut').checked = true
+    await load(file)
+    return
+  }
+  if (pending || jobId || !description.value.trim()) return
+  pending = true
+  refreshDream()
+  dreamState.textContent = 'Requesting a free generation…'
+  try {
+    jobId = await horde.submit(description.value.trim())
+    try {
+      sessionStorage.setItem('calyx-job', jobId)
+    } catch {}
+    void pollDream(jobId)
+  } catch (e) {
+    dreamState.textContent = e instanceof Error ? e.message : 'Generation unavailable.'
+  } finally {
+    pending = false
+    refreshDream()
+  }
+}
+try {
+  jobId = sessionStorage.getItem('calyx-job') || ''
+} catch {}
+if (jobId) void pollDream(jobId)
+refreshDream()
+
 function summarize() {
+  refreshDream()
   swatches()
   const text = description.value.trim()
   const d = design(text)
@@ -980,6 +1121,7 @@ const reference = input('reference'),
   preview = el('preview-plant') as HTMLCanvasElement
 const photoHelp = el('plant-help').textContent
 const promptBusy = (busy: boolean) => {
+  dream.inert = busy
   description.disabled =
     input('generate').disabled =
     input('ai').disabled =
@@ -1064,6 +1206,7 @@ el('create').onclick = el('revise').onclick = (event) => {
           : 'Describe a change: “Make only the bow blue and move the card to the front”'
       : 'A glass terrarium with a tiny fern, mushrooms and a brass lantern'
   summarize()
+  dream.open = !!jobId
   designer.showModal()
 }
 input('continue').onchange = () => {
@@ -1180,7 +1323,8 @@ async function continueScene(text: string) {
     stage.invalidate()
     layers = next
     showTrackers()
-    if (reply.recipe.title && reply.recipe.title !== 'Current scene') el('name').textContent = reply.recipe.title
+    if (reply.recipe.title && reply.recipe.title !== 'Current scene')
+      el('name').textContent = reply.recipe.title
     showNotes(reply.notes)
     status('Designed by AI · ' + reply.provider, 4200)
     designer.close()
@@ -1204,7 +1348,7 @@ async function composeScene(text: string) {
     corrected = text
     return false
   }
-  const native = recipe?.nodes.some((n) => n.part?.shape === 'jellyfish')
+  const native = recipe?.nodes.some((n) => isWildlife(n.part?.shape) || n.part?.shape === 'jellyfish')
   if (!native && online.checked && onlineAvailable()) {
     const controller = (request = new AbortController())
     promptBusy(true)
@@ -1222,7 +1366,8 @@ async function composeScene(text: string) {
       via = 'Designed by AI · ' + reply.provider + (reply.cached ? ' (saved)' : '')
     } else if (reply.reason === 'invalid' && !recipe && !local.simple) {
       el('recipe').textContent =
-        'The returned design was incomplete. Your scene is unchanged. Try describing the main shape and its parts.'
+        'The 3D plan missed the subject. Try Imagine anything for an AI image sculpture.'
+      suggestDream()
       return true
     } else if (reply.reason === 'refused') {
       el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
@@ -1233,17 +1378,23 @@ async function composeScene(text: string) {
         (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') +
         ' · Planned on this device'
   }
+  function suggestDream() {
+    dream.open = true
+    dream.scrollIntoView({ block: 'nearest' })
+  }
   // Never substitute something else for a subject the device cannot model.
   if (local.skipped.length && !online.checked && onlineAvailable()) {
     el('recipe').textContent =
       'Calyx can’t model “' +
       local.skipped.join('”, “') +
-      '” on this device. Turn on AI design online above to build it.'
+      '” locally. Try Imagine anything for an image sculpture or AI design online for editable parts.'
+    suggestDream()
     online.closest('label')!.classList.add('nudge')
     return true
   }
   if (!recipe) {
     if (local.simple) return false
+    suggestDream()
     el('recipe').textContent =
       'Calyx cannot build “' +
       (local.skipped[0] ?? text) +
@@ -1331,7 +1482,7 @@ el('generate').onclick = async () => {
     return growDesign(revised)
   }
   if (layers && sceneGroup && input('continue').checked) {
-    if (layers.some((l) => l.part?.shape === 'jellyfish')) return editScene(text)
+    if (layers.some((l) => isWildlife(l.part?.shape) || l.part?.shape === 'jellyfish')) return editScene(text)
     if (online.checked && onlineAvailable()) return continueScene(text)
     if (looksLikeEdit(text)) return editScene(text)
   }
@@ -1557,7 +1708,12 @@ async function openLink() {
       return
     }
   } else
-    select(link.specimen, link.prompt ? generate(link.prompt, link.shape) : undefined, link.prompt, link.shape)
+    select(
+      link.specimen,
+      link.prompt ? generate(link.prompt, link.shape) : undefined,
+      link.prompt,
+      link.shape,
+    )
   moonlight(index === 10 && link.moonlight)
   applyView(link)
   displayGift(link.note, false)

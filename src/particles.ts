@@ -42,7 +42,7 @@ export class Cloud {
   }
   rand = () => (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0) / 4294967296
   jitter = () => this.rand() * 2 - 1
-  put(p: V, c: V, r = 1, l = 1, part?: 'petal' | 'stem') {
+  put(p: V, c: V, r = 1, l = 1, part?: 'petal' | 'stem' | 'wing') {
     // Write straight into GPU-ready storage to avoid a second copy of every particle.
     const i = this.offset
     if (i === this.data.length) {
@@ -53,7 +53,7 @@ export class Cloud {
       pigment.set(this.pigment)
       this.pigment = pigment
     }
-    if (part) this.pigment[i / 8] = 1
+    if (part) this.pigment[i / 8] = part === 'wing' ? 2 : 1
     const data = this.data
     data[i] = p.x
     data[i + 1] = p.y

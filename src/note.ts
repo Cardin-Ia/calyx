@@ -24,6 +24,8 @@ export function giftLink(gift: Gift, base: string) {
   for (const key of ['ascii', 'spin', 'moonlight'] as const) if (gift[key]) params.set(key, '1')
   for (const key of ['hue', 'glow', 'speed', ...(gift.ascii ? ['glyph', 'letters'] : [])])
     params.set(key, gift.settings[key])
+  for (const key of ['density', 'grain', 'drift', 'force'])
+    if (gift.settings[key] !== undefined) params.set(key, gift.settings[key])
   if (gift.note.prefix !== undefined) params.set('prefix', gift.note.prefix)
   if (gift.layers) params.set('bouquet', encodeLayers(gift.layers))
   if (gift.shape) params.set('shape', gift.shape.join(','))
@@ -47,7 +49,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
     return p.has(key) && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback
   }
   const settings: Record<string, string> = {}
-  for (const key of ['hue', 'glow', 'speed', 'glyph', 'letters']) {
+  for (const key of ['hue', 'glow', 'speed', 'glyph', 'letters', 'density', 'grain', 'drift', 'force']) {
     if (p.has(key)) settings[key] = p.get(key)!.slice(0, 48)
   }
   return {

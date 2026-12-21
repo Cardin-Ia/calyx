@@ -11,10 +11,11 @@ attribute float pigment;
 uniform float ascii;
 varying vec3 col;
 varying float spark;
-uniform float time, pixels, scatter, touch, breeze;
+uniform float time, pixels, scatter, touch, breeze, drift, density, grainSize, force;
 uniform vec2 pointer;
 uniform float aspect;
 void main(){
+  if(info.y>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
   vec3 p = position;
   float seed = info.y*135.68;
   float sway = sin(1.25*time+p.y*.83+p.z*.5);
@@ -24,11 +25,16 @@ void main(){
   vec3 noise = vec3(sin(seed),cos(seed*9.),cos(seed*5.+time));
   float dust = smoothstep(.962,1.,info.y);
   p += noise*(scatter*4.+dust*.43*(.65+.35*sway)*breeze);
+  if(drift>0.){
+    float a=.85*time+seed;
+    float trail=drift*drift*(.16+1.7*pow(info.y,4.));
+    p+=trail*vec3(sin(a+p.y),cos(a*.86+p.z),sin(a*.64+p.x));
+  }
   vec4 eye = modelViewMatrix*vec4(p,1.);
   vec4 clip = projectionMatrix*eye;
   vec2 delta = (clip.xy/clip.w-pointer)*vec2(aspect,1.);
   float glow = exp(-dot(delta,delta)*27.)*touch;
-  eye.xy += (delta*1.22+noise.xy*.17*(.2+dust))*glow;
+  eye.xy += (delta*1.22+noise.xy*.17*(.2+dust))*glow*force;
   eye.z += glow*.23;
   gl_Position = projectionMatrix*eye;
   spark = step(info.x,0.);
@@ -36,12 +42,12 @@ void main(){
   // Enrich petals and stems before lighting. Preserve the original ASCII
   // input so brightness-based character selection remains identical.
   vec3 base = tint;
-  if(pigment > .5 && ascii < .5) {
+  if(pigment > .5 && pigment < 1.5 && ascii < .5) {
     float luma = dot(tint, vec3(.2126,.7152,.0722));
     base = max(vec3(0.), tint + .095*(tint - vec3(luma)));
   }
   col = base*light+vec3(.24,.103,.051)*glow;
-  float size = pixels*abs(info.x)*20./(-eye.z);
+  float size = grainSize*pixels*abs(info.x)*20./(-eye.z);
   float shine = pow(max(0.,sin(time*2.+seed)),6.);
   col += spark*(.32+shine)*vec3(1.,.85,.75);
   gl_PointSize = max(1., size*(1.+spark*(3.+shine*7.)));
@@ -148,6 +154,10 @@ export class Stage {
     pixels: { value: 1 },
     touch: { value: 0 },
     breeze: { value: 1 },
+    density: { value: 1 },
+    drift: { value: 0 },
+    grainSize: { value: 1 },
+    force: { value: 1 },
     aspect: { value: 1 },
     scatter: { value: 0 },
     pointer: { value: new T.Vector2(-3, -3) },
@@ -205,7 +215,14 @@ export class Stage {
     this.cloud = new T.Points(geometry, material)
     this.cloud.rotation.order = 'YXZ'
     const backdrop = material.clone()
-    backdrop.uniforms = { ...material.uniforms, touch: { value: 0 }, scatter: { value: 0 } }
+    backdrop.uniforms = {
+      ...material.uniforms,
+      density: { value: 1 },
+      drift: { value: 0 },
+      grainSize: { value: 1 },
+      touch: { value: 0 },
+      scatter: { value: 0 },
+    }
     backdrop.depthWrite = false
     this.pollen = new T.Points(stars(), backdrop)
     this.pollen.renderOrder = -1
@@ -269,6 +286,10 @@ export class Stage {
         u.pointer.value.y,
         u.touch.value,
         u.scatter.value,
+        u.density.value,
+        u.drift.value,
+        u.grainSize.value,
+        u.force.value,
         c.bloom.value,
         c.hue.value,
         c.ascii.value,
@@ -298,7 +319,10 @@ export class Stage {
         horiz = i % 2 === 0
       const scale = i >= 2 ? (this.moonlight ? 2.16 : 1.84) : 1.21
       this.bloomPass.uniforms.source.value = i === 0 ? this.target.texture : this.buffers[i - 1].texture
-      this.bloomPass.uniforms.stepSize.value.set(horiz ? scale / out.width : 0, horiz ? 0 : scale / out.height)
+      this.bloomPass.uniforms.stepSize.value.set(
+        horiz ? scale / out.width : 0,
+        horiz ? 0 : scale / out.height,
+      )
       r.setRenderTarget(out)
       r.render(this.quad, camera)
     }

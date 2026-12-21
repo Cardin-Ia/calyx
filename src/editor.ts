@@ -132,7 +132,7 @@ export function editCutout(current: Cutout, commit: (next: Cutout) => void) {
   }
   apply.onclick = () => {
     if (job || !mask.includes(1)) return
-    commit({ image, method, mask, subject: current.subject })
+    commit({ depthMap: current.depthMap, image, method, mask, subject: current.subject })
     editor.close()
   }
   editor.onclose = () => {

@@ -148,6 +148,7 @@ export function unpack(bits: Uint8Array, n: number) {
 }
 
 export type Cutout = {
+  depthMap?: Uint8Array
   image: Raster
   mask: Uint8Array
   method: Method

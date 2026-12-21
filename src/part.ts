@@ -1,6 +1,9 @@
 // Part-level schema shared by recipes, layers and links. No imports, so
 // arrangement.ts and recipe.ts can both depend on it without a cycle.
+export const wildlife = ['bird', 'hummingbird', 'butterfly', 'moth', 'fish', 'koi'] as const
+export const isWildlife = (s?: string) => wildlife.some((w) => w === s)
 export const partShapes = [
+  ...wildlife,
   'mushroom',
   'lantern',
   'terrarium',
@@ -77,7 +80,8 @@ export type PartSpec = {
 export const partLimits = { profile: 16, path: 8, count: 48 }
 export const clamp = (x: unknown, min: number, max: number, def: number) =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : def
-export const hex = (x: unknown) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x.toLowerCase() : undefined)
+export const hex = (x: unknown) =>
+  typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x.toLowerCase() : undefined
 export const pick = <T extends string>(x: unknown, list: readonly T[]) =>
   typeof x === 'string' && (list as readonly string[]).includes(x) ? (x as T) : undefined
 // Plain text only: drop control characters, markup brackets and links.
@@ -108,7 +112,10 @@ export function validatePart(raw: unknown): PartSpec | undefined {
     const path = p.path.map((q) => vec(q, 4))
     if (path.every(Boolean)) part.path = path as Vec3[]
   }
-  const size = Array.isArray(p.size) && p.size.length === 3 ? (p.size.map((n) => clamp(n, 0.02, 3, 0.5)) as Vec3) : undefined
+  const size =
+    Array.isArray(p.size) && p.size.length === 3
+      ? (p.size.map((n) => clamp(n, 0.02, 3, 0.5)) as Vec3)
+      : undefined
   if (size) part.size = size
   const tip = hex(p.tip)
   if (tip) part.tip = tip
@@ -130,4 +137,3 @@ export function validatePart(raw: unknown): PartSpec | undefined {
   if (p.fx !== undefined) part.fx = Math.round(clamp(p.fx, 0, (1 << effectNames.length) - 1, 0))
   return part
 }
-

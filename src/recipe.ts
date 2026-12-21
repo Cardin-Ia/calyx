@@ -197,6 +197,12 @@ const partFrames: Record<PartShape, Partial<Record<Anchor, Vec3>>> = {
   bloom: { base: [0, 0, 0], top: [0, 0.4, 0], center: [0, 0.1, 0] },
   leaf: { base: [0, 0, 0], top: [1.2, 0, 0] },
   ellipsoid: { base: [0, -0.5, 0], top: [0, 0.5, 0], center: [0, 0, 0] },
+  bird: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
+  hummingbird: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
+  butterfly: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
+  moth: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
+  fish: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
+  koi: { base: [0, -2.5, 0], top: [0, 2.8, 0], center: [0, 0, 0] },
   jellyfish: { base: [0, -3.7, 0], top: [0, 3.33, 0], center: [0, 1.57, 0] },
   torus: { base: [0, 0, 0], center: [0, 0, 0] },
 }
@@ -242,7 +248,9 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
     // Otherwise "at" is an offset from the parent (or from its named anchor).
     if (parent && !near) {
       const a =
-          node.anchor || node.attach ? anchorPoint(parent.node, node.anchor ?? 'center') : ([0, 0, 0] as Vec3),
+          node.anchor || node.attach
+            ? anchorPoint(parent.node, node.anchor ?? 'center')
+            : ([0, 0, 0] as Vec3),
         b = node.anchor || node.attach ? anchorPoint(node, node.attach ?? 'base') : ([0, 0, 0] as Vec3)
       x += parent.x + a[0] * parent.scale - b[0] * scale
       y += parent.y + a[1] * parent.scale - b[1] * scale
@@ -330,6 +338,13 @@ const extent: Record<string, [number, number]> = {
   part: [-0.2, 1.2],
 }
 const partExtent: Partial<Record<string, [number, number]>> = {
+  bird: [-2.5, 2.8],
+  hummingbird: [-2.5, 2.8],
+  butterfly: [-2.5, 2.8],
+  moth: [-2.5, 2.8],
+  fish: [-2.5, 2.8],
+  koi: [-2.5, 2.8],
+
   terrarium: [-1.3, 1.95],
   pond: [-0.15, 0.2],
   crescent: [-1.5, 1.3],
@@ -350,7 +365,8 @@ export function frameLayers(items: Layer[]) {
     const part = l.part
     let [a, b] = (part && partExtent[part.shape]) ?? extent[l.kind] ?? [-1, 1]
     let h = l.kind === 'part' ? (part?.height ?? 1) : 1
-    if (part?.shape === 'jellyfish') [a, b, h] = [1.4 - 5.13 * (part.width ?? 1), 1.57 + (part.height ?? 1.76), 1]
+    if (part?.shape === 'jellyfish')
+      [a, b, h] = [1.4 - 5.13 * (part.width ?? 1), 1.57 + (part.height ?? 1.76), 1]
     if (part?.shape === 'ellipsoid') [a, b, h] = [-(part.size?.[1] ?? 0.5), part.size?.[1] ?? 0.5, 1]
     if (part?.shape === 'bloom' || part?.shape === 'torus')
       [a, b, h] = [-0.2 * (part.radius ?? 1), 0.8 * (part.radius ?? 1), 1]
@@ -422,7 +438,15 @@ export function mergeRecipe(items: Layer[], sent: Recipe, revised: Recipe): Laye
       continue
     }
     if (original) {
-      const merged: Layer = { ...original, x: l.x, y: l.y, z: l.z, angle: l.angle, scale: l.scale, color: l.color }
+      const merged: Layer = {
+        ...original,
+        x: l.x,
+        y: l.y,
+        z: l.z,
+        angle: l.angle,
+        scale: l.scale,
+        color: l.color,
+      }
       merged.id = original.id ?? l.id
       if (l.pitch !== undefined) merged.pitch = l.pitch
       if (l.yaw !== undefined) merged.yaw = l.yaw
@@ -436,7 +460,13 @@ export function mergeRecipe(items: Layer[], sent: Recipe, revised: Recipe): Laye
           delete merged.shape
         }
         if (l.kind === 'card')
-          Object.assign(merged, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
+          Object.assign(merged, {
+            text: l.text,
+            ink: l.ink,
+            accent: l.accent,
+            font: l.font,
+            fontSize: l.fontSize,
+          })
         if (l.kind !== 'flower' && l.kind !== 'part') merged.style = l.style
         out.push(merged)
         continue

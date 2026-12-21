@@ -1,4 +1,6 @@
 import { loft, profileAt } from './sculpture.ts'
+import { fauna } from './fauna.ts'
+import { isWildlife } from './part.ts'
 import { medusa } from './medusa.ts'
 import * as T from 'three'
 import { Cloud, rgb, v, frame, tau, PI, sin, cos, abs, pow, sqrt, sat, type V } from './particles.ts'
@@ -318,7 +320,13 @@ function crescent(x: Ctx) {
   const h = x.spec.height ?? 1
   const path = new T.CatmullRomCurve3(
     (
-      x.spec.path?.map((q) => v(...q)) ?? [v(0.34, -1.45), v(-0.48, -1), v(-0.82, 0), v(-0.55, 0.82), v(0, 1.25)]
+      x.spec.path?.map((q) => v(...q)) ?? [
+        v(0.34, -1.45),
+        v(-0.48, -1),
+        v(-0.82, 0),
+        v(-0.55, 0.82),
+        v(0, 1.25),
+      ]
     ).map((p) => p.setY(p.y * h)),
   )
   const radius = (t: number) => 0.045 + 0.42 * pow(sin(PI * t * 0.82), 0.8)
@@ -435,7 +443,8 @@ function bloom(x: Ctx) {
         const vein = pow(abs(cos(q * 26 + sin(t * 4 + phase))), 20)
         c.lerp(white, 0.1 * vein)
         const light =
-          (0.53 + 0.57 * smoothstep(0, 0.61, t) + 0.09 * sin(8 * q + phase + t * 5)) * (0.76 + 0.45 * x.rand())
+          (0.53 + 0.57 * smoothstep(0, 0.61, t) + 0.09 * sin(8 * q + phase + t * 5)) *
+          (0.76 + 0.45 * x.rand())
         x.c.put(p, c, 0.68 + 0.64 * x.rand(), light, 'petal')
         if (x.rand() < 0.02 * rim) x.c.dust(p, c, 0.1)
       }
@@ -516,7 +525,8 @@ function generic(x: Ctx) {
     case 'revolve':
     case 'shell': {
       const pts: [number, number][] = []
-      for (let i = 0; i <= 88; i++) pts.push([Math.max(0.001, r * profileAt(profile, i / 88)), (i / 88 - 0.5) * h])
+      for (let i = 0; i <= 88; i++)
+        pts.push([Math.max(0.001, r * profileAt(profile, i / 88)), (i / 88 - 0.5) * h])
       if (s.shape === 'shell') pts.unshift([0.001, -0.5 * h])
       const g = lathe(pts, 128)
       const pos = g.attributes.position
@@ -536,7 +546,12 @@ function generic(x: Ctx) {
       return
     }
     case 'sweep': {
-      loft(x.c, s, x.color, s.tip ? hexColor(s.tip) : s.accent ? x.accent : x.color.clone().multiplyScalar(1.18))
+      loft(
+        x.c,
+        s,
+        x.color,
+        s.tip ? hexColor(s.tip) : s.accent ? x.accent : x.color.clone().multiplyScalar(1.18),
+      )
       return
     }
     case 'cluster':
@@ -632,6 +647,7 @@ function compose(spec: PartSpec, color: string, seed: number, thin: number) {
   else if (spec.shape === 'terrarium') terrarium(x)
   else if (spec.shape === 'pond') pond(x)
   else if (spec.shape === 'crescent') crescent(x)
+  else if (isWildlife(spec.shape)) fauna(c, spec, x.color, x.accent)
   else if (spec.shape === 'jellyfish') medusa(c, spec, x.color)
   else if (spec.shape === 'bloom') bloom(x)
   else if (spec.shape === 'leaf') leafBlade(x)

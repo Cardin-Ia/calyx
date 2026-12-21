@@ -3,6 +3,7 @@ import { generate, grow } from './garden'
 import { Cloud, v } from './particles'
 import type { Stage } from './light'
 import { limit, type Layer } from './arrangement'
+import { isWildlife } from './part'
 import { restoreCutout, sculpt } from './photo'
 import { magic, enchant } from './magic'
 import { buildPart } from './parts'
@@ -97,6 +98,33 @@ function partObject(l: Layer, stage: Stage) {
     hash(l.id ?? l.name ?? spec.shape) || 179,
     stage.cloud.material as T.Material,
   )
+  if (isWildlife(spec.shape)) {
+    const original = stage.cloud.material as T.ShaderMaterial
+    const shader = original.clone()
+    shader.uniforms = original.uniforms
+    const motion =
+      spec.shape === 'fish' || spec.shape === 'koi'
+        ? `
+    p.z+=.095*pow(max(0.,2.-p.x),1.4)*sin(2.7*time+p.x*.85);
+    p.y+=.11*sin(1.31*time+p.x*.64);`
+        : spec.shape === 'moth' || spec.shape === 'butterfly'
+          ? `
+    if(pigment>1.5){
+      float a=.31+.53*sin(3.65*time-abs(p.x)*.14);
+      p.z+=abs(p.x)*sin(a);p.x*=cos(a);
+    }
+    p.y+=.12*sin(time*1.82);`
+          : `
+    if(pigment>1.5){
+      float a=.55*sin(time*${spec.shape === 'hummingbird' ? '16.2' : '5.4'}-.24*p.y);
+      vec2 wing=vec2(p.y-.23,abs(p.z)-.23);
+      p.y=.23+dot(wing,vec2(cos(a),-sin(a)));
+      p.z=sign(p.z)*(.23+dot(wing,vec2(sin(a),cos(a))));
+    }
+    p.y+=.098*sin(2.1*time);`
+    shader.vertexShader = original.vertexShader.replace('vec3 p = position;', 'vec3 p = position;' + motion)
+    object.material = shader
+  }
   if (spec.shape === 'jellyfish') {
     // Share the scene clock, pause, camera response and export uniforms.
     const original = stage.cloud.material as T.ShaderMaterial
@@ -121,7 +149,8 @@ function partObject(l: Layer, stage: Stage) {
   }
   // Flame flicker belongs to lanterns and candles only.
   const fx =
-    (spec.fx ?? defaultFx[spec.shape] ?? 0) & (spec.shape === 'lantern' || spec.shape === 'candle' ? ~0 : ~1024)
+    (spec.fx ?? defaultFx[spec.shape] ?? 0) &
+    (spec.shape === 'lantern' || spec.shape === 'candle' ? ~0 : ~1024)
   const h = spec.height ?? 1
   enchant(object, stage, fx, {
     radius: (spec.radius ?? 1) * 2.3,
@@ -141,7 +170,8 @@ function veinPoints(g: T.BufferGeometry, hex: number, max = 2600) {
   for (let i = 0; i < tint.count && found.length < max * 3 * 6; i++) {
     if (!mask.getX(i)) continue
     c.set(tint.getX(i), tint.getY(i), tint.getZ(i))
-    if (c.length() > 0.25 && c.normalize().dot(target) > 0.992) found.push(pos.getX(i), pos.getY(i), pos.getZ(i))
+    if (c.length() > 0.25 && c.normalize().dot(target) > 0.992)
+      found.push(pos.getX(i), pos.getY(i), pos.getZ(i))
   }
   const step = Math.max(1, Math.floor(found.length / 3 / max))
   const out: number[] = []
@@ -165,7 +195,7 @@ export async function makeObject(l: Layer, stage: Stage, editor = false): Promis
   if (l.kind === 'flower' || l.kind === 'photo') {
     const p = l.photo
     const source = p?.photo
-      ? sculpt(await restoreCutout(p.photo, p.cut, p.mask, p.method))
+      ? sculpt(await restoreCutout(p.photo, p.cut, p.mask, p.method, p.depthMap))
       : l.prompt
         ? generate(l.prompt, l.shape)
         : grow(l.style)

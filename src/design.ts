@@ -211,7 +211,11 @@ export function design(prompt: string, shape?: number[]) {
     else if (/^ (tip|rim|edge|border|fringe)/.test(after) || /(?:tipped|edged) (?:in |with )?$/.test(before))
       edge = name
     else if (/^ (leaves|leaf|stem)/.test(after)) leaf = name
-    else if (/^ (?:\w+ )?(veins?|veining|veined)/.test(after) || /(?:veins?|veined) (?:of |in |with )?$/.test(before)) vein = name
+    else if (
+      /^ (?:\w+ )?(veins?|veining|veined)/.test(after) ||
+      /(?:veins?|veined) (?:of |in |with )?$/.test(before)
+    )
+      vein = name
     else palette.push(name)
   }
   if (fx & 4 && !palette.length) palette.push('orange', 'gold')
@@ -220,6 +224,12 @@ export function design(prompt: string, shape?: number[]) {
   const color = (name: string) => (name.startsWith('#') ? parseInt(name.slice(1), 16) : colors[name])
   return {
     fx,
+    natural:
+      !petals &&
+      !layers &&
+      !/\b(?:ruffled|fluffy|pointed|spiky|thin|rounded|striped|rainbow|center|heart|stamen|pollen|swirl|twist|frilled|drooping|layers?|layered|double|veins?|crystal|transparent|translucent|star shaped|flat|cupped|curled|open wide|wide|narrow|spiral|pinwheel|glass)\b/.test(
+        text,
+      ),
     neural: !!shape && !literal,
     botanical: !!shape,
     seed,

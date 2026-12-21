@@ -72,14 +72,15 @@ export async function restoreCutout(
   cut: boolean,
   bits?: Uint8Array,
   method?: Method,
+  depthMap?: Uint8Array,
 ): Promise<Cutout> {
   const image = await decode(file)
   const { data, w, h } = image
   const mask = bits ? unpack(bits, w * h) : silhouette(data, w, h, cut)
-  return { image, mask, method: method ?? (cut ? 'Edges' : 'Original') }
+  return { image, mask, depthMap, method: method ?? (cut ? 'Edges' : 'Original') }
 }
 
-export function sculpt({ image: { data, w, h }, mask }: Cutout) {
+export function sculpt({ image: { data, w, h }, mask, depthMap }: Cutout) {
   const d = relief(mask, w, h)
   let x0 = w,
     x1 = 0,
@@ -109,24 +110,29 @@ export function sculpt({ image: { data, w, h }, mask }: Cutout) {
     const color = v(data[4 * i], data[i * 4 + 1], data[i * 4 + 2]).multiplyScalar(0.00352)
     const lum = color.dot(v(0.3, 0.59, 0.11))
     const f = d[i] / max
-    const z = Math.sqrt(f * (2 - f)) * (1.08 + 0.91 * lum) * Math.min(1, max * unit * 0.78)
+    const thickness = Math.sqrt(f * (2 - f)) * Math.min(1, max * unit * 0.78)
+    // Shift the mid-surface independently of the thickness of each slice.
+    // Thin structures can stand in front of the main body even at the rim.
+    const mid = depthMap ? (depthMap[i] / 255 - 0.5) * 2.15 : 0
+    const z = thickness * (depthMap ? 0.68 : 1.08 + 0.91 * lum)
     const edge = sat(1 - d[i] / 6)
     // Leave room for bloom without bleaching light fur or white petals.
-    color.multiplyScalar(1 - 0.27 * lum * lum)
+    color.multiplyScalar(1 - (depthMap ? 0.37 : 0.27) * lum * lum)
     color.add(v(0.069, 0.054, 0.095)).addScaledVector(v(0.49, 0.39, 0.46), edge)
     for (let k = cloud.rand(); k < samples; k++) {
       const p = v(
         (x + cloud.jitter() * 0.53) * unit,
         (y + cloud.jitter() * 0.53) * unit,
-        z + cloud.jitter() * 0.013,
+        mid + z + cloud.jitter() * 0.013,
       )
       const light = 0.77 + cloud.rand() * 0.44
       cloud.put(p, color, 1.04, light)
       if (cloud.rand() < 0.018 + edge * 0.23) cloud.dust(p, color, 0.22)
       if (edge > 0.72 && k < 1) {
-        for (let j = 0; j < 5; j++) cloud.put(v(p.x, p.y, p.z * cloud.jitter()), color, 0.87, 0.71)
+        for (let j = 0; j < 5; j++)
+          cloud.put(v(p.x, p.y, mid + (p.z - mid) * cloud.jitter()), color, 0.87, 0.71)
       }
-      p.z *= -1
+      p.z = 2 * mid - p.z
       cloud.put(p, color, 0.98, light * 0.89)
     }
   }

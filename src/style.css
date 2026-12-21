@@ -1750,3 +1750,8 @@ body:has(dialog[open]) #hud {
   outline-offset: 3px;
   border-radius: 8px;
 }
+#dream {margin:12px 0;border-block:var(--line);padding:11px 0}
+#dream summary,#dream-cancel{cursor:pointer;color:var(--pink);font-size:13px}
+#dream small{display:block;line-height:1.55;margin:9px 0}
+#dream-start{width:100%}
+#dream-cancel{padding:3px 0}

@@ -2,7 +2,7 @@ import { colors, effects } from './design.ts'
 import { forms, labels } from './plan.ts'
 import { validateRecipe, compileRecipe, recipeVersion, type Recipe, type RecipeNode } from './recipe.ts'
 import { limit, type Layer } from './arrangement.ts'
-import type { PartSpec } from './part.ts'
+import { isWildlife, type PartSpec } from './part.ts'
 
 // Deterministic, offline scene planning. It recognizes a vocabulary of
 // flowers, growth habits, vessels, decorations and objects, splits a
@@ -277,7 +277,10 @@ const catalog: Catalog[] = [
   {
     role: 'candle',
     pattern: /\b(?:candles?|tealights?)\b/,
-    build: (c) => ({ ...part('candle', c, { fx: 1024, radius: 0.5 }, 'candle'), color: c.color ?? '#fff1d6' }),
+    build: (c) => ({
+      ...part('candle', c, { fx: 1024, radius: 0.5 }, 'candle'),
+      color: c.color ?? '#fff1d6',
+    }),
   },
   {
     role: 'stones',
@@ -397,6 +400,100 @@ function unknownWords(text: string) {
 export function planScene(raw: string, seed = 179): Plan {
   counter = 0
   const text = raw.toLowerCase()
+  const animal = text.match(
+    /\b(hummingbirds?|songbirds?|sparrows?|robins?|kingfishers?|bluebirds?|cardinals?|birds?|butterfl(?:y|ies)|moths?|koi|goldfish|bettas?|fish(?:es)?)\b/,
+  )
+  if (
+    animal &&
+    !/\b(bird of paradise|butterfly (?:pea|bush|orchid)|moth orchid|birds? of paradise|starfish|jelly\s*fish)\b/.test(
+      text,
+    )
+  ) {
+    const word = animal[0]
+    const shape = word.startsWith('humming')
+      ? 'hummingbird'
+      : word.startsWith('butter')
+        ? 'butterfly'
+        : word.startsWith('moth')
+          ? 'moth'
+          : word === 'koi'
+            ? 'koi'
+            : /fish|betta/.test(word)
+              ? 'fish'
+              : 'bird'
+    const names = {
+      hummingbird: 'Hummingbird',
+      bird: 'Songbird',
+      butterfly: 'Butterfly',
+      moth: 'Moth',
+      koi: 'Koi',
+      fish: 'Fish',
+    }
+    const palette = {
+      hummingbird: ['#12bd91', '#4f90da'],
+      bird: ['#439cf0', '#24508a'],
+      butterfly: ['#1678ff', '#73edff'],
+      moth: ['#a8eda5', '#edc8ff'],
+      fish: ['#ff9e36', '#da3619'],
+      koi: ['#fcf3dc', '#f05029'],
+    }
+    const before = text.slice(0, animal.index)
+    const after = text.slice(animal.index! + word.length)
+    const throat = text.match(/(\w+)[- ]throat/)
+    const pigment =
+      firstColor(before.replace(/\w+[- ]throat\w*/g, '')) ??
+      firstColor(after.match(/\w+ (?:feathers|scales|body)/)?.[0] ?? '')
+    const accent = firstColor(after.match(/\w+ (?:wings?|fins?|tips?|edges?|tail)/)?.[0] ?? '')
+    const n = Math.min(5, quantity(before) || 1)
+    const nodes: RecipeNode[] = Array.from({ length: n }, (_, i) => {
+      const t = n === 1 ? 0 : i / (n - 1) - 0.5
+      return {
+        kind: 'part',
+        id: shape + i,
+        name: names[shape],
+        at: [t * 4, Math.sin(i * 4) * 1.37, t * 1.5],
+        scale: n === 1 ? 1 : Math.min(0.53, 1.41 / n),
+        rot: [-9, -12 + 24 * t, shape === 'butterfly' ? -11 : 4],
+        color:
+          pigment?.hex ??
+          (/monarch|robin/.test(text) ? '#fc8b14' : /cardinal/.test(word) ? '#df2e44' : palette[shape][0]),
+        part: {
+          shape,
+          material: 'satin',
+          accent: accent?.hex ?? (/monarch/.test(text) ? '#ffce60' : palette[shape][1]),
+          tip: throat ? firstColor(throat[1])?.hex : undefined,
+          width: /(?:long|large|wide|big)\w* (?:wings|fins|tail)/.test(text) ? 1.19 : 1,
+          fx: effects(text),
+        },
+      }
+    })
+    const flower = text.match(
+      /(?:above|near|beside|with|around|on|and|from) (?:a |an |the )?((?:\w+ ){0,3}(?:flower|rose|tulip|lily|lotus|daisy|sunflower|poppy|orchid|hibiscus|peony|lavender|blossom))s?\b/,
+    )
+    if (flower) {
+      for (const node of nodes) {
+        node.scale! *= 0.56
+        node.at![0] -= 1.18
+        node.at![1] += 1.6
+      }
+      nodes.push({
+        kind: 'flower',
+        prompt: flower[1],
+        name: 'Flower',
+        id: 'plant',
+        scale: 0.76,
+        at: [1.04, -0.83, -0.42],
+      })
+    }
+    const title = names[shape] + (flower ? ' & bloom' : '')
+    return {
+      recipe: { v: recipeVersion, units: 'calyx', title, seed, nodes },
+      corrected: [],
+      skipped: [],
+      summary: title,
+      simple: false,
+    }
+  }
   const jelly = text.match(/\bjelly\s*fish(?:es)?\b/)
   if (jelly) {
     const before = text.slice(0, jelly.index)
@@ -675,7 +772,9 @@ export function planScene(raw: string, seed = 179): Plan {
     corrected: fixed.fixes,
     simple: false,
     skipped: recipe ? skipped : [...skipped, ...errors],
-    summary: nodes.map((n) => (n.count && n.count > 1 ? n.count + ' × ' : '') + (n.name ?? n.kind)).join(' · '),
+    summary: nodes
+      .map((n) => (n.count && n.count > 1 ? n.count + ' × ' : '') + (n.name ?? n.kind))
+      .join(' · '),
   }
 }
 
@@ -728,6 +827,33 @@ export function applyEdit(text: string, current: Layer[], lastTarget: number[] =
     const words = command.replace(/⟦[^⟧]*⟧/g, '')
     let hit = matchTargets(words, layers)
     if (!hit.length && /\b(?:it|them|that|those)\b/.test(words)) hit = previous
+    const wildlife = layers.filter((l) => isWildlife(l.part?.shape))
+    if (wildlife.length && !hit.length && wildlife.length === layers.length) hit = layers.map((_, i) => i)
+    if (
+      wildlife.length &&
+      /\b(?:wings?|fins?|tail|throat|beak|feathers?|scales?)\b/.test(words) &&
+      !/^add /.test(words)
+    ) {
+      for (const l of wildlife) {
+        const part = l.part!,
+          color = firstColor(words)
+        if (color) {
+          if (/throat/.test(words)) part.tip = color.hex
+          else if (/feather|scale/.test(words)) l.color = color.hex
+          else part.accent = color.hex
+        }
+        if (/long|big|larg|wid|small|short/.test(words)) {
+          const attr = /beak/.test(words) ? 'point' : 'width'
+          part[attr] = Math.max(
+            0.52,
+            Math.min(1.2, (part[attr] ?? 1) * (/small|short/.test(words) ? 0.79 : 1.2)),
+          )
+        }
+        changed.add(l.id!)
+      }
+      summary.push('updated details')
+      continue
+    }
     const jelly = layers.filter((l) => l.part?.shape === 'jellyfish')
     if (!hit.length && jelly.length === layers.length) hit = layers.map((_, i) => i)
     if (jelly.length && /tentacle|bell|dome/.test(words)) {

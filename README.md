@@ -12,6 +12,14 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
 
+## Two ways to create
+
+**Create → Grow design** builds editable geometry. Try “a ruby-throated hummingbird beside a pink lily”, “a monarch butterfly”, “two koi” or “a glowing blue jellyfish”. Select **Edit description** and try “make the wings longer and blue”. The browser runs the wildlife models locally. Descriptions that ask for custom petal shapes use the flexible flower generator.
+
+**Create → Imagine anything → Generate with AI Horde** sends the description to [AI Horde](https://aihorde.net/) using its public anonymous tier. This is a separate opt-in from online scene planning. Treat prompts and images as public. Volunteers see the prompt and anonymous generations are shared with LAION. No source photo, card or prior scene is attached. There are no usage charges. Availability varies and the queue can take over half an hour. Close Create to keep exploring. Leave the tab open and return to Create to open the result before it expires. Save to gallery to keep it. Each request creates a fresh image. The resulting sculpture has the same depth, cutout, ASCII and PNG options as an imported photograph.
+
+**Scene controls** include density, point size, drift and pointer attraction or repulsion. Attract / repel pulls points inward at negative values. Drift at zero gathers particles back into the original shape. [Gather by DAO](https://gather.be-of-dao.com/) inspired the depth and particle controls.
+
 ## Create flowers, objects and whole scenes
 
 Select **Create** (sparkles) and describe what you want. A single flower such as “a golden flower with orbiting stars shooting by and a fiery glow” grows with the classic designer. Describe a scene and Calyx plans it on your device, then assembles separate animated 3D pieces:
@@ -86,7 +94,7 @@ Use **Edit cutout** below the artwork name to review the result. Choose **Subjec
 
 The first use of subject detection downloads about 16 MB of runtime and model files from this site before compression. It runs in a local worker. If loading fails, Calyx keeps the original or uses edge removal. The brushes still work without the model.
 
-All processing happens locally. Calyx estimates shape using a silhouette distance field and shading, then creates a mirrored rear surface. This produces a stylized point-cloud sculpture. A single view cannot recover unseen details. Only images you save to the gallery persist across reloads. No image is sent to a server.
+Uploaded photos are processed locally. AI depth uses [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2), the [ONNX Community quantized model](https://huggingface.co/onnx-community/depth-anything-v2-small) under [Apache 2.0](public/licenses/Depth-Anything.txt). SHA-256 is `fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d`. Calyx estimates relative surface depth and adds thickness from a silhouette distance field. With AI depth off or unavailable, it falls back to outline and shading. The rear is approximated. This produces a stylized point-cloud sculpture. A single view cannot recover unseen details. Only images you save to the gallery persist across reloads. No image is sent to a server.
 
 ## Development and deployment
 

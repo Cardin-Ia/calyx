@@ -45,7 +45,7 @@ export type Layer = {
   yaw?: number
   hue?: number
   depth?: number
-  photo?: Pick<Scene, 'photo' | 'cut' | 'mask' | 'method'>
+  photo?: Pick<Scene, 'photo' | 'cut' | 'mask' | 'method' | 'depthMap'>
   text?: string
   ink?: string
   font?: number
@@ -101,7 +101,7 @@ export function initialBouquet(): Layer[] {
 export function fromGallery(s: Scene): Layer[] {
   if (s.layers) return structuredClone(s.layers)
   const item = layer(s.photo ? 'photo' : 'flower', s.photo ? 0 : s.specimen === 11 ? 10 : s.specimen)
-  if (s.photo) item.photo = { photo: s.photo, mask: s.mask, method: s.method, cut: s.cut }
+  if (s.photo) item.photo = { photo: s.photo, depthMap: s.depthMap, mask: s.mask, method: s.method, cut: s.cut }
   item.prompt = s.prompt
   item.shape = s.shape
   item.pitch = s.rotation[0]
