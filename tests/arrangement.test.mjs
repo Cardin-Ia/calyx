@@ -1,6 +1,9 @@
+import traits from '../src/traits.json' with { type: 'json' }
+import structures from '../src/structures.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  stack,
   layer,
   fromGallery,
   encodeLayers,
@@ -63,10 +66,50 @@ test('model outputs stay bounded and explicit prompt controls override inference
 })
 test('bundled reference embeddings match the model dimension and profile counts', () => {
   const b = readFileSync(new URL('../src/botany.bin', import.meta.url))
-  assert.equal(b.length, 3 * (profiles.length + themes.length) * 384 * 4)
+  assert.equal(b.length, 3 * (profiles.length + themes.length + structures.length + traits.length) * 384 * 4)
   for (let i = 0; i < b.length; i += 384 * 4) {
     let sum = 0
     for (let j = 0; j < 384; j++) sum += b.readFloatLE(i + j * 4) ** 2
     assert.ok(Math.abs(sum - 1) < 0.001)
   }
+})
+test('composed growth habits take precedence over a flower score and survive links', () => {
+  const measurements = [...shape, 4, 0.35]
+  const d = design('a reed and cattail with fireflies', measurements)
+  assert.deepEqual(d.growth.parts, [1, 0])
+  assert.equal(d.growth.mix, false)
+  assert.equal(d.growth.count, 2)
+  assert.equal(d.species, 'reed & cattail')
+  assert.equal(d.spiral, 0.35)
+  assert.equal(design('two cattails').growth.count, 2)
+  assert.equal(design('a rose surrounded by ferns').growth.mix, true)
+  assert.equal(design('a spiral moonflower').spiral, 1)
+  assert.equal(design('a lone green plant', [...shape, 5]).species, 'fern')
+  assert.equal(validateShape([...shape, 11.5]), undefined)
+  assert.equal(validateShape([...measurements, 12]), undefined)
+  const l = { ...layer('flower', 12), prompt: 'a reed and cattail', shape: measurements }
+  assert.deepEqual(decodeLayers(encodeLayers([l]))[0].shape, measurements)
+})
+test('vision bank has a normalized vector per label and nine visual references', () => {
+  const data = readFileSync(new URL('../src/vision.bin', import.meta.url))
+  assert.equal(data.length, (profiles.length + structures.length + 9) * 512 * 4)
+  for (let j = 0; j < data.length; j += 512 * 4) {
+    let sum = 0
+    for (let i = 0; i < 512; i++) sum += data.readFloatLE(j + 4 * i) ** 2
+    assert.ok(Math.abs(1 - sum) < 0.001)
+  }
+})
+test('front and back stay bounded and preserve tilt with both new wraps', () => {
+  const layers = [...initialBouquet(), layer('holder', 3), layer('holder', 4)]
+  layers.at(-1).pitch = 0.43
+  for (let i = 0; i < 80; i++) {
+    const j = i % layers.length,
+      front = i % 3 !== 0
+    stack(layers, j, front)
+    const ranks = layers.map((l) => l.order ?? 0)
+    assert.ok(ranks.every((x) => Math.abs(x) <= limit))
+    assert.equal(ranks[j], front ? Math.max(...ranks) : Math.min(...ranks))
+    assert.equal(ranks.filter((x) => x === ranks[j]).length, 1)
+  }
+  assert.deepEqual(decodeLayers(encodeLayers(layers)).slice(-2), layers.slice(-2))
 })

@@ -16,7 +16,11 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 
 Select **Create** (sparkles) and describe a flower in English. Try “a golden flower with orbiting stars shooting by and a fiery glow,” “a cascade of lilac wisteria with silver tips,” or “an icy crystal lotus in a galaxy of falling snow.” **Edit description** lets you grow it again.
 
-AI flower design runs MiniLM locally in a worker. The first use fetches the 23 MB model and shared ONNX runtime. Calyx compares the description with 41 botanical profiles and seven visual themes. It blends measurements from nearby profiles, applies explicit details like petal counts and pigments, and generates the 3D point cloud. Orbiting stars, comets, fire, snow, fireflies, hearts and galaxies are animated in the scene. Unfamiliar forms are approximations. The system cannot synthesize arbitrary objects or new effects. A smaller rule-based generator works if AI is off or unavailable. Saved scenes include the generated measurements so recipients can skip inference.
+**Use a plant photo** suggests three possible matches and samples colors from the subject. Pick a suggestion, adjust its swatches or edit the description, then select **Grow design**. Calyx grows a new interactive interpretation and saves the recipe. A single photo can give ambiguous results, especially for mixed bouquets. Use **Import image** for a relief that preserves the original pixels.
+
+The AI runs on your device with no account, API key or Calyx usage quota. The first use downloads MiniLM (23 MB) for descriptions or CLIP (89 MB) for vision, plus a shared runtime. The original photo stays local. A shared design link contains the editable description and measurements.
+
+MiniLM compares descriptions with 42 bloom profiles, 11 plant structures, 10 shape traits and seven visual themes. It blends measurements independently and honors explicit choices such as petal counts. Try “a reed and cattail with fireflies”, “two twisting vines with an orchid” or “a spiral of thin amber petals”. The geometry and animated effects are procedural, so unfamiliar species and fantasy descriptions are approximations. A smaller rule-based generator works when AI is off or unavailable.
 
 Choose the **envelope** to add a greeting, name, message of up to 300 characters and signature. Replace “For” with your own words or clear it. Save a PNG, keep the interactive gift in the gallery or copy its link. Compatible devices also offer system sharing.
 
@@ -25,8 +29,8 @@ Select the **crossed-out eye** or press **H** to hide controls. The pointer stay
 ## Build a bouquet or collage
 
 1. Open **Arrange** (flower icon). Start with the sample arrangement, a generated flower or the current image. **Clear** starts a blank canvas.
-2. Choose flowers or saved gallery models. Add a vase, tussy-mussy, ribbon or charm under **Decor**. **Cards** offers five borders and five typefaces with custom ink, paper, trim, size and text. Use up to 16 items. Adding a saved arrangement inserts its individual layers.
-3. Pick a numbered item below the preview, drag to place it and set its size, angle and depth. **Fine position** adds tilt and precise placement. **Turn view** previews other angles. Tap again to return to the front. You can duplicate, delete or undo changes.
+2. Choose flowers or saved gallery models. Add a vase, tussy-mussy, ribbon or charm under **Decor**. Wraps include brown kraft paper and clear cellophane. **Cards** offers five borders and five typefaces with custom ink, paper, trim, size and text. Use up to 16 items. Adding a saved arrangement inserts its individual layers.
+3. Click or tap an item in the scene, drag to place it, and pull a corner to resize. Double-tap or Alt-click to cycle through overlapping pieces. On desktop, drag new items from the tray onto the canvas. Use **Bring to front** or **Send to back** (keyboard shortcuts ] and [) for stacking. Items without a stack order intersect naturally in 3D. The numbered strip also selects hidden pieces. **Fine position** adds tilt and precise placement. **Turn view** previews other angles. Tap again to return to the front. You can duplicate, delete or undo changes.
 4. Select **View in 3D** to rotate, adjust, export or save the editable composition, or **Send** to add a note. Recipients can open the enclosed cards at full size.
 
 Anyone with a link can read the note, card text, custom ASCII characters and flower descriptions. They are included in the URL fragment, visible in history and to the app you send it through. Calyx keeps no server-side copy. Deleting a gallery entry does not revoke links. Imported photos and arrangements containing them stay in the local gallery and can be sent as PNGs. No source photos are embedded in links.
@@ -98,7 +102,8 @@ Typography is Cormorant Garamond, Manrope, Dancing Script and Great Vibes via Fo
 ## AI and studio sources
 
 - `src/bloom.worker.ts` uses [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) with [Xenova's quantized ONNX conversion and vocabulary](https://huggingface.co/Xenova/all-MiniLM-L6-v2) under Apache 2.0. Model SHA-256 is `afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1`.
-- `src/botany.json` and `src/themes.json` contain the references. Append new profiles to preserve saved indexes. With NumPy and ONNX Runtime installed, run `python scripts/encode.py` to rebuild `src/botany.bin`. This is only needed after changing the references.
+- `src/vision.worker.ts` uses [OpenAI CLIP](https://github.com/openai/CLIP) via [Xenova's ViT-B/32 conversion](https://huggingface.co/Xenova/clip-vit-base-patch32) with the [MIT license](public/licenses/CLIP.txt). Vision ONNX SHA-256 is `583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299`. Rebuild `src/vision.bin` after label or collection image changes with `python scripts/vision.py tokenizer.json text_model_quantized.onnx` using the matching Xenova files, NumPy, Pillow, tokenizers and ONNX Runtime.
+- `src/botany.json`, `src/structures.json`, `src/traits.json` and `src/themes.json` contain the references. Append new profiles to preserve saved indexes. With NumPy and ONNX Runtime installed, run `python scripts/encode.py` to rebuild `src/botany.bin`. This is only needed after changing the references.
 - `src/magic.ts` supplies time-driven particle effects. `src/studio.ts`, `src/assembly.ts` and `src/ornaments.ts` build and edit the arrangement. `src/arrangement.ts` uses fflate to pack and validate link data.
 
 ## Background removal credits

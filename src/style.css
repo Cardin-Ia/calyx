@@ -1442,11 +1442,12 @@ main:has(#gift[hidden]) #gift-clean {
   display: inline-block;
 }
 .wordmark small {
-  font:
-    500 10px/1.2 'Manrope Variable',
-    sans-serif;
+  font: 500 13px/1.1 var(--serif);
   position: absolute;
-  left: 1px;
+  width: max-content;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
   top: calc(100% + 4px);
   color: #d6c8d4aa;
   letter-spacing: 0.04em;
@@ -1494,7 +1495,7 @@ main:has(#gift[hidden]) #gift-clean {
 }
 @media (max-width: 760px) {
   .wordmark small {
-    font-size: 8.5px;
+    font-size: 10.5px;
   }
   #arrange {
     width: 30px;
@@ -1521,7 +1522,8 @@ main:has(#gift[hidden]) #gift-clean {
 }
 @media (max-width: 620px) and (orientation: landscape) {
   .wordmark small {
-    display: none;
+    top: 100%;
+    font-size: 9px;
   }
 }
 #gift #read-cards {
@@ -1572,4 +1574,55 @@ main:has(#gift[hidden]) #gift-clean {
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
+}
+.reference-row,
+#suggestions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#suggestions {
+  margin-bottom: 12px;
+}
+#suggestions button,
+#choose-plant {
+  border: var(--line);
+  border-radius: 22px;
+  color: var(--pink);
+  padding: 8px 12px;
+  gap: 9px;
+  font-size: 13px;
+}
+#suggestions button:hover,
+#choose-plant:hover {
+  background: #ffffff12;
+}
+#preview-plant {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+}
+#designer #plant-help {
+  margin: 9px 0;
+}
+#swatches {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+#swatches label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  text-transform: capitalize;
+  margin: 0 0 12px;
+}
+#swatches input {
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  border: 0;
+  background: none;
 }

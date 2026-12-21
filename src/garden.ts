@@ -1,3 +1,4 @@
+import { growPlant } from './plant'
 import { design, type Design } from './design'
 import { CubicBezierCurve3 } from 'three'
 import { Cloud, rgb, v, frame, abs, sat, pow, sin, cos, PI, tau, sqrt, smooth, type V } from './particles'
@@ -245,9 +246,9 @@ class Garden extends Cloud {
       }
     }
   }
-  spider(p: V, axis: V, r: number) {
+  spider(p: V, axis: V, r: number, pigment = 0xff3b25) {
     const { n, ray } = frame(axis),
-      red = rgb(0xff3b25)
+      red = rgb(pigment)
     for (let k = 0; k < 8; k++) {
       const a = (k * tau) / 8,
         d = ray(a),
@@ -721,6 +722,7 @@ class Garden extends Cloud {
             d.depth * t ** 1.72 * (1 - 0.41 * f) +
             f * 0.64 * t +
             d.curl * (b * 0.54 - t ** 5 * 0.42) +
+            (d.pendulous ? -0.59 * t * t : 0) +
             bend * t +
             b * fold +
             ripple
@@ -737,6 +739,7 @@ class Garden extends Cloud {
               r *
                 length *
                 (s * w +
+                  d.spiral * 0.44 * t * b +
                   bend * b * 0.61 +
                   (kind === 'plumeria' || kind === 'rose' || kind === 'gardenia' ? 0.27 * b : 0)),
             )
@@ -821,7 +824,15 @@ class Garden extends Cloud {
       g.lily(p, axis, r, phase)
       return s
     }
-    if (d) {
+    if (d?.growth) {
+      growPlant(this, d)
+      if (d.growth.mix)
+        this.imagined({ ...d, species: d.floral }, v(-0.24, 0.45, 1.16), v(-0.23, 0.42, 1), 1.87)
+    } else if (d?.species === 'spider lily') {
+      const p = v(-0.22, 1, 0)
+      stalk(p)
+      this.spider(p, v(-0.23, 0.5, 1), 2.45, d.base)
+    } else if (d) {
       if (
         d.neural &&
         [

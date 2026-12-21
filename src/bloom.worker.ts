@@ -12,6 +12,8 @@ import vocabulary from './mini-vocab.txt?raw'
 import weights from './mini.onnx?url'
 import references from './botany.bin?url'
 import profiles from './botany.json'
+import traits from './traits.json'
+import structures from './structures.json'
 import themes from './themes.json'
 
 const vocab = new Map(vocabulary.split(/\r?\n/).map((word, i) => [word, i]))
@@ -55,7 +57,7 @@ self.onmessage = async ({ data }: MessageEvent<string>) => {
         .then((r) => r.arrayBuffer())
         .then((b) => new Float32Array(b)),
     ])
-    const ids = tokens(data)
+    const ids = tokens(data.replace(/#[a-f0-9]{6}/gi, ''))
     const tensor = (a: number[]) => new Tensor('int64', BigInt64Array.from(a, BigInt), [1, a.length])
     const outputs = await model.run({
       input_ids: tensor(ids),
@@ -111,7 +113,36 @@ self.onmessage = async ({ data }: MessageEvent<string>) => {
     themes.forEach((_, i) => {
       if (similarity(profiles.length + i) > 0.62) fx |= 1 << i
     })
-    self.postMessage([best.id, ...shape.map((x) => Number(x.toFixed(3))), fx])
+    let habit = 0
+    let threshold = Math.max(0.37, best.score + 0.015)
+    if (!best.literal)
+      structures.forEach((_, i) => {
+        const score = similarity(profiles.length + themes.length + i)
+        if (score > threshold) {
+          habit = i + 1
+          threshold = score
+        }
+      })
+    // A weak match is a blend, not a species identification.
+    if (!best.literal && !habit && best.score < 0.5) habit = structures.length + 1
+    // Regress each shape property independently. A novel plant can be
+    // simultaneously needle-thin, deeply cupped and ruffled.
+    const traitsAt = profiles.length + themes.length + structures.length
+    const strengths = Object.fromEntries(
+      traits.map(([name], i) => [name, Math.max(0, Math.min(1, (similarity(traitsAt + i) - 0.38) * 3.1))]),
+    )
+    const pull = (i: number, target: number, amount: number) => (shape[i] += (target - shape[i]) * amount)
+    pull(3, 1.06, strengths.spikes)
+    pull(3, 0.25, strengths.rounded)
+    pull(6, 0.11, strengths.folds)
+    pull(2, 1.08, strengths.cup)
+    pull(2, 0.04, strengths.flat)
+    pull(7, 0.68, strengths.curl)
+    pull(5, 0.34, strengths.rays)
+    pull(5, 1.55, strengths.broad)
+    pull(1, 5.5, strengths.full)
+    const twist = Number(strengths.spiral.toFixed(3))
+    self.postMessage([best.id, ...shape.map((x) => Number(x.toFixed(3))), fx, habit, twist])
   } catch {
     self.postMessage(null)
   }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { generate, grow } from './garden'
 import { Cloud, v } from './particles'
 import type { Stage } from './light'
-import type { Layer } from './arrangement'
+import { limit, type Layer } from './arrangement'
 import { restoreCutout, sculpt } from './photo'
 import { magic } from './magic'
 import { ornament } from './ornaments'
@@ -21,6 +21,28 @@ export function dispose(root: T.Object3D, shared: T.Material | T.Material[]) {
   root.removeFromParent()
 }
 export function place(obj: T.Object3D, l: Layer) {
+  // Reserve independent depth ranges for explicitly stacked layers. Unordered
+  // pieces still intersect in real 3D, including flowers inside a vase.
+  const order = l.order ?? 0
+  if (obj.userData.order !== order) {
+    obj.userData.order = order
+    const slots = 2 * limit + 1
+    obj.traverse((node) => {
+      if (!(node instanceof T.Mesh || node instanceof T.Points)) return
+      node.renderOrder =
+        limit +
+        1 +
+        order +
+        (node instanceof T.Points && node !== obj
+          ? 0.5
+          : node instanceof T.Mesh && node.material.transparent
+            ? 0.25
+            : 0)
+      node.onBeforeRender = (renderer: T.WebGLRenderer) =>
+        renderer.getContext().depthRange((limit - order) / slots, (limit - order + 1) / slots)
+      node.onAfterRender = (renderer: T.WebGLRenderer) => renderer.getContext().depthRange(0, 1)
+    })
+  }
   obj.position.set(l.x, l.y, l.z)
   obj.rotation.set(l.pitch ?? 0, l.yaw ?? 0, (l.angle * Math.PI) / 180, 'ZYX')
   obj.scale.set(l.scale, l.scale, l.scale * (l.depth ?? 1))
@@ -65,7 +87,7 @@ export async function makeObject(l: Layer, stage: Stage, editor = false): Promis
       : l.prompt
         ? generate(l.prompt, l.shape)
         : grow(l.style)
-    object = new T.Points(sample(source, l, editor ? 112000 : 185000), stage.cloud.material)
+    object = new T.Points(sample(source, l, editor ? 165000 : 240000), stage.cloud.material)
     if (l.prompt) magic(object, stage, l.prompt, l.shape)
   } else object = ornament(l)
   place(object, l)

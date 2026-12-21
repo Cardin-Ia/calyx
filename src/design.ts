@@ -1,3 +1,5 @@
+import { plan } from './plan.ts'
+import structures from './structures.json' with { type: 'json' }
 import flowers from './botany.json' with { type: 'json' }
 // English descriptions map to a small botanical vocabulary. Each profile
 // sets petals, whorls, cup height, tip sharpness, disk radius and pigments.
@@ -74,7 +76,7 @@ const colors: Record<string, number> = {
   lime: 0xb1f54a,
 }
 export function validateShape(value: unknown): number[] | undefined {
-  if (!Array.isArray(value) || ![9, 10].includes(value.length) || !Number.isInteger(value[0])) return
+  if (!Array.isArray(value) || ![9, 10, 11, 12].includes(value.length) || !Number.isInteger(value[0])) return
   const bounds = [
     [0, flowers.length - 1],
     [3, 60],
@@ -86,7 +88,10 @@ export function validateShape(value: unknown): number[] | undefined {
     [0, 0.14],
     [0, 0.75],
     [0, 127],
+    [0, structures.length + 1],
+    [0, 1],
   ]
+  if (value.length >= 11 && !Number.isInteger(value[10])) return
   return value.every((x, i) => Number.isFinite(x) && x >= bounds[i][0] && x <= bounds[i][1])
     ? value
     : undefined
@@ -115,6 +120,9 @@ export function design(prompt: string, shape?: number[]) {
     .replace(/\bdaisies\b/g, 'daisy')
     .replace(/\blilies\b/g, 'lily')
     .replace(/\bpeonies\b/g, 'peony')
+    .replace(/\bcactuses\b/g, 'cacti')
+  const free = shape?.[10] === structures.length + 1
+  const growth = plan(text, free ? 0 : shape?.[10])
   const family = shape ? flowers[shape[0]] : undefined
   const species = family
     ? String(family[0]).toLowerCase()
@@ -186,7 +194,12 @@ export function design(prompt: string, shape?: number[]) {
     fx,
     neural: !!shape,
     seed,
-    species,
+    species: growth?.name ?? (free ? 'imagined bloom' : species),
+    floral: species,
+    growth,
+    dyed: palette.length > 0,
+    spiral: /spiral|swirl|pinwheel|twist|vortex/.test(text) ? 1 : (shape?.[11] ?? 0),
+    pendulous: /droop|weeping|wilt|downturned/.test(text),
     petals: Math.min(60, Math.max(3, petals || count)),
     layers: Math.min(
       6,

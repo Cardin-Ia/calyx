@@ -8,7 +8,7 @@ export const styles = {
   flower: [] as string[],
   photo: [] as string[],
   vase: ['Porcelain', 'Fluted glass', 'Amphora'],
-  holder: ['Gilded lace', 'Victorian silver', 'Pleated paper'],
+  holder: ['Gilded lace', 'Victorian silver', 'Pleated paper', 'Brown kraft paper', 'Clear cellophane'],
   ribbon: ['Satin bow', 'Velvet tails', 'Double bow'],
   card: ['Botanical', 'Gilt frame', 'Hearts', 'Constellation', 'Plain'],
   charm: ['Heart', 'Star', 'Pearl strand'],
@@ -35,6 +35,7 @@ export type Layer = {
   color: string
   prompt?: string
   shape?: number[]
+  order?: number
   pitch?: number
   yaw?: number
   hue?: number
@@ -53,11 +54,11 @@ export function layer(kind: Kind, style = 0): Layer {
     case 'photo':
       return { ...result, y: 0.78, scale: 0.71 }
     case 'vase':
-      return { ...result, y: -2.38, color: ['#90c7ba', '#9ebcea', '#ecaaa0'][style] }
+      return { ...result, y: -2.38, color: ['#418d89', '#9ebcea', '#ecaaa0'][style] }
     case 'holder':
-      return { ...result, y: -2.25, color: ['#e6b96e', '#b0b7ce', '#edb9cb'][style] }
+      return { ...result, y: -2.25, color: ['#e6b96e', '#b0b7ce', '#edb9cb', '#c9935d', '#d9f4ff'][style] }
     case 'ribbon':
-      return { ...result, y: -1.53, z: 1.25, color: '#df5078' }
+      return { ...result, y: -1.53, z: 1.25, color: '#b43257' }
     case 'card':
       return {
         ...result,
@@ -121,6 +122,7 @@ export function encodeLayers(items: Layer[]) {
     l.accent,
     l.font,
     l.fontSize,
+    l.order,
   ])
   return btoa(String.fromCharCode(...deflateSync(strToU8(JSON.stringify(raw)))))
     .replaceAll('+', '-')
@@ -164,6 +166,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         accent,
         font,
         fontSize,
+        order,
       ] = row
       if (
         typeof kind !== 'string' ||
@@ -180,6 +183,8 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
       )
         throw Error()
       const l = layer(kind as Kind, style)
+      if (order) l.order = Math.trunc(number(order, -limit, limit))
+      if (pitch) l.pitch = number(pitch, -2, 2)
       l.x = number(x, -4, 4)
       l.y = number(y, -4, 4)
       l.z = number(z, -3, 3)
@@ -208,4 +213,13 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
   } catch {
     return
   }
+}
+
+// Collapse gaps to keep stacking bounded even after repeated edits.
+export function stack(items: Layer[], index: number, front: boolean) {
+  const rest = items.filter((_, i) => i !== index)
+  const levels = [...new Set([0, ...rest.map((l) => l.order ?? 0)])].sort((a, b) => a - b)
+  const mid = levels.indexOf(0)
+  for (const l of rest) if (l.order) l.order = levels.indexOf(l.order) - mid
+  items[index].order = front ? levels.length - mid : -mid - 1
 }

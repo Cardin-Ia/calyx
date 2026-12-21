@@ -29,6 +29,8 @@ vectors = []
 groups = [[name + ' flower', description, name + ' flower, ' + description]
           for name, description, *_ in json.loads((src / 'botany.json').read_text())]
 groups.extend(row[1:] for row in json.loads((src / 'themes.json').read_text()))
+groups.extend(row[1:] for row in json.loads((src / 'structures.json').read_text()))
+groups.extend(row[1:] for row in json.loads((src / 'traits.json').read_text()))
 for group in groups:
     for text in group:
         ids = np.array([list(encode(text))], dtype=np.int64)

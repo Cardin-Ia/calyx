@@ -45,6 +45,7 @@ import {
   Undo2,
 } from 'lucide'
 import { Vector2, type BufferGeometry } from 'three'
+import { recognize } from './reference'
 import { infer } from './infer'
 import { validateShape, design } from './design'
 import { grow, exhibits, generate, designedId } from './garden'
@@ -848,19 +849,43 @@ function designName(prompt: string, shape?: number[]) {
   const name = design(prompt, shape).species
   return name[0].toUpperCase() + name.slice(1)
 }
+function swatches() {
+  const tray = el('swatches')
+  tray.replaceChildren()
+  for (const match of description.value.matchAll(/#[0-9a-f]{6}\b/gi)) {
+    const key = document.createElement('input')
+    key.type = 'color'
+    key.value = match[0]
+    const pos = match.index
+    const caption = description.value
+      .slice(pos + 7)
+      .trim()
+      .split(' ')[0]
+    const label = document.createElement('label')
+    label.append(key, ['petals', 'leaves', 'center', 'seed'].includes(caption) ? caption : 'Color')
+    key.oninput = () => {
+      const s = description.value
+      description.value = s.slice(0, pos) + key.value + s.slice(pos + 7)
+    }
+    tray.append(label)
+  }
+}
 function summarize() {
+  swatches()
   const text = description.value.trim()
   const d = design(text)
   el('recipe').textContent = input('ai').checked
     ? 'Add effects like fire, comets, orbiting stars, frost, hearts, galaxies or fireflies.'
-    : text
-      ? [
-          designName(text),
-          d.petals + ' petals per layer',
-          d.layers + ' layer' + (d.layers > 1 ? 's' : ''),
-          d.cluster ? '3 blooms' : '1 bloom',
-        ].join(' · ')
-      : 'Built on this device from recognized words. Try an example above.'
+    : d.growth
+      ? designName(text)
+      : text
+        ? [
+            designName(text),
+            d.petals + ' petals per layer',
+            d.layers + ' layer' + (d.layers > 1 ? 's' : ''),
+            d.cluster ? '3 blooms' : '1 bloom',
+          ].join(' · ')
+        : 'Built on this device from recognized words. Try an example above.'
   input('generate').disabled = !text
 }
 input('ai').onchange = summarize
@@ -874,7 +899,61 @@ el('ideas')
         summarize()
       }),
   )
+const reference = input('reference'),
+  preview = el('preview-plant') as HTMLCanvasElement
+const photoHelp = el('plant-help').textContent
+const promptBusy = (busy: boolean) => {
+  description.disabled =
+    input('generate').disabled =
+    input('ai').disabled =
+    input('choose-plant').disabled =
+      busy
+  el('ideas').inert = el('suggestions').inert = busy
+}
+el('choose-plant').onclick = () => reference.click()
+reference.onchange = async () => {
+  const file = reference.files?.[0]
+  if (!file || request) return
+  reference.value = ''
+  const controller = (request = new AbortController())
+  const notify = (s: string) => (el('plant-help').textContent = s)
+  promptBusy(true)
+  el('suggestions').replaceChildren()
+  preview.hidden = true
+  notify('Reading photo…')
+  try {
+    const { recipes, matched } = await recognize(file, controller.signal, preview, notify)
+    if (controller.signal.aborted) return
+    preview.hidden = false
+    description.value = recipes[0]
+    for (const text of recipes) {
+      const b = document.createElement('button')
+      b.textContent = text.split(/ with | and /)[0]
+      b.onclick = () => {
+        description.value = text
+        summarize()
+      }
+      el('suggestions').append(b)
+    }
+    notify(
+      matched
+        ? 'Check the suggested plant and colors. Edit the description or try another match.'
+        : 'Vision unavailable. I sampled colors from your photo. Type the plant name below.',
+    )
+  } catch {
+    if (!controller.signal.aborted) notify('Could not read this photo. Try a clear PNG, JPEG or WebP.')
+  } finally {
+    if (request === controller) {
+      request = undefined
+      promptBusy(false)
+      summarize()
+    }
+  }
+}
 el('create').onclick = el('revise').onclick = () => {
+  preview.hidden = true
+  el('suggestions').replaceChildren()
+  el('plant-help').textContent = photoHelp
   description.value = promptText ?? ''
   summarize()
   designer.showModal()
@@ -883,6 +962,7 @@ let request: AbortController | undefined
 designer.onclose = () => {
   request?.abort()
   request = undefined
+  promptBusy(false)
 }
 el('generate').onclick = async () => {
   const text = description.value.trim()
@@ -890,8 +970,7 @@ el('generate').onclick = async () => {
   let shape: number[] | undefined
   if (input('ai').checked) {
     const controller = (request = new AbortController())
-    description.disabled = input('generate').disabled = input('ai').disabled = true
-    el('ideas').inert = true
+    promptBusy(true)
     el('recipe').textContent = 'Interpreting your description with MiniLM…'
     try {
       shape = validateShape(await infer(text, controller.signal))
@@ -900,8 +979,10 @@ el('generate').onclick = async () => {
       if (controller.signal.aborted) return
       status('AI unavailable. Used the local rule-based generator.', 4500)
     } finally {
-      description.disabled = input('generate').disabled = input('ai').disabled = false
-      el('ideas').inert = false
+      if (request === controller) {
+        promptBusy(false)
+        request = undefined
+      }
     }
     if (controller.signal.aborted || !designer.open) return
   }

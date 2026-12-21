@@ -3,6 +3,7 @@ import { exhibits } from './garden'
 import { design } from './design'
 import { listScenes, type Scene } from './gallery'
 import {
+  stack,
   initialBouquet,
   fromGallery,
   layer,
@@ -14,6 +15,7 @@ import {
   type Kind,
 } from './arrangement'
 import { makeObject, place, dispose, emptyGeometry } from './assembly'
+import { bounds, pick } from './selection'
 import { ornament } from './ornaments'
 import type { Object3D } from 'three'
 
@@ -21,6 +23,22 @@ const el = (id: string) => document.getElementById(id)!
 const field = (id: string) => el(id) as HTMLInputElement
 const studio = el('studio') as HTMLDialogElement
 const canvas = el('work') as HTMLCanvasElement
+const box = el('selection')
+const clamp = (n: number) => Number(Math.min(4, Math.max(-4, n)).toFixed(3))
+let drop: { x: number; y: number } | undefined
+function outline() {
+  const obj = objects[selected]
+  box.hidden = turn || !obj
+  if (box.hidden) return
+  const { x, y, right, bottom } = bounds(obj, stage.camera, canvas.clientWidth)
+  box.hidden = right <= x || bottom <= y
+  Object.assign(box.style, {
+    left: canvas.offsetLeft + x + 'px',
+    top: canvas.offsetTop + y + 'px',
+    width: right - x + 'px',
+    height: bottom - y + 'px',
+  })
+}
 const strip = el('layer-strip')
 const tray = el('tray')
 const tabs = studio.querySelectorAll<HTMLButtonElement>('[data-tab]')
@@ -62,6 +80,7 @@ function render() {
   if (w < 2) return
   if (canvas.width !== w || canvas.height !== w) stage.resize(w, w, 1, 9.6)
   stage.render()
+  outline()
 }
 new ResizeObserver(render).observe(canvas)
 function refresh() {
@@ -76,7 +95,13 @@ function refresh() {
     }
     strip.append(b)
   })
-  strip.children[selected]?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  const chosen = strip.children[selected] as HTMLElement
+  if (chosen)
+    strip.scrollLeft +=
+      chosen.getBoundingClientRect().left -
+      strip.getBoundingClientRect().left +
+      (chosen.offsetWidth - strip.clientWidth) / 2
+  outline()
   const l = items[selected]
   el('inspector').hidden = !l
   wait(busy)
@@ -99,7 +124,7 @@ function refresh() {
 function resetTurn() {
   turn = false
   el('turn').setAttribute('aria-pressed', 'false')
-  el('studio-help').textContent = 'Drag the selected item to place it.'
+  el('studio-help').textContent = 'Drag an item to move it. Pull a corner to resize.'
   stage.cloud.rotation.set(0, 0, 0)
 }
 function discard() {
@@ -113,6 +138,14 @@ async function add(incoming: Layer[], record = true, pick = items.length + incom
   if (incoming.length + items.length > limit) {
     notice('Up to ' + limit + ' items. Remove an item first.')
     return
+  }
+  if (drop && incoming.length) {
+    const dx = drop.x - incoming[0].x,
+      dy = drop.y - incoming[0].y
+    for (const l of incoming) {
+      l.x = clamp(l.x + dx)
+      l.y = clamp(l.y + dy)
+    }
   }
   const token = session
   wait(true)
@@ -151,10 +184,17 @@ function offer(label: string, action: () => void, image?: string) {
   b.title = label
   if (image) {
     const img = document.createElement('img')
+    img.draggable = false
     img.src = image
     img.alt = ''
     b.prepend(img)
   }
+  b.draggable = true
+  b.ondragstart = (e) => {
+    dragAction = action
+    e.dataTransfer?.setData('text/plain', label)
+  }
+  b.ondragend = () => (dragAction = undefined)
   b.onclick = action
   tray.append(b)
 }
@@ -185,7 +225,13 @@ function category(tab: string) {
   } else {
     const kinds: Kind[] = tab === 'card' ? ['card'] : ['vase', 'holder', 'ribbon', 'charm']
     for (const kind of kinds)
-      styles[kind].forEach((style, i) => offer(style + ' · ' + typeNames[kind], () => add([layer(kind, i)])))
+      styles[kind].forEach((style, i) =>
+        offer(
+          style + ' · ' + typeNames[kind],
+          () => add([layer(kind, i)]),
+          kind === 'card' ? undefined : './decor/' + kind + i + '.webp',
+        ),
+      )
   }
 }
 tabs.forEach((b) => (b.onclick = () => category(b.dataset.tab!)))
@@ -218,7 +264,15 @@ for (const key of keys)
   bind('piece-' + key, (l, x) => {
     l[key === 'size' ? 'scale' : key === 'depth' ? 'z' : key] = Number(x)
   })
-bind('style-layer', (l, x) => (l.style = Number(x)), true)
+bind(
+  'style-layer',
+  (l, x) => {
+    const standard = l.color === layer(l.kind, l.style).color
+    l.style = Number(x)
+    if (standard && l.kind !== 'card') field('dye').value = l.color = layer(l.kind, l.style).color
+  },
+  true,
+)
 bind('dye', (l, x) => (l.color = x), true)
 bind('ink', (l, x) => (l.ink = x), true)
 bind('trim', (l, x) => (l.accent = x), true)
@@ -253,7 +307,30 @@ el('undo-layer').onclick = () => {
   discard()
   void add(prev.items, false, prev.selected)
 }
-let drag: { id: number; x: number; y: number } | undefined
+let dragAction: (() => void) | undefined
+canvas.ondragover = (e) => {
+  if (dragAction) e.preventDefault()
+}
+canvas.ondrop = (e) => {
+  if (!dragAction) return
+  e.preventDefault()
+  const r = canvas.getBoundingClientRect()
+  drop = { x: ((e.clientX - r.left) / r.width - 0.5) * 9.6, y: (0.5 - (e.clientY - r.top) / r.height) * 9.6 }
+  dragAction()
+  drop = undefined
+  dragAction = undefined
+}
+for (const id of ['front-layer', 'back-layer'])
+  el(id).onclick = () => {
+    if (!items[selected] || busy) return
+    remember()
+    stack(items, selected, id === 'front-layer')
+    objects.forEach((obj, i) => place(obj, items[i]))
+    render()
+  }
+let drag:
+  | { id: number; x: number; y: number; start: Layer; changed: boolean; anchor?: { x: number; y: number } }
+  | undefined
 el('turn').onclick = () => {
   if (turn) resetTurn()
   else {
@@ -263,26 +340,78 @@ el('turn').onclick = () => {
   }
   render()
 }
-canvas.onpointerdown = (e) => {
-  if (busy || selected < 0 || drag) return
-  if (!turn) remember()
+let lastTap: { time: number; x: number; y: number } | undefined
+canvas.onpointerdown = box.onpointerdown = (e: PointerEvent) => {
+  if (busy || drag || !items.length || e.button !== 0) return
+  const rect = canvas.getBoundingClientRect(),
+    corner = (e.target as HTMLElement).dataset.corner
+  if (!turn && !corner) {
+    const hits = pick(
+      objects,
+      stage.camera,
+      (e.clientX - rect.left) / rect.width,
+      (e.clientY - rect.top) / rect.height,
+      e.pointerType === 'touch',
+    )
+    const repeat =
+      lastTap &&
+      e.timeStamp - lastTap.time < 420 &&
+      Math.hypot(lastTap.x - e.clientX, lastTap.y - e.clientY) < 7
+    lastTap = { time: e.timeStamp, x: e.clientX, y: e.clientY }
+    const k =
+      (e.altKey || repeat) && hits.length ? (hits.findIndex((h) => h.i === selected) + 1) % hits.length : 0
+    selected = hits[k]?.i ?? -1
+
+    refresh()
+    if (selected < 0) return
+  }
+  e.preventDefault()
   canvas.setPointerCapture(e.pointerId)
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  const b = box.getBoundingClientRect()
+  drag = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    start: { ...items[selected] },
+    changed: false,
+    anchor: corner
+      ? { x: corner.endsWith('e') ? b.left : b.right, y: corner.startsWith('s') ? b.top : b.bottom }
+      : undefined,
+  }
 }
 canvas.onpointermove = (e) => {
-  if (busy || !drag || drag.id !== e.pointerId || !items[selected]) return
+  if (busy || !drag || drag.id !== e.pointerId) return
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y
-  drag.x = e.clientX
-  drag.y = e.clientY
+  if (!drag.changed && Math.hypot(dx, dy) < 2) return
   if (turn) {
     stage.cloud.rotation.y += dx * 0.012
     stage.cloud.rotation.x += dy * 0.012
+    drag.x = e.clientX
+    drag.y = e.clientY
   } else {
     const l = items[selected]
+    if (!l) return
+    if (!drag.changed) remember()
+    lastTap = undefined
+    drag.changed = true
+    const { anchor, start } = drag
     const units = (9.6 * (1 - l.z / 20)) / canvas.clientWidth
-    l.x = Number(Math.max(-4, Math.min(4, l.x + dx * units)).toFixed(3))
-    l.y = Number(Math.max(-4, Math.min(4, l.y - dy * units)).toFixed(3))
+    if (anchor) {
+      const x = drag.x - anchor.x,
+        y = drag.y - anchor.y
+      const ratio = 1 + (x * dx + y * dy) / Math.max(1, x * x + y * y)
+      l.scale = Number(Math.min(2, Math.max(0.12, start.scale * ratio)).toFixed(3))
+      const r = canvas.getBoundingClientRect()
+      const ax = (anchor.x - r.left - r.width / 2) * units,
+        ay = (r.top + r.height / 2 - anchor.y) * units
+      l.x = clamp(ax + ((start.x - ax) * l.scale) / start.scale)
+      l.y = clamp(ay + ((start.y - ay) * l.scale) / start.scale)
+      field('piece-size').value = String(l.scale)
+    } else {
+      l.x = clamp(start.x + dx * units)
+      l.y = clamp(start.y - dy * units)
+    }
     field('piece-x').value = String(l.x)
     field('piece-y').value = String(l.y)
     place(objects[selected], l)
@@ -290,6 +419,31 @@ canvas.onpointermove = (e) => {
   render()
 }
 canvas.onlostpointercapture = () => (drag = undefined)
+studio.addEventListener('keydown', (e) => {
+  if (
+    busy ||
+    drag ||
+    e.target instanceof HTMLTextAreaElement ||
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLSelectElement
+  )
+    return
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    el('undo-layer').click()
+    return
+  }
+  if (!items[selected] || turn) return
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault()
+    el('remove-layer').click()
+    return
+  }
+  if (e.key === '[' || e.key === ']') {
+    e.preventDefault()
+    el(e.key === '[' ? 'back-layer' : 'front-layer').click()
+  }
+})
 async function apply(send: boolean) {
   if (!items.length || busy) return
   wait(true)
@@ -309,6 +463,7 @@ el('send-studio').onclick = () => apply(true)
 studio.onclose = () => {
   session++
   drag = undefined
+  lastTap = undefined
   gallery = []
   history.length = 0
   discard()
