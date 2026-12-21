@@ -192,3 +192,16 @@ test('an unknown glowing subject is reported, not turned into a plant', () => {
   assert.equal(planScene('a golden flower with orbiting stars and a fiery glow').skipped.length, 0)
   assert.equal(planScene('a rose with glowing embers').skipped.length, 0)
 })
+test('repeats can form a ring hanging from a parent', () => {
+  const { recipe } = validateRecipe({ v: 1, units: 'calyx', seed: 1, title: 't', nodes: [
+    { id: 'bell', kind: 'part', at: [0, 2, 0], part: { shape: 'shell', material: 'glow', height: 2 } },
+    { id: 'tentacle', kind: 'part', parent: 'bell', at: [0, -1, 0], count: 8, arrange: 'ring', spread: 0.7, part: { shape: 'sweep', material: 'glow', path: [[0, 0, 0], [0, -2, 0]] } },
+  ] })
+  const [bell, ...ring] = compileRecipe(recipe, { frame: false })
+  assert.equal(ring.length, 8)
+  for (const t of ring) {
+    assert.ok(Math.abs(t.y - (bell.y - 1)) < 0.1, 'hangs from the bell')
+    assert.ok(Math.abs(Math.hypot(t.x - bell.x, t.z - bell.z) - 0.7) < 0.01, 'on the ring')
+  }
+  assert.equal(validateRecipe({ ...recipe, nodes: [{ ...recipe.nodes[0], arrange: 'spiral-of-doom' }] }).recipe.nodes[0].arrange, undefined)
+})

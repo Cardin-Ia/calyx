@@ -37,6 +37,9 @@ export type RecipeNode = {
   layer?: number
   count?: number
   spread?: number
+  // How repeats are laid out: a fan (default), a ring around the node's
+  // axis, a straight row, or a natural scatter.
+  arrange?: 'fan' | 'ring' | 'row' | 'scatter'
   color?: string
   style?: number
   prompt?: string
@@ -117,6 +120,8 @@ export function validateRecipe(raw: unknown): { recipe?: Recipe; errors: string[
     if (n.layer !== undefined) node.layer = Math.round(clamp(n.layer, -limit, limit, 0))
     if (n.count !== undefined) node.count = Math.round(clamp(n.count, 1, limits.count, 1))
     if (n.spread !== undefined) node.spread = clamp(n.spread, 0, 3, 0.6)
+    const arrange = pick(n.arrange, ['fan', 'ring', 'row', 'scatter'] as const)
+    if (arrange) node.arrange = arrange
     const color = hex(n.color)
     if (color) node.color = color
     if (n.style !== undefined && kind !== 'flower' && kind !== 'part') {
@@ -234,9 +239,10 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
     // "at" already lands near the parent itself, treat it as absolute.
     const near =
       parent && Math.hypot(x - parent.x, y - parent.y, z - parent.z) < 0.6 * Math.hypot(x, y, z)
-    if (parent && !near && (node.anchor || node.attach)) {
-      const a = anchorPoint(parent.node, node.anchor ?? 'center'),
-        b = anchorPoint(node, node.attach ?? 'base')
+    // Otherwise "at" is an offset from the parent (or from its named anchor).
+    if (parent && !near) {
+      const a = node.anchor || node.attach ? anchorPoint(parent.node, node.anchor ?? 'center') : ([0, 0, 0] as Vec3),
+        b = node.anchor || node.attach ? anchorPoint(node, node.attach ?? 'base') : ([0, 0, 0] as Vec3)
       x += parent.x + a[0] * parent.scale - b[0] * scale
       y += parent.y + a[1] * parent.scale - b[1] * scale
       z += parent.z + a[2] * parent.scale - b[2] * scale
@@ -251,14 +257,32 @@ export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {})
       l.id = n === 1 ? node.id : node.id + '-' + (k + 1)
       if (node.name) l.name = node.name
       if (node.parent) l.parent = node.parent
-      l.x = round(x + f * spread * n * 0.9 * scale, 4)
-      l.y = round(y - Math.abs(f) * spread * 0.55 * scale + (n > 1 ? (rand() - 0.5) * 0.12 : 0), 4)
-      l.z = round(z + (n > 1 ? (k % 2 ? 0.18 : -0.12) * spread + (rand() - 0.5) * 0.1 : 0), 3)
-      l.scale = round(scale, 2, 0.12)
+      const arrange = node.arrange ?? 'fan'
       const [pitch, yaw, roll] = node.rot ?? [0, 0, 0]
-      l.angle = round(roll - f * (n > 1 ? 34 * Math.min(1, spread * 1.6) : 0), 180, -180)
+      let ringYaw = 0
+      if (n > 1 && arrange === 'ring') {
+        const a = (k / n) * Math.PI * 2
+        const r = spread * scale
+        l.x = round(x + Math.cos(a) * r, 4)
+        l.y = round(y + (rand() - 0.5) * 0.06 * scale, 4)
+        l.z = round(z + Math.sin(a) * r, 3)
+        ringYaw = -a
+        l.angle = round(roll, 180, -180)
+      } else if (n > 1 && (arrange === 'row' || arrange === 'scatter')) {
+        const jitter = arrange === 'scatter' ? 1 : 0
+        l.x = round(x + f * spread * n * scale + jitter * (rand() - 0.5) * spread * scale, 4)
+        l.y = round(y + jitter * (rand() - 0.5) * spread * 0.4 * scale, 4)
+        l.z = round(z + jitter * (rand() - 0.5) * spread * scale, 3)
+        l.angle = round(roll + jitter * (rand() - 0.5) * 30, 180, -180)
+      } else {
+        l.x = round(x + f * spread * n * 0.9 * scale, 4)
+        l.y = round(y - Math.abs(f) * spread * 0.55 * scale + (n > 1 ? (rand() - 0.5) * 0.12 : 0), 4)
+        l.z = round(z + (n > 1 ? (k % 2 ? 0.18 : -0.12) * spread + (rand() - 0.5) * 0.1 : 0), 3)
+        l.angle = round(roll - f * (n > 1 ? 34 * Math.min(1, spread * 1.6) : 0), 180, -180)
+      }
+      l.scale = round(scale, 2, 0.12)
       if (pitch) l.pitch = Math.max(-2, Math.min(2, (pitch * Math.PI) / 180))
-      if (yaw) l.yaw = (yaw * Math.PI) / 180
+      if (yaw || ringYaw) l.yaw = (yaw * Math.PI) / 180 + ringYaw
       if (node.layer) l.order = node.layer
       // Models sometimes give only tip or accent colors; use them as the body color.
       const color = node.color ?? node.part?.tip ?? node.part?.accent

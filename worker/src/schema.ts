@@ -22,7 +22,7 @@ export const recipeSchema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'kind', 'name', 'parent', 'anchor', 'attach', 'at', 'rot', 'scale', 'count', 'color', 'style', 'prompt', 'part', 'text', 'layer'],
+        required: ['id', 'kind', 'name', 'parent', 'anchor', 'attach', 'at', 'rot', 'scale', 'count', 'arrange', 'spread', 'color', 'style', 'prompt', 'part', 'text', 'layer'],
         properties: {
           id: { type: 'string' },
           kind: { type: 'string', enum: [...nodeKinds] },
@@ -34,7 +34,9 @@ export const recipeSchema = {
           rot: vec,
           scale: n('number'),
           count: n('integer'),
-          color: n('string'),
+          arrange: n('string'),
+          spread: n('number'),
+          color: { type: 'string', description: 'main body hex color, e.g. #3fa9ff' },
           style: n('integer'),
           prompt: n('string'),
           text: n('string'),
@@ -100,6 +102,8 @@ Craft: aim for richness, typically 10-32 pieces. Organic forms curve: give sweep
 profiles rather than solid ellipsoids, layer translucent materials for depth, add small secondary details (veins as thin
 sweeps, eyes, highlights, textures as clusters), and vary sizes and angles so nothing looks stamped. Check the silhouette
 from the side and back before answering.
+Repeats: "count" copies a node; "arrange" lays them out as a ring around the node (tentacles, petals of a wreath, legs),
+a row, a natural scatter, or a fan (stems in a vase); "spread" is the ring radius or spacing.
 Placement: parent + anchor (base, mouth, floor, front, top, center) + attach for contact, "at" offsets [x,y,z], rot
 [pitch, yaw, roll] in degrees, scale 0.12-2, count repeats a node (max 24). Up to 32 pieces in total including repeats: use
 as many as the subject needs. Give every node a unique short lowercase id and a plain "name" the user can refer to later.

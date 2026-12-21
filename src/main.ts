@@ -7,7 +7,7 @@ import { magic } from './magic'
 import { type Layer, arrangementId } from './arrangement'
 import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
 import { planScene, applyEdit, looksLikeEdit } from './planner'
-import { compileRecipe, layersToRecipe, mergeRecipe } from './recipe'
+import { compileRecipe, layersToRecipe, mergeRecipe, type Recipe } from './recipe'
 import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
@@ -53,7 +53,7 @@ import {
 import { Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
 import { infer } from './infer'
-import { validateShape, design } from './design'
+import { validateShape, design, colors as palette } from './design'
 import { grow, exhibits, generate, designedId } from './garden'
 import { Stage } from './light'
 import { sculpt, restoreCutout } from './photo'
@@ -1109,6 +1109,19 @@ async function editScene(text: string) {
     promptBusy(false)
   }
 }
+// Pieces a model leaves uncolored take the colors named in the request, in
+// order, and glowing pieces a light cyan, never an arbitrary default.
+function paintMissing(recipe: Recipe, text: string) {
+  const named = [...text.toLowerCase().matchAll(/#[0-9a-f]{6}\b|[a-z]+/g)]
+    .map((m) => m[0])
+    .filter((w) => w.startsWith('#') || Object.hasOwn(palette, w))
+    .map((w) => (w.startsWith('#') ? w : '#' + palette[w].toString(16).padStart(6, '0')))
+  let k = 0
+  for (const n of recipe.nodes) {
+    if (n.color || n.part?.tip || n.part?.accent) continue
+    n.color = named.length ? named[Math.min(k++, named.length - 1)] : n.part?.material === 'glow' ? '#9fe6ff' : '#f2d7e6'
+  }
+}
 let corrected = '',
   lastNotes = ''
 function showNotes(notes: string) {
@@ -1140,6 +1153,7 @@ async function continueScene(text: string) {
       el('recipe').textContent = 'The AI is unavailable right now (' + reply.reason + '). Try again shortly.'
       return
     }
+    paintMissing(reply.recipe, text)
     const next = mergeRecipe(layers!, sent, reply.recipe)
     el('recipe').textContent = 'Rebuilding the changed pieces…'
     await updateAssembly(sceneGroup!, layers!, next, stage)
@@ -1176,6 +1190,7 @@ async function composeScene(text: string) {
     }
     if (controller.signal.aborted || !designer.open) return true
     if (reply.ok) {
+      paintMissing(reply.recipe, text)
       recipe = reply.recipe
       notes = reply.notes
       via = 'Designed by AI · ' + reply.provider + (reply.cached ? ' (saved)' : '')

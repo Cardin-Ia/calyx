@@ -92,7 +92,8 @@ const defaultFx: Partial<Record<string, number>> = { pond: 128, lantern: 1024, c
 function partObject(l: Layer, stage: Stage) {
   const spec = l.part!
   const object = buildPart(spec, l.color, hash(l.id ?? l.name ?? spec.shape) || 179, stage.cloud.material as T.Material)
-  const fx = spec.fx ?? defaultFx[spec.shape] ?? 0
+  // Flame flicker belongs to lanterns and candles only.
+  const fx = (spec.fx ?? defaultFx[spec.shape] ?? 0) & (spec.shape === 'lantern' || spec.shape === 'candle' ? ~0 : ~1024)
   const h = spec.height ?? 1
   enchant(object, stage, fx, {
     radius: (spec.radius ?? 1) * 2.3,
