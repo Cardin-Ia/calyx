@@ -50,11 +50,17 @@ export function parseRecipe(text: string) {
   try {
     raw = stripNulls(JSON.parse(body))
   } catch {
-    return { refused: false, recipe: undefined }
+    return { refused: false, recipe: undefined, notes: '' }
   }
   const title = (raw as { title?: unknown })?.title
-  if (title === 'refused') return { refused: true, recipe: undefined }
-  return { refused: false, recipe: validateRecipe(raw).recipe }
+  if (title === 'refused') return { refused: true, recipe: undefined, notes: '' }
+  const notes = (raw as { art_direction?: unknown })?.art_direction
+  return {
+    refused: false,
+    recipe: validateRecipe(raw).recipe,
+    // The model's own reasoning, as plain text only.
+    notes: typeof notes === 'string' ? notes.replace(/<[^>]*>/g, ' ').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600) : '',
+  }
 }
 export async function handle(request: Request, env: Env, deps: Deps = { fetch, now: Date.now }) {
   const origin = cors(request.headers.get('origin'), env)
@@ -81,18 +87,24 @@ export async function handle(request: Request, env: Env, deps: Deps = { fetch, n
   if (!origin) return reply(403, { error: 'origin' })
   if (!/^application\/json\b/.test(request.headers.get('content-type') ?? '')) return reply(415, { error: 'type' }, origin)
   const length = Number(request.headers.get('content-length') ?? 0)
-  if (length > 2048) return reply(413, { error: 'size' }, origin)
+  if (length > 49152) return reply(413, { error: 'size' }, origin)
   const raw = await request.text()
-  if (raw.length > 2048) return reply(413, { error: 'size' }, origin)
-  let text = ''
+  if (raw.length > 49152) return reply(413, { error: 'size' }, origin)
+  let text = '',
+    scene: unknown
   try {
-    const body = JSON.parse(raw) as { v?: unknown; text?: unknown }
+    const body = JSON.parse(raw) as { v?: unknown; text?: unknown; scene?: unknown }
     if (body.v !== 1 || typeof body.text !== 'string') throw Error()
     text = body.text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()
+    // An optional current scene for edits, accepted only if it is itself valid.
+    if (body.scene !== undefined) {
+      scene = validateRecipe(body.scene).recipe
+      if (!scene) throw Error()
+    }
   } catch {
     return reply(400, { error: 'body' }, origin)
   }
-  if (text.length < 3 || text.length > 400 || /\b(?:https?|javascript|data):/i.test(text)) return reply(400, { error: 'text' }, origin)
+  if (text.length < 3 || text.length > 1500 || /\b(?:https?|javascript|data):/i.test(text)) return reply(400, { error: 'text' }, origin)
   if (!providers.length) return reply(503, { error: 'disabled' }, origin, { 'retry-after': '3600' })
   const now = deps.now()
   const today = day(now)
@@ -131,7 +143,8 @@ export async function handle(request: Request, env: Env, deps: Deps = { fetch, n
     const timer = setTimeout(() => controller.abort(), Math.min(14000, left))
     let attempt
     try {
-      attempt = await p.run(text, env, controller.signal, deps.fetch)
+      const brief = scene ? 'Current scene:\n' + JSON.stringify(scene) + '\n\nChange requested: ' + text : text
+      attempt = await p.run(brief, env, controller.signal, deps.fetch)
     } catch {
       attempt = { ok: false as const, kind: controller.signal.aborted ? ('transient' as const) : ('invalid' as const) }
     } finally {
@@ -140,7 +153,7 @@ export async function handle(request: Request, env: Env, deps: Deps = { fetch, n
     if (attempt.ok) {
       const parsed = parseRecipe(attempt.text)
       if (parsed.refused) return reply(422, { error: 'refused' }, origin)
-      if (parsed.recipe) return reply(200, { recipe: parsed.recipe, provider: p.name }, origin)
+      if (parsed.recipe) return reply(200, { recipe: parsed.recipe, provider: p.name, notes: parsed.notes }, origin)
       continue
     }
     if (attempt.kind === 'refused') return reply(422, { error: 'refused' }, origin)

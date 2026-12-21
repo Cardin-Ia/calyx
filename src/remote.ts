@@ -7,7 +7,7 @@ import { validateRecipe, type Recipe } from './recipe.ts'
 // Retry-After handling, caching and strict validation of the reply.
 export const plannerVersion = 1
 export type RemoteResult =
-  | { ok: true; recipe: Recipe; provider: string; cached: boolean }
+  | { ok: true; recipe: Recipe; provider: string; cached: boolean; notes: string }
   | { ok: false; reason: 'disabled' | 'cooldown' | 'timeout' | 'quota' | 'refused' | 'invalid' | 'offline' | 'unavailable'; retryAfter?: number }
 export type RemoteConfig = {
   endpoint?: string
@@ -60,27 +60,32 @@ export function consent(config: RemoteConfig = {}, value?: boolean) {
   if (value !== undefined) value ? s.setItem(consentKey, '1') : s.removeItem(consentKey)
   return s.getItem(consentKey) === '1'
 }
-export function normalize(text: string) {
-  return text.toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim().slice(0, 400)
+function hashText(text: string) {
+  let h = 2166136261
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0
+  return h.toString(36)
 }
-function readCache(config: RemoteConfig): Record<string, { r: unknown; p: string; t: number }> {
+export function normalize(text: string) {
+  return text.toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim().slice(0, 1500)
+}
+function readCache(config: RemoteConfig): Record<string, { r: unknown; p: string; t: number; n?: string }> {
   try {
     return JSON.parse(store(config).getItem(cacheKey) ?? '{}')
   } catch {
     return {}
   }
 }
-export async function planOnline(text: string, signal?: AbortSignal, config: RemoteConfig = {}): Promise<RemoteResult> {
+export async function planOnline(text: string, signal?: AbortSignal, config: RemoteConfig = {}, scene?: Recipe): Promise<RemoteResult> {
   const url = endpoint(config)
   if (!url || !consent(config)) return { ok: false, reason: 'disabled' }
   const now = (config.now ?? Date.now)()
   const s = store(config)
-  const key = normalize(text)
+  const key = normalize(text) + (scene ? '|' + hashText(JSON.stringify(scene)) : '')
   const cache = readCache(config)
   const hit = cache[key]
   if (hit) {
     const { recipe } = validateRecipe(hit.r)
-    if (recipe) return { ok: true, recipe, provider: hit.p, cached: true }
+    if (recipe) return { ok: true, recipe, provider: hit.p, cached: true, notes: hit.n ?? '' }
   }
   const until = Number(s.getItem(coolKey) ?? 0)
   if (until > now) return { ok: false, reason: 'cooldown', retryAfter: Math.ceil((until - now) / 1000) }
@@ -92,7 +97,7 @@ export async function planOnline(text: string, signal?: AbortSignal, config: Rem
     const response = await (config.fetch ?? fetch)(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ v: plannerVersion, text: text.slice(0, 400) }),
+      body: JSON.stringify({ v: plannerVersion, text: text.slice(0, 1500), ...(scene ? { scene } : {}) }),
       signal: controller.signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -104,15 +109,16 @@ export async function planOnline(text: string, signal?: AbortSignal, config: Rem
     }
     if (response.status === 422) return { ok: false, reason: 'refused' }
     if (!response.ok) return { ok: false, reason: 'unavailable' }
-    const body = (await response.json()) as { recipe?: unknown; provider?: unknown }
+    const body = (await response.json()) as { recipe?: unknown; provider?: unknown; notes?: unknown }
     const { recipe } = validateRecipe(body?.recipe)
     if (!recipe) return { ok: false, reason: 'invalid' }
     const provider = typeof body.provider === 'string' ? body.provider.slice(0, 24) : 'online'
-    const entries = Object.entries({ ...cache, [key]: { r: recipe, p: provider, t: now } })
+    const notes = typeof body.notes === 'string' ? body.notes.replace(/[<>]/g, '').slice(0, 600) : ''
+    const entries = Object.entries({ ...cache, [key]: { r: recipe, p: provider, t: now, n: notes } })
       .sort((a, b) => b[1].t - a[1].t)
       .slice(0, 30)
     s.setItem(cacheKey, JSON.stringify(Object.fromEntries(entries)))
-    return { ok: true, recipe, provider, cached: false }
+    return { ok: true, recipe, provider, cached: false, notes }
   } catch {
     if (signal?.aborted) return { ok: false, reason: 'offline' }
     return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'offline' }

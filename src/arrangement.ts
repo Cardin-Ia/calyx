@@ -4,7 +4,7 @@ import { validatePart, clean, type PartSpec } from './part.ts'
 import type { Scene } from './gallery'
 
 export const arrangementId = 13
-export const limit = 16
+export const limit = 32
 // Older links used at most 144. Larger sizes fill the card and are shrunk only to fit.
 export const maxFontSize = 300
 export const styles = {
@@ -153,12 +153,12 @@ function hex(x: unknown, def: string) {
 }
 export function decodeLayers(encoded: string): Layer[] | undefined {
   try {
-    if (!encoded || encoded.length > 24000) return
+    if (!encoded || encoded.length > 48000) return
     const data = Uint8Array.from(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')), (c) =>
       c.charCodeAt(0),
     )
-    const bytes = inflateSync(data, { out: new Uint8Array(65536) })
-    if (bytes.length >= 65536) return
+    const bytes = inflateSync(data, { out: new Uint8Array(131072) })
+    if (bytes.length >= 131072) return
     const raw = JSON.parse(strFromU8(bytes))
     if (!Array.isArray(raw) || !raw.length || raw.length > limit) return
     return raw.map((row) => {

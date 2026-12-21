@@ -256,6 +256,124 @@ function crescent(x: Ctx) {
   meshFor(x, rim, 'metal', x.accent, 2)
   meshFor(x, lathe([[0.001, -1.5 * h], [0.5, -1.5 * h], [0.46, -1.44 * h], [0.001, -1.44 * h]], 48), 'glass', x.color, 0.6)
 }
+const smoothstep = (a: number, b: number, t: number) => {
+  const f = sat((t - a) / (b - a))
+  return f * f * (3 - 2 * f)
+}
+// An explicit bloom: every petal is a folded, tapered surface built from the
+// planner's own numbers (count, whorls, cup, tip shape, curl, ruffle, disc).
+function bloom(x: Ctx) {
+  const s = x.spec
+  const n = s.petals ?? 8,
+    layers = s.layers ?? 1,
+    R = s.radius ?? 1
+  const cup = s.cup ?? 0.3,
+    point = s.point ?? 0.55,
+    curl = s.curl ?? 0,
+    wave = s.wave ?? 0.02,
+    disc = s.disc ?? 0.12,
+    widen = s.width ?? 1
+  const base = x.color,
+    tip = s.tip ? hexColor(s.tip) : base,
+    center = x.accent
+  const up = v(0, 1, 0),
+    white = rgb(0xffeef8)
+  const budget = Math.min(150000, 70000 * R * R + 20000)
+  for (let layer = 0; layer < layers; layer++) {
+    const f = layer / layers
+    const length = (1 - disc * 0.8) * (1 - 0.6 * f)
+    const width = Math.min(0.66, 2.43 / n) * widen
+    for (let k = 0; k < n; k++) {
+      const angle = (tau * (k + 0.5 * layer + (x.rand() - 0.5) * 0.08)) / n
+      const rad = v(cos(angle), 0, sin(angle)),
+        side = v(-sin(angle), 0, cos(angle))
+      const phase = x.rand() * tau,
+        bend = (x.rand() - 0.5) * 0.15
+      const samples = (budget * (1.3 - 0.6 * f)) / n / layers
+      for (let i = 0; i < samples; i++) {
+        const t = x.rand(),
+          q = x.rand() * 2 - 1,
+          m = abs(q),
+          b = sin(PI * t)
+        const w = width * pow(b, point) * (0.69 + 0.57 * t)
+        const h =
+          cup * t ** 1.72 * (1 - 0.4 * f) +
+          f * 0.5 * t +
+          curl * (b * 0.54 - t ** 5 * 0.42) +
+          wave * (pow(m, 3) + t ** 6) * sin(29 * t + 7 * q + phase) +
+          0.096 * q * q * b +
+          bend * t
+        const r = disc * 0.74 + length * t
+        const p = rad
+          .clone()
+          .multiplyScalar(R * r)
+          .addScaledVector(side, R * length * q * w)
+          .addScaledVector(up, R * (h + f * 0.12))
+        const rim = sat(smoothstep(0.86, 1, m) + smoothstep(0.88, 1, t))
+        const c = base
+          .clone()
+          .lerp(tip, smoothstep(0.07, 0.95, t))
+          .lerp(center, 0.5 * (1 - smoothstep(0.02, 0.27, t)))
+          .lerp(white, 0.35 * rim)
+        const vein = pow(abs(cos(q * 26 + sin(t * 4 + phase))), 20)
+        c.lerp(white, 0.1 * vein)
+        const light = (0.53 + 0.57 * smoothstep(0, 0.61, t) + 0.09 * sin(8 * q + phase + t * 5)) * (0.76 + 0.45 * x.rand())
+        x.c.put(p, c, 0.68 + 0.64 * x.rand(), light, 'petal')
+        if (x.rand() < 0.02 * rim) x.c.dust(p, c, 0.1)
+      }
+    }
+  }
+  const d = R * disc,
+    count = Math.ceil(700 * d * d + 60)
+  for (let i = 0; i < count; i++) {
+    const t = sqrt(i / count),
+      a = i * 2.399963
+    const p = v(cos(a) * d * t, d * (0.16 + 0.34 * sqrt(1 - t * t)), sin(a) * d * t)
+    x.c.oval(p, up, 0.04 * R, 0.024 * R, center.clone().multiplyScalar(0.6 + 0.6 * x.rand()), 20)
+  }
+}
+// A leaf blade along +x: tapered outline, arched midrib, rolled edges.
+function leafBlade(x: Ctx) {
+  const s = x.spec
+  const L = s.height ?? 1.2,
+    w = (s.width ?? 0.25) * L,
+    arch = s.curl ?? 0.2
+  const edge = s.tip ? hexColor(s.tip) : x.color.clone().lerp(rgb(0xe8ffc0), 0.35)
+  for (let i = 0; i < 26000 * L * (s.width ?? 0.25) * 4 + 2000; i++) {
+    const t = x.rand(),
+      q = x.rand() * 2 - 1,
+      b = sin(PI * t),
+      m = abs(q)
+    const p = v(t * L, arch * b * L * 0.3 + 0.15 * w * m * m * b, q * w * pow(b, 0.85) * (1.3 - 0.75 * t))
+    const c = x.color.clone().multiplyScalar(0.55 + 0.25 * cos(t * 5)).lerp(edge, 0.5 * pow(m, 12) + 0.4 * Math.exp(-m * 30))
+    if (Math.exp(-m * 40) > 0.5) c.lerp(x.accent, 0.35)
+    x.c.put(p, c, 0.62 + 0.7 * x.rand(), (0.6 + 0.5 * x.rand() + 0.14 * pow(abs(cos(t * 39 - m * 5)), 18)) * (0.5 + 0.55 * t), 'stem')
+  }
+}
+function ellipsoid(x: Ctx) {
+  const [a, b, c] = x.spec.size ?? [0.5, 0.5, 0.5]
+  if (x.spec.material !== 'matte' && x.spec.material !== 'glow') {
+    const g = new T.SphereGeometry(1, 48, 32)
+    g.scale(a, b, c)
+    meshFor(x, g, x.spec.material)
+    return
+  }
+  const area = 4 * PI * ((a * b + b * c + a * c) / 3)
+  for (let i = 0; i < Math.min(90000, area * 16000); i++) {
+    const z = x.rand() * 2 - 1,
+      t = x.rand() * tau,
+      r = sqrt(1 - z * z)
+    const n = v(r * cos(t), z, r * sin(t))
+    const light = (0.45 + 0.5 * sat(n.dot(v(-0.55, 0.62, 0.56))) + 0.15 * n.y) * (x.spec.material === 'glow' ? 1.6 : 1)
+    x.c.put(v(n.x * a, n.y * b, n.z * c), x.color.clone().lerp(x.accent, 0.25 * x.rand()), 0.6 + 0.6 * x.rand(), light)
+  }
+}
+function torus(x: Ctx) {
+  const R = x.spec.radius ?? 0.5
+  const g = new T.TorusGeometry(R, Math.max(0.01, (x.spec.width ?? 0.2) * R), 24, 96)
+  g.rotateX(PI / 2)
+  meshFor(x, g, x.spec.material === 'matte' ? 'glaze' : x.spec.material, x.color, 1.4)
+}
 function generic(x: Ctx) {
   const s = x.spec,
     h = s.height ?? 1,
@@ -344,6 +462,10 @@ function compose(spec: PartSpec, color: string, seed: number, thin: number) {
   else if (spec.shape === 'terrarium') terrarium(x)
   else if (spec.shape === 'pond') pond(x)
   else if (spec.shape === 'crescent') crescent(x)
+  else if (spec.shape === 'bloom') bloom(x)
+  else if (spec.shape === 'leaf') leafBlade(x)
+  else if (spec.shape === 'ellipsoid') ellipsoid(x)
+  else if (spec.shape === 'torus') torus(x)
   else generic(x)
   skin(x.meshes, { density: 2600 * Math.min(1, thin * 1.5), budget: 60000, seed: seed + 1 }, c)
   return { geometry: c.geometry(), meshes: x.meshes }

@@ -35,7 +35,7 @@ export function giftLink(gift: Gift, base: string) {
   return url.href
 }
 export function parseGift(hash: string, ids: number[], designedId: number): Gift | undefined {
-  if (!hash.startsWith('#gift=') || hash.length > 32768) return
+  if (!hash.startsWith('#gift=') || hash.length > 65536) return
   const p = new URLSearchParams(hash.slice(6))
   const specimen = Number(p.get('flower'))
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined

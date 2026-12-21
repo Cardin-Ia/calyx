@@ -14,6 +14,10 @@ export const partShapes = [
   'cluster',
   'seedhead',
   'shell',
+  'bloom',
+  'leaf',
+  'ellipsoid',
+  'torus',
 ] as const
 export const materials = [
   'matte',
@@ -57,6 +61,17 @@ export type PartSpec = {
   profile?: number[]
   path?: Vec3[]
   fx?: number
+  // Explicit geometry chosen by a planner instead of a named profile.
+  size?: Vec3
+  petals?: number
+  layers?: number
+  cup?: number
+  point?: number
+  curl?: number
+  wave?: number
+  disc?: number
+  width?: number
+  tip?: string
 }
 export const partLimits = { profile: 16, path: 8, count: 48 }
 export const clamp = (x: unknown, min: number, max: number, def: number) =>
@@ -92,6 +107,25 @@ export function validatePart(raw: unknown): PartSpec | undefined {
     const path = p.path.map((q) => vec(q, 4))
     if (path.every(Boolean)) part.path = path as Vec3[]
   }
+  const size = Array.isArray(p.size) && p.size.length === 3 ? (p.size.map((n) => clamp(n, 0.02, 3, 0.5)) as Vec3) : undefined
+  if (size) part.size = size
+  const tip = hex(p.tip)
+  if (tip) part.tip = tip
+  const ranges: [keyof PartSpec, number, number, boolean][] = [
+    ['petals', 3, 60, true],
+    ['layers', 1, 6, true],
+    ['cup', 0, 1.2, false],
+    ['point', 0.1, 1.2, false],
+    ['curl', 0, 0.75, false],
+    ['wave', 0, 0.14, false],
+    ['disc', 0, 0.45, false],
+    ['width', 0.1, 2, false],
+  ]
+  for (const [key, min, max, integer] of ranges)
+    if (p[key] !== undefined) {
+      const value = clamp(p[key], min, max, min)
+      ;(part as Record<string, unknown>)[key] = integer ? Math.round(value) : value
+    }
   if (p.fx !== undefined) part.fx = Math.round(clamp(p.fx, 0, (1 << effectNames.length) - 1, 0))
   return part
 }

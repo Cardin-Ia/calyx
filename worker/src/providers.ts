@@ -47,7 +47,7 @@ export const gemini: Provider = {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instructions }] },
         contents: [{ role: 'user', parts: [{ text }] }],
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: recipeSchema, temperature: 0.4, maxOutputTokens: 4096 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: recipeSchema, temperature: 0.7, maxOutputTokens: 8192 },
       }),
     })
     if (!res.ok) return { ok: false, ...classify(res.status, res.headers) }
@@ -72,8 +72,10 @@ export const groq: Provider = {
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY },
       body: JSON.stringify({
         model,
-        temperature: 0.4,
-        max_completion_tokens: 4096,
+        temperature: 0.7,
+        // gpt-oss reasons before answering; medium keeps within free token limits.
+        reasoning_effort: 'medium',
+        max_completion_tokens: 8192,
         messages: [
           { role: 'system', content: instructions },
           { role: 'user', content: text },
@@ -113,8 +115,8 @@ export const workersAi: Provider = {
             { role: 'system', content: instructions + '\nReturn JSON matching this schema: ' + JSON.stringify(recipeSchema) },
             { role: 'user', content: text },
           ],
-          max_tokens: 4096,
-          temperature: 0.4,
+          max_tokens: 8192,
+          temperature: 0.7,
         }),
         new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')))),
       ])

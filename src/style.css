@@ -1726,3 +1726,20 @@ body:has(dialog[open]) #hud {
     transition: none;
   }
 }
+
+/* Design notes from the AI share the caption line under the title. */
+#latin {
+  max-width: min(36ch, 30vw);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+@media (max-width: 760px) {
+  #latin {
+    max-width: 70vw;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}

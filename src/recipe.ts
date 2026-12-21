@@ -58,14 +58,14 @@ export type Recipe = {
 export const limits = {
   nodes: limit,
   depth: 4,
-  count: 12,
+  count: 24,
   profile: 16,
   path: 8,
   partCount: 48,
   text: 300,
   prompt: 200,
   title: 80,
-  bytes: 24000,
+  bytes: 48000,
 }
 
 // Validate an untrusted recipe. Unknown keys are dropped, numbers clamped
@@ -189,6 +189,10 @@ const partFrames: Record<PartShape, Partial<Record<Anchor, Vec3>>> = {
   cluster: { base: [0, 0, 0] },
   seedhead: { base: [0, -2.4, 0], top: [0, 0.6, 0] },
   shell: { base: [0, -0.5, 0], mouth: [0, 0.5, 0], floor: [0, -0.45, 0] },
+  bloom: { base: [0, 0, 0], top: [0, 0.4, 0], center: [0, 0.1, 0] },
+  leaf: { base: [0, 0, 0], top: [1.2, 0, 0] },
+  ellipsoid: { base: [0, -0.5, 0], top: [0, 0.5, 0], center: [0, 0, 0] },
+  torus: { base: [0, 0, 0], center: [0, 0, 0] },
 }
 const kindFrames: Record<Exclude<NodeKind, 'part'>, Partial<Record<Anchor, Vec3>>> = {
   flower: { base: [0, -3.85, 0], top: [0, 2.7, 0], center: [0, 0.8, 0] },
@@ -201,14 +205,19 @@ const kindFrames: Record<Exclude<NodeKind, 'part'>, Partial<Record<Anchor, Vec3>
 export function anchorPoint(node: Pick<RecipeNode, 'kind' | 'part'>, name: Anchor = 'origin'): Vec3 {
   if (name === 'origin') return [0, 0, 0]
   const frames = node.kind === 'part' ? partFrames[node.part!.shape] : kindFrames[node.kind]
-  const height = node.kind === 'part' ? (node.part!.height ?? 1) : 1
+  const part = node.part
   const p = frames[name] ?? (name === 'center' ? [0, 0, 0] : frames.base) ?? [0, 0, 0]
+  // Explicit primitives scale their anchors by their own dimensions.
+  if (part?.shape === 'ellipsoid') return [p[0], p[1] * 2 * (part.size?.[1] ?? 0.5), p[2]]
+  if (part?.shape === 'bloom') return [p[0], p[1] * (part.radius ?? 1), p[2]]
+  if (part?.shape === 'leaf') return [p[0] * (part.height ?? 1.2) / 1.2, p[1], p[2]]
+  const height = node.kind === 'part' ? (part!.height ?? 1) : 1
   return [p[0], p[1] * height, p[2]]
 }
 
 // Expand repetitions, resolve parents and anchors into absolute transforms.
 // Deterministic: the same recipe always yields the same layers and seeds.
-export function compileRecipe(recipe: Recipe): Layer[] {
+export function compileRecipe(recipe: Recipe, options: { frame?: boolean } = {}): Layer[] {
   const out: Layer[] = []
   const placed = new Map<string, { x: number; y: number; z: number; scale: number; node: RecipeNode }>()
   let seed = recipe.seed || 179
@@ -264,7 +273,7 @@ export function compileRecipe(recipe: Recipe): Layer[] {
       out.push(l)
     }
   }
-  return frameLayers(out)
+  return options.frame === false ? out : frameLayers(out)
 }
 // Approximate vertical extent of each kind in local units, for framing.
 const extent: Record<string, [number, number]> = {
@@ -282,6 +291,10 @@ const partExtent: Partial<Record<string, [number, number]>> = {
   crescent: [-1.5, 1.3],
   lantern: [0, 1.8],
   seedhead: [-2.4, 0.6],
+  bloom: [-0.1, 0.7],
+  leaf: [-0.4, 0.4],
+  ellipsoid: [-0.5, 0.5],
+  torus: [-0.3, 0.3],
 }
 // Fit the whole composition into the default view (about ±3.6 units) so a
 // generated scene is never cropped, then keep it centred slightly high.
@@ -290,15 +303,25 @@ export function frameLayers(items: Layer[]) {
   let lo = Infinity,
     hi = -Infinity
   for (const l of items) {
-    const [a, b] = (l.part && partExtent[l.part.shape]) ?? extent[l.kind] ?? [-1, 1]
-    const h = l.kind === 'part' ? (l.part?.height ?? 1) : 1
+    const part = l.part
+    let [a, b] = (part && partExtent[part.shape]) ?? extent[l.kind] ?? [-1, 1]
+    let h = l.kind === 'part' ? (part?.height ?? 1) : 1
+    if (part?.shape === 'ellipsoid') [a, b, h] = [-(part.size?.[1] ?? 0.5), part.size?.[1] ?? 0.5, 1]
+    if (part?.shape === 'bloom' || part?.shape === 'torus') [a, b, h] = [-0.2 * (part.radius ?? 1), 0.8 * (part.radius ?? 1), 1]
+    if (part?.shape === 'sweep' && part.path) {
+      const ys = part.path.map((q) => q[1] * (part.height ?? 1))
+      ;[a, b, h] = [Math.min(...ys), Math.max(...ys), 1]
+    }
     lo = Math.min(lo, l.y + a * h * l.scale)
     hi = Math.max(hi, l.y + b * h * l.scale)
   }
   const f = Math.min(1, 7 / Math.max(0.01, hi - lo))
   const shift = 0.15 - (lo + hi) / 2
+  // Centre horizontally too, using each piece's position.
+  const xs = items.map((l) => l.x)
+  const across = (Math.min(...xs) + Math.max(...xs)) / 2
   for (const l of items) {
-    l.x = round(l.x * f, 4)
+    l.x = round((l.x - across) * f, 4)
     l.y = round((l.y + shift) * f, 4)
     l.z = round(l.z * f, 3)
     l.scale = round(l.scale * f, 2, 0.12)
@@ -307,4 +330,69 @@ export function frameLayers(items: Layer[]) {
 }
 function round(x: number, max: number, min = -max) {
   return Number(Math.min(max, Math.max(min, x)).toFixed(3))
+}
+
+// Describe a live scene as a recipe so an online model can continue it.
+// Photo pieces never leave the device and are kept aside unchanged.
+const deg = (r = 0) => Number(((r * 180) / Math.PI).toFixed(2))
+export function layersToRecipe(items: Layer[], title = 'Current scene'): Recipe {
+  const nodes: RecipeNode[] = []
+  items.forEach((l, i) => {
+    if (l.kind === 'photo' || l.photo) return
+    const node: RecipeNode = {
+      id: l.id ?? 'piece-' + (i + 1),
+      kind: l.kind,
+      at: [l.x, l.y, l.z],
+      rot: [deg(l.pitch), deg(l.yaw), l.angle],
+      scale: l.scale,
+      color: l.color,
+    }
+    if (l.name) node.name = l.name
+    if (l.order) node.layer = l.order
+    if (l.kind === 'flower') node.prompt = l.prompt ?? (l.name ?? 'flower')
+    else if (l.kind === 'part') node.part = structuredClone(l.part!)
+    else node.style = l.style
+    if (l.kind === 'card') Object.assign(node, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
+    nodes.push(node)
+  })
+  return validateRecipe({ v: recipeVersion, units: 'calyx', seed: 179, title, nodes }).recipe!
+}
+// Merge a model's revised scene back by id. Pieces it returned unchanged keep
+// their original data (seeds, presets, hue, photos); changed fields apply.
+export function mergeRecipe(items: Layer[], sent: Recipe, revised: Recipe): Layer[] {
+  const before = new Map(sent.nodes.map((n) => [n.id, JSON.stringify(n)]))
+  const compiled = compileRecipe(revised, { frame: false })
+  const out: Layer[] = []
+  for (const l of compiled) {
+    const original = items.find((o, i) => (o.id ?? 'piece-' + (i + 1)) === l.id)
+    const node = revised.nodes.find((n) => n.id === l.id)
+    if (original && node && before.get(node.id) === JSON.stringify(validateRecipe({ ...revised, nodes: [node] }).recipe?.nodes[0])) {
+      out.push(original)
+      continue
+    }
+    if (original) {
+      const merged: Layer = { ...original, x: l.x, y: l.y, z: l.z, angle: l.angle, scale: l.scale, color: l.color }
+      merged.id = original.id ?? l.id
+      if (l.pitch !== undefined) merged.pitch = l.pitch
+      if (l.yaw !== undefined) merged.yaw = l.yaw
+      merged.order = l.order
+      if (l.name) merged.name = l.name
+      if (l.kind === original.kind) {
+        if (l.part) merged.part = l.part
+        if (l.kind === 'flower' && l.prompt && l.prompt !== (original.prompt ?? original.name)) {
+          merged.prompt = l.prompt
+          merged.style = 12
+          delete merged.shape
+        }
+        if (l.kind === 'card') Object.assign(merged, { text: l.text, ink: l.ink, accent: l.accent, font: l.font, fontSize: l.fontSize })
+        if (l.kind !== 'flower' && l.kind !== 'part') merged.style = l.style
+        out.push(merged)
+        continue
+      }
+    }
+    out.push(l)
+  }
+  // Private photo pieces were never sent; keep them exactly as they were.
+  for (const o of items) if (o.kind === 'photo' || o.photo) out.push(o)
+  return out.slice(0, limit)
 }

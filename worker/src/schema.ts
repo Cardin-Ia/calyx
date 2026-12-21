@@ -9,8 +9,10 @@ const vec = { type: ['array', 'null'], items: { type: 'number' }, minItems: 3, m
 export const recipeSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['v', 'units', 'seed', 'title', 'nodes'],
+  required: ['art_direction', 'v', 'units', 'seed', 'title', 'nodes'],
   properties: {
+    // Written first, so the model reasons about the subject before building.
+    art_direction: { type: 'string', maxLength: 1500 },
     v: { type: 'integer', enum: [recipeVersion] },
     units: { type: 'string', enum: ['calyx'] },
     seed: { type: 'integer' },
@@ -18,7 +20,7 @@ export const recipeSchema = {
     nodes: {
       type: 'array',
       minItems: 1,
-      maxItems: 16,
+      maxItems: 32,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -42,7 +44,7 @@ export const recipeSchema = {
           part: {
             type: ['object', 'null'],
             additionalProperties: false,
-            required: ['shape', 'material', 'accent', 'count', 'height', 'radius', 'profile', 'fx'],
+            required: ['shape', 'material', 'accent', 'tip', 'count', 'height', 'radius', 'width', 'size', 'profile', 'path', 'petals', 'layers', 'cup', 'point', 'curl', 'wave', 'disc', 'fx'],
             properties: {
               shape: { type: 'string', enum: [...partShapes] },
               material: { type: 'string', enum: [...materials] },
@@ -50,7 +52,18 @@ export const recipeSchema = {
               count: n('integer'),
               height: n('number'),
               radius: n('number'),
+              tip: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' },
+              width: n('number'),
+              size: vec,
               profile: { type: ['array', 'null'], items: { type: 'number' }, maxItems: 16 },
+              path: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, maxItems: 8 },
+              petals: n('integer'),
+              layers: n('integer'),
+              cup: n('number'),
+              point: n('number'),
+              curl: n('number'),
+              wave: n('number'),
+              disc: n('number'),
               fx: n('integer'),
             },
           },
@@ -59,15 +72,29 @@ export const recipeSchema = {
     },
   },
 }
-export const instructions = `You plan 3D particle scenes for Calyx. Reply with one JSON recipe only.
-Units: the view spans about -4..4. A flower node is a full plant, stem base at local y=-3.85, head near y=0.9, so scale 0.3-0.8.
-kinds: flower (any flower or plant; put a vivid English description incl. colors, petal shape and effects in "prompt"),
-vase (style 0 porcelain,1 fluted glass,2 amphora), holder (wrap: 0 gilded lace,1 silver,2 pleated paper,3 brown kraft,4 cellophane),
-ribbon (0 satin,1 velvet,2 double bow), card (put the message in "text"), charm (0 heart,1 star,2 pearls), part (an object).
-part.shape: ${partShapes.join(', ')}. Use revolve/shell with a radius "profile" (bottom to top, 0..2) and height for any lathe-like
-object (teapot body, bowl, bottle, lamp), sweep for curved tubes, cluster for many small spheres, seedhead for radial puffs.
-part.fx is a bit mask: ${effectNames.map((e, i) => e + '=' + (1 << i)).join(', ')}.
-Attach children with parent + anchor (parent point: base, mouth, floor, front, top, center) and attach (own point, usually base).
-"at" is an extra offset [x,y,z]; rot is [pitch,yaw,roll] degrees; count repeats a node in a fan (max 12). Max 16 items total.
-Ids are short lowercase words with hyphens, unique. Use hex colors. Use null for unused fields. Never include code, markup or URLs.
-If the request is harmful or not about a visual scene, return {"v":1,"units":"calyx","seed":0,"title":"refused","nodes":[{"id":"refused","kind":"flower","prompt":"refused", ...nulls}]}.`
+export const instructions = `You design and model scenes for Calyx, which renders them as glowing, animated 3D particle sculptures.
+The user's words are the brief. Make the most accurate, faithful version of exactly what they ask for: the subject, its
+species or design, counts, colors, materials, pose, composition and mood. Decide everything else yourself.
+
+First, in "art_direction", think it through in your own words: what the subject really looks like from the front, side and
+back; its separate parts and how they join; proportions and counts; curvature and surface detail; materials and how light
+reads on them; the palette; and what should move. Then build it, using whatever pieces you judge most accurate.
+
+Units: the view spans about -4..4 (y up, z toward the viewer). Pieces (kind "part") with explicit numbers:
+- bloom: a flower head facing +y. petals 3-60, layers 1-6, radius 0.3-2, cup 0-1.2, point 0.1-1.2, width 0.1-2, curl 0-0.75,
+  wave 0-0.14, disc 0-0.45; color = petal base, tip = petal tip, accent = centre.
+- leaf: a blade along +x. height = length, width = width ratio, curl = arch, tip = edge color, accent = midrib.
+- sweep: a tube along "path" (2-8 points) with radius "profile"; color fades to accent. Stems, branches, limbs, handles, wires.
+- revolve / shell: lathe surfaces from a radius "profile" (bottom to top) and height; shell has a closed bottom.
+- ellipsoid (size [rx,ry,rz]), torus (radius, width), cluster (count spheres), seedhead (radial puff), and the ready-made
+  compounds stone, moss, candle, mushroom, lantern, terrarium, pond, crescent.
+material: ${materials.join(', ')}. part.fx is a bit mask of animated effects: ${effectNames.map((e, i) => e + '=' + (1 << i)).join(', ')}.
+Other kinds: flower (a procedurally grown plant from a vivid English "prompt"; useful for leafy plants and grasses), vase
+(style 0 porcelain, 1 fluted glass, 2 amphora), holder (wraps: 0 lace, 1 silver, 2 pleated paper, 3 brown kraft, 4 cellophane),
+ribbon (0 satin, 1 velvet, 2 double bow), card (message in "text"), charm (0 heart, 1 star, 2 pearls).
+Placement: parent + anchor (base, mouth, floor, front, top, center) + attach for contact, "at" offsets [x,y,z], rot
+[pitch, yaw, roll] in degrees, scale 0.12-2, count repeats a node (max 24). Up to 32 pieces in total including repeats: use
+as many as the subject needs. Give every node a unique short lowercase id and a plain "name" the user can refer to later.
+If a current scene is supplied, apply the user's change to it: keep every id, and keep anything they did not ask to change
+exactly as it is. Hex colors only, null for unused fields, and no code, markup or URLs anywhere.
+If the request is harmful, set title to "refused".`

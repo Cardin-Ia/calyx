@@ -7,7 +7,7 @@ import { magic } from './magic'
 import { type Layer, arrangementId } from './arrangement'
 import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
 import { planScene, applyEdit, looksLikeEdit } from './planner'
-import { compileRecipe } from './recipe'
+import { compileRecipe, layersToRecipe, mergeRecipe } from './recipe'
 import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
@@ -48,6 +48,7 @@ import {
   Eraser,
   Undo2,
   Crosshair,
+  ClipboardPaste,
 } from 'lucide'
 import { Vector2, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
@@ -91,6 +92,7 @@ const icons = {
   Eraser,
   Undo2,
   Crosshair,
+  ClipboardPaste,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -729,6 +731,33 @@ async function load(file: File) {
     input('file').value = ''
   }
 }
+// Images can be pasted (Ctrl/⌘+V) or read with a button. They stay local.
+function pastedImage(e: ClipboardEvent) {
+  const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'))
+  const file = item?.getAsFile()
+  return file ? new File([file], file.name || 'pasted-image.png', { type: file.type }) : undefined
+}
+async function clipboardImage() {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((t) => t.startsWith('image/'))
+      if (type) return new File([await item.getType(type)], 'pasted-image.' + type.split('/')[1], { type })
+    }
+  } catch {
+    /* Permission denied or unsupported: the keyboard shortcut still works. */
+  }
+}
+dialog.addEventListener('paste', (e) => {
+  const file = pastedImage(e)
+  if (!file) return
+  e.preventDefault()
+  load(file)
+})
+el('paste-import').onclick = async () => {
+  const file = await clipboardImage()
+  if (file) load(file)
+  else el('error').textContent = 'No image on the clipboard. Copy an image, or press Ctrl+V (⌘V on Mac).'
+}
 input('file').onchange = () => {
   const file = input('file').files?.[0]
   if (file) load(file)
@@ -946,15 +975,30 @@ const promptBusy = (busy: boolean) => {
     input('generate').disabled =
     input('ai').disabled =
     input('online').disabled =
+    input('paste-plant').disabled =
     input('choose-plant').disabled =
       busy
   el('ideas').inert = el('suggestions').inert = busy
 }
 el('choose-plant').onclick = () => reference.click()
-reference.onchange = async () => {
+reference.onchange = () => {
   const file = reference.files?.[0]
-  if (!file || request) return
   reference.value = ''
+  if (file) void usePlantPhoto(file)
+}
+designer.addEventListener('paste', (e) => {
+  const file = pastedImage(e)
+  if (!file) return
+  e.preventDefault()
+  void usePlantPhoto(file)
+})
+el('paste-plant').onclick = async () => {
+  const file = await clipboardImage()
+  if (file) void usePlantPhoto(file)
+  else el('plant-help').textContent = 'No image on the clipboard. Copy an image, or press Ctrl+V (⌘V on Mac).'
+}
+async function usePlantPhoto(file: File) {
+  if (request) return
   const controller = (request = new AbortController())
   const notify = (s: string) => (el('plant-help').textContent = s)
   promptBusy(true)
@@ -994,6 +1038,11 @@ el('create').onclick = el('revise').onclick = () => {
   preview.hidden = true
   el('suggestions').replaceChildren()
   el('plant-help').textContent = photoHelp
+  const conversing = !!layers && online.checked && onlineAvailable()
+  el('continue-row').hidden = !conversing
+  input('continue').checked = conversing
+  el('ai-notes').hidden = !lastNotes
+  el('ai-notes').textContent = lastNotes ? 'Last design notes: ' + lastNotes : ''
   description.value = layers ? '' : (promptText ?? '')
   description.placeholder = layers
     ? 'Describe a change: “Make only the bow blue and move the card to the front”'
@@ -1041,18 +1090,66 @@ async function editScene(text: string) {
     promptBusy(false)
   }
 }
-let corrected = ''
+let corrected = '',
+  lastNotes = ''
+function showNotes(notes: string) {
+  lastNotes = notes
+  if (!notes) return
+  // The model's own reasoning, shown under the scene title.
+  el('latin').textContent = notes.length > 220 ? notes.slice(0, 217).replace(/\s+\S*$/, '') + '…' : notes
+  el('latin').title = notes
+  el('latin').hidden = false
+}
+// A conversation turn: the model receives the current scene and the user's
+// words and returns a revised scene. Unchanged pieces are not rebuilt.
+async function continueScene(text: string) {
+  const sent = layersToRecipe(layers!)
+  const controller = (request = new AbortController())
+  promptBusy(true)
+  el('recipe').textContent = 'Thinking about your change…'
+  try {
+    const reply = await planOnline(text, controller.signal, {}, sent)
+    if (controller.signal.aborted || !designer.open) return
+    if (!reply.ok) {
+      if (reply.reason === 'refused') {
+        el('recipe').textContent = 'The AI declined this request.'
+        return
+      }
+      request = undefined
+      promptBusy(false)
+      if (looksLikeEdit(text)) return editScene(text)
+      el('recipe').textContent = 'The AI is unavailable right now (' + reply.reason + '). Try again shortly.'
+      return
+    }
+    const next = mergeRecipe(layers!, sent, reply.recipe)
+    el('recipe').textContent = 'Rebuilding the changed pieces…'
+    await updateAssembly(sceneGroup!, layers!, next, stage)
+    layers = next
+    showTrackers()
+    if (reply.recipe.title && reply.recipe.title !== 'Current scene') el('name').textContent = reply.recipe.title
+    showNotes(reply.notes)
+    status('Designed by AI · ' + reply.provider, 4200)
+    designer.close()
+  } catch {
+    el('recipe').textContent = 'Could not apply that change. The scene is unchanged.'
+  } finally {
+    if (request === controller) request = undefined
+    promptBusy(false)
+  }
+}
 async function composeScene(text: string) {
   const local = planScene(text, seedOf(text))
   corrected = local.prompt ?? text
   const fixes = local.corrected.map(([a, b]) => '“' + a + '” as “' + b + '”').join(', ')
   let recipe = local.recipe,
     via = 'Planned on this device'
-  const unsure = local.skipped.length > 0 || (!local.simple && !recipe)
-  if (unsure && online.checked && onlineAvailable()) {
+  let notes = ''
+  // With online design on, the model reasons about every new creation from
+  // scratch; local rules are the fallback, never a filter in front of it.
+  if (online.checked && onlineAvailable()) {
     const controller = (request = new AbortController())
     promptBusy(true)
-    el('recipe').textContent = 'Planning online with a free model…'
+    el('recipe').textContent = 'Thinking through the design with a free AI model…'
     const reply = await planOnline(text, controller.signal)
     if (request === controller) {
       request = undefined
@@ -1061,8 +1158,12 @@ async function composeScene(text: string) {
     if (controller.signal.aborted || !designer.open) return true
     if (reply.ok) {
       recipe = reply.recipe
-      via = 'Planned online · ' + reply.provider + (reply.cached ? ' (saved)' : '')
-    } else via = 'Online planning ' + (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') + ' · Planned on this device'
+      notes = reply.notes
+      via = 'Designed by AI · ' + reply.provider + (reply.cached ? ' (saved)' : '')
+    } else if (reply.reason === 'refused') {
+      el('recipe').textContent = 'The AI declined this description. Try describing a different scene.'
+      return true
+    } else via = 'AI design ' + (reply.reason === 'quota' || reply.reason === 'cooldown' ? 'resting' : 'unavailable') + ' · Planned on this device'
   }
   if (!recipe) {
     if (local.simple) return false
@@ -1082,6 +1183,7 @@ async function composeScene(text: string) {
     input('hue').value = '0'
     input('glow').value = '85'
     adjust()
+    showNotes(notes)
     status(via + (fixes ? ' · Read ' + fixes : '') + (local.skipped.length && via.endsWith('device') ? ' · Not built: ' + local.skipped.join(', ') : ''), 5200)
     designer.close()
   } finally {
@@ -1092,6 +1194,7 @@ async function composeScene(text: string) {
 el('generate').onclick = async () => {
   const text = description.value.trim()
   if (!text || request) return
+  if (layers && sceneGroup && input('continue').checked && online.checked && onlineAvailable()) return continueScene(text)
   if (layers && sceneGroup && looksLikeEdit(text)) return editScene(text)
   if (await composeScene(text)) return
   return growDesign(corrected || text)

@@ -115,8 +115,8 @@ test('invalid and malicious recipes are rejected or neutralized', () => {
   assert.equal(validateRecipe({ ...base, nodes: [{ id: 'a', kind: 'script', prompt: 'x' }] }).recipe, undefined)
   assert.equal(validateRecipe({ ...base, nodes: [{ id: 'a', kind: 'vase', parent: 'b' }, { id: 'b', kind: 'vase', parent: 'a' }] }).recipe, undefined)
   assert.equal(validateRecipe({ ...base, nodes: [{ id: 'a', kind: 'vase', parent: 'ghost' }] }).recipe, undefined)
-  assert.equal(validateRecipe({ ...base, nodes: Array.from({ length: 17 }, (_, i) => ({ id: 'n' + i, kind: 'vase' })) }).recipe, undefined)
-  assert.equal(validateRecipe({ ...base, nodes: [{ id: 'a', kind: 'flower', prompt: 'rose', count: 12 }, { id: 'b', kind: 'flower', prompt: 'x', count: 12 }] }).recipe, undefined)
+  assert.equal(validateRecipe({ ...base, nodes: Array.from({ length: limits.nodes + 1 }, (_, i) => ({ id: 'n' + i, kind: 'vase' })) }).recipe, undefined)
+  assert.equal(validateRecipe({ ...base, nodes: [{ id: 'a', kind: 'flower', prompt: 'rose', count: 24 }, { id: 'b', kind: 'flower', prompt: 'x', count: 24 }] }).recipe, undefined)
   assert.equal(validateRecipe({ ...base, nodes: [{ id: 'a', kind: 'part', part: { shape: 'eval' } }] }).recipe, undefined)
   assert.equal(validateRecipe('x'.repeat(limits.bytes + 1)).recipe, undefined)
   const r = validateRecipe({

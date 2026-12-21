@@ -81,7 +81,9 @@ test('the worker rejects foreign origins, wrong methods, oversized and malformed
   assert.equal((await handle(new Request('https://planner.example/plan', { method: 'POST', body: '{}' }), env(), deps)).status, 403)
   assert.equal((await handle(ask('x', { headers: { origin: 'https://evil.example' } }), env(), deps)).status, 403)
   assert.equal((await handle(new Request('https://planner.example/plan', { headers: { origin: 'https://cardin-ia.github.io' } }), env(), deps)).status, 405)
-  assert.equal((await handle(ask('', { body: JSON.stringify({ v: 1, text: 'x'.repeat(3000) }) }), env(), deps)).status, 413)
+  assert.equal((await handle(ask('', { body: JSON.stringify({ v: 1, text: 'x'.repeat(60000) }) }), env(), deps)).status, 413)
+  assert.equal((await handle(ask('x'.repeat(1501)), env(), deps)).status, 400)
+  assert.equal((await handle(ask('', { body: JSON.stringify({ v: 1, text: 'make it blue', scene: { v: 9 } }) }), env(), deps)).status, 400, 'invalid scene')
   assert.equal((await handle(ask('', { body: 'nope' }), env(), deps)).status, 400)
   assert.equal((await handle(ask('see https://evil.example now'), env(), deps)).status, 400)
   assert.equal((await handle(new Request('https://planner.example/anything', { method: 'POST' }), env(), deps)).status, 404, 'not a generic proxy')
@@ -191,4 +193,50 @@ test('no keys, paid routes or remote image paths exist in the source', () => {
   assert.deepEqual(chain.map((p) => p.name), ['Gemini', 'Groq', 'Workers AI'])
   const config = readFileSync(join(root, 'worker/wrangler.jsonc'), 'utf8')
   for (const flag of ['GEMINI_ENABLED', 'GROQ_ENABLED', 'WORKERS_AI_ENABLED']) assert.match(config, new RegExp('"' + flag + '": "false"'))
+})
+
+import { layersToRecipe, mergeRecipe, compileRecipe as compile } from '../src/recipe.ts'
+import { planScene as plan } from '../src/planner.ts'
+test('a conversation turn sends the scene and keeps untouched pieces exactly', async () => {
+  const layers = compile(plan('Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card.').recipe)
+  layers.push({ kind: 'flower', style: 1, x: 2, y: 0, z: 0, angle: 0, scale: 0.5, color: '#ffe2c2', hue: 30 })
+  const sent = layersToRecipe(layers)
+  assert.ok(sent.nodes.every((n) => n.id), 'every piece has an id')
+  // The model recolors the bow, adds a butterfly and leaves the rest alone.
+  const revised = structuredClone(sent)
+  revised.nodes.find((n) => n.kind === 'ribbon').color = '#2a5bd7'
+  revised.nodes.push({ id: 'butterfly', kind: 'part', name: 'butterfly', at: [1, 2, 0.5], part: { shape: 'ellipsoid', material: 'glow', size: [0.1, 0.05, 0.3] } })
+  const next = mergeRecipe(layers, sent, revised)
+  assert.equal(next.length, layers.length + 1)
+  for (const [i, l] of layers.entries()) {
+    if (l.kind === 'ribbon') assert.equal(next[i].color, '#2a5bd7')
+    else assert.equal(next[i], l, 'unchanged piece is the same object')
+  }
+  assert.equal(next.at(-1).part.shape, 'ellipsoid')
+  assert.equal(next[layers.length - 1].hue, 30, 'preset flower keeps its hue')
+  const storage = memory()
+  consent({ storage }, true)
+  let body
+  const fetch = async (_, init) => ((body = JSON.parse(init.body)), json(200, { recipe: revised, provider: 'Groq', notes: 'A cobalt bow reads against kraft.' }))
+  const reply = await planOnline('make the bow blue and add a butterfly', undefined, { endpoint: 'https://p.example/plan', storage, fetch }, sent)
+  assert.equal(reply.ok, true)
+  assert.equal(reply.notes, 'A cobalt bow reads against kraft.')
+  assert.equal(body.scene.nodes.length, sent.nodes.length)
+})
+test('the worker passes the model’s reasoning and the scene to providers', async () => {
+  resetState()
+  let prompt
+  const fetch = async (url, init) => {
+    const b = JSON.parse(init.body)
+    prompt = b.messages[1].content
+    assert.equal(b.reasoning_effort, 'medium')
+    assert.equal(b.response_format.json_schema.schema.required[0], 'art_direction')
+    return providerReply(JSON.stringify({ ...recipe, art_direction: 'A squat <b>body</b> with a curved spout.' })).groq
+  }
+  const scene = { ...recipe }
+  const res = await handle(ask('', { body: JSON.stringify({ v: 1, text: 'make it taller', scene }) }), env({ GEMINI_ENABLED: 'false' }), { fetch, now: () => 0 })
+  const out = await res.json()
+  assert.equal(out.notes, 'A squat body with a curved spout.')
+  assert.match(prompt, /^Current scene:/)
+  assert.match(prompt, /Change requested: make it taller$/)
 })
