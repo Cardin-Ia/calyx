@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" href="./calyx.svg" />
-    <script type="module" crossorigin src="./assets/index-C0qRFqzO.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D_zZhnLP.css">
+    <script type="module" crossorigin src="./assets/index-CaHpwUPd.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CthVmVP0.css">
   </head>
   <body>
     <main>
@@ -252,7 +252,8 @@
       <input type="file" accept="image/*" id="reference" hidden />
       <div class="reference-row">
         <canvas id="preview-plant" width="224" height="224" hidden></canvas
-        ><button id="choose-plant"><i data-icon="Images"></i>Use a plant photo</button>
+        ><button id="choose-plant"><i data-icon="Images"></i>Use a plant photo</button
+        ><button id="paste-plant"><i data-icon="ClipboardPaste"></i>Paste image</button>
       </div>
       <small id="plant-help" role="status"
         >Photos stay on your device. First use downloads the 89 MB vision model.</small
@@ -263,7 +264,7 @@
         id="description"
         aria-label="Flower description"
         rows="4"
-        maxlength="400"
+        maxlength="1500"
         placeholder="A glass terrarium with a tiny fern, mushrooms and a brass lantern"
       ></textarea>
       <div id="ideas">
@@ -274,11 +275,16 @@
         <button>Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card</button>
       </div>
       <label class="ai-option">AI plant design<input type="checkbox" id="ai" checked /></label>
-      <label class="ai-option">Online planning (free, optional)<input type="checkbox" id="online" /></label>
+      <label class="ai-option">AI design online (free, optional)<input type="checkbox" id="online" /></label>
+      <label class="ai-option" id="continue-row" hidden
+        >Continue this scene<input type="checkbox" id="continue" checked
+      /></label>
+      <small id="ai-notes" hidden></small>
       <small id="online-help"
-        >Used only for descriptions this device cannot build. Sends just your typed text to Calyx’s planner, which may
-        forward it to the free tiers of Google Gemini, Groq or Cloudflare Workers AI. Free tiers may use inputs to improve
-        their products. Photos and notes never leave your device.</small
+        >A free AI model reasons about what you describe and builds it from petals, leaves, tubes, lathes and other
+        primitives, so it can make things Calyx has no preset for. Only your typed text is sent, to Calyx’s planner, which
+        may forward it to the free tiers of Google Gemini, Groq or Cloudflare Workers AI. Free tiers may use inputs to
+        improve their products. Photos and notes never leave your device. Edits stay on your device.</small
       >
       <small>MiniLM runs on this device. First use downloads about 23 MB plus the shared runtime.</small>
       <small id="recipe" aria-live="polite"></small>
@@ -337,8 +343,9 @@
         </p>
         <label class="drop" id="drop"
           ><input type="file" id="file" accept="image/*" /><i data-icon="ImagePlus"></i
-          ><strong>Choose or drop an image</strong><small>Processed on this device</small></label
+          ><strong>Choose, drop or paste an image</strong><small>Processed on this device · Ctrl/⌘+V</small></label
         >
+        <button type="button" id="paste-import" class="secondary"><i data-icon="ClipboardPaste"></i>Paste image</button>
         <label>Remove background<input id="cut" type="checkbox" checked /></label>
         <p id="error" role="alert"></p>
       </form>
