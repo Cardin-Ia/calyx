@@ -1,3 +1,4 @@
+import { dispose } from './assembly'
 import { atlas, characters } from './type'
 import { atlas as microAtlas, glyphs } from './micro'
 import * as T from 'three'
@@ -211,6 +212,7 @@ export class Stage {
     this.scene.add(this.cloud, this.pollen)
   }
   replace(geometry: T.BufferGeometry) {
+    for (const child of [...this.cloud.children]) dispose(child, this.cloud.material)
     this.cloud.geometry.dispose()
     this.cloud.geometry = geometry
   }

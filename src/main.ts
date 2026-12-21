@@ -1,3 +1,10 @@
+import './studio.css'
+import { paintCard } from './ornaments'
+import { fonts } from './arrangement'
+import { openStudio } from './studio'
+import { magic } from './magic'
+import { type Layer, arrangementId } from './arrangement'
+import { assembly, dispose, emptyGeometry } from './assembly'
 import { Soundtrack } from './music'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
 import { giftLink, parseGift, greeting, drawCard, type Note, type Gift } from './note'
@@ -7,8 +14,10 @@ import {
   createElement,
   Trash2,
   Mail,
+  Copy,
   EyeOff,
   Sparkles,
+  Flower2,
   ArrowLeft,
   ArrowRight,
   Maximize,
@@ -36,7 +45,8 @@ import {
   Undo2,
 } from 'lucide'
 import { Vector2, type BufferGeometry } from 'three'
-import { design } from './design'
+import { infer } from './infer'
+import { validateShape, design } from './design'
 import { grow, exhibits, generate, designedId } from './garden'
 import { Stage } from './light'
 import { sculpt, restoreCutout } from './photo'
@@ -45,9 +55,12 @@ import { editCutout } from './editor'
 import { sat } from './particles'
 
 const icons = {
+  Trash2,
   Mail,
+  Copy,
   EyeOff,
   Sparkles,
+  Flower2,
   ArrowLeft,
   ArrowRight,
   Maximize,
@@ -92,6 +105,8 @@ for (let i = 0; i < 19; i++) {
 const nav = document.querySelector('nav')!
 const dialog = el('upload') as HTMLDialogElement
 let activePhoto: File | undefined, activeCutout: Cutout | undefined
+let layers: Layer[] | undefined
+let neuralShape: number[] | undefined
 let promptText: string | undefined
 let clean = false
 const canvas = el('garden') as HTMLCanvasElement
@@ -192,7 +207,7 @@ el('refine').onclick = () => {
     activeCutout = updated
   })
 }
-function select(id: number, model?: BufferGeometry, prompt?: string) {
+function select(id: number, model?: BufferGeometry, prompt?: string, shape?: number[]) {
   if (index === id && !model) {
     reset()
     return
@@ -203,20 +218,27 @@ function select(id: number, model?: BufferGeometry, prompt?: string) {
   activeCutout = undefined
   index = id
   promptText = prompt
+  neuralShape = shape
+  layers = undefined
+  el('rearrange').hidden = id !== arrangementId
   el('revise').hidden = !prompt
-  const custom = !!model && !prompt
+  const custom = !!model && !prompt && id !== arrangementId
   moonlight(false)
   el('moonlight').hidden = id !== 10
   el('refine').hidden = !custom
   el('latin').hidden = id === 10 || custom || !!prompt
   stage.replace(model ?? grow(id))
+  if (prompt) magic(stage.cloud, stage, prompt, shape)
   input('depth').value = '100'
   cloud.scale.z = 1
   el('depth-row').hidden = !custom
   el('index').textContent = model ? '✧' : pad(order.indexOf(id) + 1)
   el('total').textContent = model ? '3D' : pad(buttons.length)
   const [, name, latin] = exhibits[id] ?? ['', 'Your image', 'Sculpted from light']
-  if (prompt) el('name').textContent = designName(prompt)
+  if (id === arrangementId) {
+    el('name').innerHTML = 'My <br>Bouquet'
+    el('latin').hidden = true
+  } else if (prompt) el('name').textContent = designName(prompt, shape)
   else el('name').innerHTML = name.replace(' ', ' <br>')
   el('latin').textContent = latin
   buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(id === order[i])))
@@ -395,9 +417,11 @@ resolution.onchange = clearExport
 savePanel.onclose = clearExport
 el('save').onclick = () => {
   if (saving) return
-  defaultName = promptText
-    ? designName(promptText)
-    : activePhoto?.name.replace(/\.[^.]+$/, '') || exhibits[index]?.[1] || 'Your image'
+  defaultName = layers
+    ? 'My Bouquet'
+    : promptText
+      ? designName(promptText, neuralShape)
+      : activePhoto?.name.replace(/\.[^.]+$/, '') || exhibits[index]?.[1] || 'Your image'
   input('art-name').value = defaultName.slice(0, 64)
   el('original').hidden = !activePhoto
   el('saving').textContent = ''
@@ -420,6 +444,8 @@ el('original').onclick = () => {
 }
 function view(): Omit<Gift, 'note'> {
   return {
+    layers,
+    shape: neuralShape,
     prompt: promptText,
     moonlight: stage.moonlight,
     specimen: index,
@@ -511,6 +537,39 @@ function applyView(scene: Scene | Gift) {
   tracking = false
   u.touch.value = 0
 }
+const studioDialog = el('studio') as HTMLDialogElement
+el('arrange').onclick = el('rearrange').onclick = () => {
+  tour(false)
+  settings(false)
+  void openStudio(layers, scene('', ''), async (items) => {
+    const draft = readNote()
+    if (!(await showAssembly(items, () => studioDialog.open))) throw Error()
+    fillNote(draft)
+    input('hue').value = '0'
+    input('glow').value = '69'
+    mode(false)
+    adjust()
+  }).catch(() => {
+    studioDialog.close()
+    status('Could not load bouquet studio.')
+  })
+}
+async function showAssembly(items: Layer[], test = () => true) {
+  await Promise.all(
+    items
+      .filter((l) => l.kind === 'card')
+      .map((l) => document.fonts.load('48px "' + fonts[l.font!] + '"').catch(() => [])),
+  )
+  const group = await assembly(items, stage)
+  if (!test()) {
+    dispose(group, stage.cloud.material)
+    return false
+  }
+  select(arrangementId, emptyGeometry())
+  layers = items
+  stage.cloud.add(group)
+  return true
+}
 async function reopen(scene: Scene) {
   const info = el('library-status')
   info.textContent = 'Opening artwork…'
@@ -518,7 +577,7 @@ async function reopen(scene: Scene) {
     const cutout = scene.photo
       ? await restoreCutout(scene.photo, scene.cut, scene.mask, scene.method)
       : undefined
-    const model = cutout ? sculpt(cutout) : scene.prompt ? generate(scene.prompt) : undefined
+    const model = cutout ? sculpt(cutout) : scene.prompt ? generate(scene.prompt, scene.shape) : undefined
     if (!library.open) {
       model?.dispose()
       return
@@ -527,7 +586,15 @@ async function reopen(scene: Scene) {
     // Legacy specimen 11 was the glowing variant. A photo takes priority
     // over numeric IDs because the collection has changed size over time.
     const legacyGlow = !scene.photo && scene.specimen === 11
-    select(scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen, model, scene.prompt)
+    if (scene.layers) {
+      if (!(await showAssembly(scene.layers, () => library.open))) return
+    } else
+      select(
+        scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen,
+        model,
+        scene.prompt,
+        scene.shape,
+      )
     moonlight(index === 10 && (scene.moonlight ?? legacyGlow))
     activePhoto = scene.photo
     activeCutout = cutout
@@ -722,7 +789,14 @@ function frame(now: number) {
     if (tourTime >= 15) next(1)
   }
   last = now
-  if (compose.open || savePanel.open || library.open || dialog.open || el('editor').hasAttribute('open')) {
+  if (
+    studioDialog.open ||
+    compose.open ||
+    savePanel.open ||
+    library.open ||
+    dialog.open ||
+    el('editor').hasAttribute('open')
+  ) {
     stage.render(true)
     requestAnimationFrame(frame)
     return
@@ -770,23 +844,26 @@ canvas.addEventListener('pointerup', (e) => {
 })
 const designer = el('designer') as HTMLDialogElement
 const description = el('description') as HTMLTextAreaElement
-function designName(prompt: string) {
-  const name = design(prompt).species
+function designName(prompt: string, shape?: number[]) {
+  const name = design(prompt, shape).species
   return name[0].toUpperCase() + name.slice(1)
 }
 function summarize() {
   const text = description.value.trim()
   const d = design(text)
-  el('recipe').textContent = text
-    ? [
-        designName(text),
-        d.petals + ' petals per layer',
-        d.layers + ' layer' + (d.layers > 1 ? 's' : ''),
-        d.cluster ? '3 blooms' : '1 bloom',
-      ].join(' · ')
-    : 'Built on this device from recognized words. Try an example above.'
+  el('recipe').textContent = input('ai').checked
+    ? 'Add effects like fire, comets, orbiting stars, frost, hearts, galaxies or fireflies.'
+    : text
+      ? [
+          designName(text),
+          d.petals + ' petals per layer',
+          d.layers + ' layer' + (d.layers > 1 ? 's' : ''),
+          d.cluster ? '3 blooms' : '1 bloom',
+        ].join(' · ')
+      : 'Built on this device from recognized words. Try an example above.'
   input('generate').disabled = !text
 }
+input('ai').onchange = summarize
 description.oninput = summarize
 el('ideas')
   .querySelectorAll('button')
@@ -802,14 +879,38 @@ el('create').onclick = el('revise').onclick = () => {
   summarize()
   designer.showModal()
 }
-el('generate').onclick = () => {
+let request: AbortController | undefined
+designer.onclose = () => {
+  request?.abort()
+  request = undefined
+}
+el('generate').onclick = async () => {
   const text = description.value.trim()
   if (!text) return
+  let shape: number[] | undefined
+  if (input('ai').checked) {
+    const controller = (request = new AbortController())
+    description.disabled = input('generate').disabled = input('ai').disabled = true
+    el('ideas').inert = true
+    el('recipe').textContent = 'Interpreting your description with MiniLM…'
+    try {
+      shape = validateShape(await infer(text, controller.signal))
+      if (!shape) throw Error()
+    } catch {
+      if (controller.signal.aborted) return
+      status('AI unavailable. Used the local rule-based generator.', 4500)
+    } finally {
+      description.disabled = input('generate').disabled = input('ai').disabled = false
+      el('ideas').inert = false
+    }
+    if (controller.signal.aborted || !designer.open) return
+  }
   const draft = promptText ? readNote() : undefined
   tour(false)
-  select(designedId, generate(text), text)
+  select(designedId, generate(text, shape), text, shape)
+  if (shape) status('AI design · ' + designName(text, shape))
   if (draft) fillNote(draft)
-  input('glow').value = design(text).glow ? '130' : '69'
+  input('glow').value = design(text, shape).glow ? '115' : '69'
   input('hue').value = '0'
   adjust()
   designer.close()
@@ -824,22 +925,27 @@ let currentNote: Note | undefined
 let cardFile: File | undefined
 function readNote(): Note {
   return {
+    prefix: input('prefix').value.trim(),
     to: input('recipient').value.trim(),
     message: input('message').value.trim(),
     from: input('sender').value.trim(),
   }
 }
 function fillNote(note?: Note) {
+  input('prefix').value = note?.prefix ?? 'For'
   input('recipient').value = note?.to ?? ''
   input('message').value = note?.message ?? ''
   input('sender').value = note?.from ?? ''
+}
+function hasPhoto() {
+  return !!activePhoto || !!layers?.some((l) => l.kind === 'photo')
 }
 function refreshCard() {
   noteStatus.textContent = ''
   input('manual-copy').hidden = true
   cardFile = undefined
   if (flower) drawCard(card, flower, readNote())
-  el('send-link').hidden = !navigator.share || !!activePhoto
+  el('send-link').hidden = !navigator.share || hasPhoto()
 }
 el('note-fields').oninput = refreshCard
 el('send').onclick = () => {
@@ -847,12 +953,14 @@ el('send').onclick = () => {
   transition = 1
   u.scatter.value = u.touch.value = 0
   stage.zoom = zoom
-  el('copy-link').hidden = !!activePhoto
-  el('privacy').textContent = activePhoto
+  el('copy-link').hidden = hasPhoto()
+  el('privacy').textContent = hasPhoto()
     ? 'Your photo stays on this device. Save the card as a PNG to send it.'
-    : promptText
-      ? 'Anyone with the link can read your note and flower description.'
-      : 'Anyone with the link can read your note and turn the flower. Save a PNG for a still card.'
+    : layers
+      ? 'Anyone with the link can read your note, cards and flower descriptions.'
+      : promptText
+        ? 'Anyone with the link can read your note and flower description.'
+        : 'Anyone with the link can read your note and turn the flower. Save a PNG for a still card.'
   try {
     flower = capture(stage, 1600, 1600, resize, index === 2 ? 10.3 : 9.3)
   } catch {
@@ -875,7 +983,7 @@ function noteURL() {
   return giftLink({ ...view(), note: readNote() }, location.href)
 }
 el('copy-link').onclick = async () => {
-  if (activePhoto) return
+  if (hasPhoto()) return
   const url = noteURL()
   try {
     await navigator.clipboard.writeText(url)
@@ -890,7 +998,7 @@ el('copy-link').onclick = async () => {
 }
 el('send-link').onclick = async () => {
   try {
-    if (activePhoto) {
+    if (hasPhoto()) {
       if (cardFile) await navigator.share({ files: [cardFile] })
     } else await navigator.share({ title: 'A flower for you', url: noteURL() })
   } catch (e) {
@@ -906,14 +1014,32 @@ el('card-png').onclick = () => {
     }
     const file = new File([blob], 'Calyx-flower.png', { type: 'image/png' })
     download(file, file.name)
-    if (activePhoto && navigator.canShare?.({ files: [file] })) {
+    if (hasPhoto() && navigator.canShare?.({ files: [file] })) {
       cardFile = file
       el('send-link').hidden = false
     }
     noteStatus.textContent = 'Flower and note saved together as a PNG.'
   })
 }
+const reader = el('card-reader') as HTMLDialogElement
+el('read-cards').onclick = () => {
+  const cards = el('read-pages')
+  cards.replaceChildren()
+  for (const l of layers ?? []) {
+    if (l.kind !== 'card') continue
+    const page = document.createElement('canvas')
+    page.setAttribute('aria-label', l.text || 'Decorated card')
+    const body = document.createElement('p')
+    body.textContent = l.text ?? ''
+    body.dir = 'auto'
+    paintCard(page, l)
+    cards.append(page, body)
+  }
+  reader.showModal()
+  reader.scrollTop = 0
+}
 function displayGift(note: Note, saved: boolean) {
+  el('read-cards').hidden = !layers?.some((l) => l.kind === 'card')
   currentNote = note
   fillNote(note)
   el('dedication').textContent = greeting(note)
@@ -940,7 +1066,7 @@ async function keepNote(received: boolean) {
   const note = received ? currentNote! : readNote()
   try {
     const thumb = thumbnail(stage, resize, index === 2 ? 10.3 : 9.3)
-    await saveScene({ ...scene(greeting(note), thumb), note })
+    await saveScene({ ...scene(greeting(note) || 'Flower note', thumb), note })
     if (received) status('Saved to My gallery')
     else noteStatus.textContent = 'Flower and note saved to My gallery on this device.'
   } catch {
@@ -952,7 +1078,7 @@ async function keepNote(received: boolean) {
 }
 el('keep-note').onclick = () => keepNote(false)
 el('gift-save').onclick = () => keepNote(true)
-function openLink() {
+async function openLink() {
   const link = parseGift(location.hash, order, designedId)
   if (!link) {
     if (!gift.hidden) {
@@ -967,7 +1093,23 @@ function openLink() {
   document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close())
   tour(false)
   if (clean) cleanView(false)
-  select(link.specimen, link.prompt ? generate(link.prompt) : undefined, link.prompt)
+  if (link.layers) {
+    const hash = location.hash
+    status('Arranging your flowers…', 30000)
+    try {
+      if (!(await showAssembly(link.layers, () => hash === location.hash))) return
+      el('status').hidden = true
+    } catch {
+      status('Could not open this bouquet.')
+      return
+    }
+  } else
+    select(
+      link.specimen,
+      link.prompt ? generate(link.prompt, link.shape) : undefined,
+      link.prompt,
+      link.shape,
+    )
   moonlight(index === 10 && link.moonlight)
   applyView(link)
   displayGift(link.note, false)

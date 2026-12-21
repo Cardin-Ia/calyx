@@ -1,6 +1,8 @@
 // Store the source and camera recipe so a saved view stays interactive and can
 // be rendered at another resolution. No user data is sent to GitHub.
 export type Scene = {
+  layers?: import('./arrangement').Layer[]
+  shape?: number[]
   prompt?: string
   note?: import('./note').Note
   id: string

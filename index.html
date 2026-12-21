@@ -19,7 +19,7 @@
       ></canvas>
       <header>
         <div class="brand">
-          <img src="./calyx.svg" alt="" />Calyx
+          <img src="./calyx.svg" alt="" /><span class="wordmark">Calyx<small>by Cardin Ia</small></span>
           <button id="sound" aria-label="Mute ambient synth" title="Mute ambient synth" aria-pressed="true">
             <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
             <span id="soundText">Sound on</span>
@@ -32,6 +32,9 @@
           <button id="ascii" aria-pressed="false"><i data-icon="CodeXml"></i>ASCII</button>
         </div>
         <div class="actions">
+          <button id="arrange" aria-label="Build a bouquet" title="Build a bouquet">
+            <i data-icon="Flower2"></i><span>Arrange</span>
+          </button>
           <button id="create" aria-label="Create a flower" title="Create a flower">
             <i data-icon="Sparkles"></i><span>Create</span>
           </button>
@@ -59,6 +62,7 @@
         <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
           <i data-icon="Moon"></i>Moonlight
         </button>
+        <button id="rearrange" class="caption-action" hidden><i data-icon="Flower2"></i>Edit bouquet</button>
         <button id="revise" class="caption-action" hidden>
           <i data-icon="Sparkles"></i>Edit description
         </button>
@@ -140,6 +144,7 @@
         <nav aria-label="Flower collection"></nav>
       </footer>
       <section id="gift" hidden aria-label="Your flower">
+        <button id="read-cards" hidden><i data-icon="Mail"></i>Read card</button>
         <div id="letter" tabindex="0">
           <div id="dedication" dir="auto"></div>
           <div id="words" dir="auto"></div>
@@ -152,6 +157,80 @@
       </section>
       <div id="status" role="status" hidden></div>
     </main>
+    <dialog id="card-reader" aria-labelledby="reader-title">
+      <div class="panelHead" id="reader-title">
+        Enclosed cards<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div id="read-pages"></div>
+    </dialog>
+    <dialog id="studio" aria-labelledby="arrange-title">
+      <div class="panelHead" id="arrange-title">
+        Arrange a bouquet<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="studio-layout">
+        <section class="stage-wrap">
+          <div class="worktop">
+            <canvas id="work" aria-label="Drag to move the selected item"></canvas>
+            <button id="turn" aria-pressed="false"><i data-icon="RotateCcw"></i> Turn view</button>
+            <button id="clear-items">Clear</button>
+            <div id="studio-status" role="status"></div>
+          </div>
+          <div id="layer-strip" aria-label="Select an item"></div>
+        </section>
+        <section id="supplies">
+          <div class="studio-tabs">
+            <button data-tab="flowers">Flowers</button><button data-tab="decor">Decor</button
+            ><button data-tab="card">Cards</button><button data-tab="gallery">Gallery</button>
+          </div>
+          <div id="tray"></div>
+          <div id="inspector" hidden>
+            <div class="selected-row">
+              <strong id="selected-title"></strong>
+              <button id="clone-layer" aria-label="Duplicate item" title="Duplicate">
+                <i data-icon="Copy"></i>
+              </button>
+              <button id="remove-layer" aria-label="Remove item" title="Remove">
+                <i data-icon="Trash2"></i>
+              </button>
+            </div>
+            <div class="studio-row" id="material">
+              <label>Style<select id="style-layer"></select></label>
+              <label><span id="paint-name">Color</span><input id="dye" type="color" /></label>
+            </div>
+            <div id="paper">
+              <textarea
+                id="inscription"
+                rows="2"
+                maxlength="300"
+                aria-label="Card message"
+                placeholder="Write your message"
+              ></textarea>
+              <div class="studio-row">
+                <label>Font<select id="card-font"></select></label>
+                <label>Ink<input id="ink" type="color" /></label
+                ><label>Trim<input id="trim" type="color" /></label>
+              </div>
+              <label>Font size<input id="font-size" type="range" min="24" max="144" /></label>
+            </div>
+            <label>Size<input id="piece-size" type="range" min="0.12" max="2" step="0.01" /></label>
+            <label>Angle<input id="piece-angle" type="range" min="-180" max="180" /></label>
+            <label>Depth<input id="piece-depth" type="range" min="-3" max="3" step="0.05" /></label>
+            <details>
+              <summary>Fine position</summary>
+              <label>Left / right<input id="piece-x" type="range" min="-4" max="4" step="0.02" /></label>
+              <label>Down / up<input id="piece-y" type="range" min="-4" max="4" step="0.02" /></label>
+              <label>Tilt<input id="piece-pitch" type="range" min="-1.57" max="1.57" step="0.01" /></label>
+            </details>
+          </div>
+        </section>
+      </div>
+      <div class="studio-bottom">
+        <small id="studio-help">Drag the selected item to place it.</small>
+        <button id="undo-layer" aria-label="Undo edit" title="Undo"><i data-icon="Undo2"></i></button>
+        <button id="apply-studio" class="secondary">View in 3D</button>
+        <button id="send-studio" class="primary"><i data-icon="Mail"></i>Send</button>
+      </div>
+    </dialog>
     <dialog id="designer" aria-labelledby="design-title">
       <div class="panelHead" id="design-title">
         Create a flower<button data-close aria-label="Close"><i data-icon="X"></i></button>
@@ -165,10 +244,12 @@
         placeholder="A pale lavender daisy with 20 pointed petals and a gold center"
       ></textarea>
       <div id="ideas">
-        <button>A glowing blue lotus with silver tips</button>
-        <button>Three peach peonies with ruffled petals</button>
-        <button>A crimson lily with white edges and freckles</button>
+        <button>A golden flower with orbiting stars, shooting comets and a fiery glow</button>
+        <button>A cascade of lilac wisteria with silver tips</button>
+        <button>An icy crystal lotus in a galaxy of falling snow</button>
       </div>
+      <label class="ai-option">AI flower design<input type="checkbox" id="ai" checked /></label>
+      <small>MiniLM runs on this device. First use downloads about 23 MB plus the shared runtime.</small>
       <small id="recipe" aria-live="polite"></small>
       <button class="primary" id="generate"><i data-icon="Sparkles"></i>Grow flower</button>
     </dialog>
@@ -179,7 +260,14 @@
       <div class="stationery">
         <canvas id="card" aria-label="Flower card preview"></canvas>
         <div id="note-fields">
-          <label>To<input id="recipient" maxlength="40" dir="auto" placeholder="Someone special" /></label>
+          <div class="greeting-row">
+            <label
+              >Greeting<input id="prefix" maxlength="64" dir="auto" value="For" placeholder="Optional"
+            /></label>
+            <label
+              >Name<input id="recipient" maxlength="40" dir="auto" placeholder="Someone special"
+            /></label>
+          </div>
           <label
             >Message<textarea
               id="message"

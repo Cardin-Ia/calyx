@@ -1,3 +1,4 @@
+import flowers from './botany.json' with { type: 'json' }
 // English descriptions map to a small botanical vocabulary. Each profile
 // sets petals, whorls, cup height, tip sharpness, disk radius and pigments.
 const profiles: Record<string, [number, number, number, number, number, string, string]> = {
@@ -22,6 +23,17 @@ const profiles: Record<string, [number, number, number, number, number, string, 
 }
 const colors: Record<string, number> = {
   blue: 0x307afa,
+  cobalt: 0x2350ca,
+  sapphire: 0x1857d4,
+  periwinkle: 0x9698ff,
+  plum: 0x8c3988,
+  wine: 0x82254c,
+  champagne: 0xffdfac,
+  apricot: 0xff9966,
+  salmon: 0xff8080,
+  terracotta: 0xd75035,
+  charcoal: 0x362936,
+  snow: 0xfffaff,
   azure: 0x268bff,
   sky: 0x72cbff,
   teal: 0x11b5a6,
@@ -61,7 +73,37 @@ const colors: Record<string, number> = {
   mint: 0x7effbd,
   lime: 0xb1f54a,
 }
-export function design(prompt: string) {
+export function validateShape(value: unknown): number[] | undefined {
+  if (!Array.isArray(value) || ![9, 10].includes(value.length) || !Number.isInteger(value[0])) return
+  const bounds = [
+    [0, flowers.length - 1],
+    [3, 60],
+    [1, 6],
+    [0, 1.2],
+    [0.1, 1.2],
+    [0.025, 0.4],
+    [0.3, 1.7],
+    [0, 0.14],
+    [0, 0.75],
+    [0, 127],
+  ]
+  return value.every((x, i) => Number.isFinite(x) && x >= bounds[i][0] && x <= bounds[i][1])
+    ? value
+    : undefined
+}
+export function effects(prompt: string, shape?: number[]) {
+  const patterns = [
+    /orbit|circl(ing|e of stars)|saturn|halo|planet|constellation|stars? (?:around|spin)/i,
+    /shooting|meteor|comet|streaks? of light/i,
+    /fire(?!fl)|fiery|flam|ember|molten|blazing|inferno|lava/i,
+    /ice |icy|snow|freez|frost|winter|frozen/i,
+    /sparkle|firefl|fairy|glitter|pixie/i,
+    /hearts|heart.shaped|heart confetti/i,
+    /galaxy|galactic|nebula|cosmic|milky way/i,
+  ]
+  return patterns.reduce((bits, p, i) => (p.test(prompt) ? bits | (1 << i) : bits), shape?.[9] ?? 0)
+}
+export function design(prompt: string, shape?: number[]) {
   let seed = 179
   for (const letter of prompt) seed = (Math.imul(seed, 31) + letter.charCodeAt(0)) >>> 0
   const text = prompt
@@ -73,8 +115,22 @@ export function design(prompt: string) {
     .replace(/\bdaisies\b/g, 'daisy')
     .replace(/\blilies\b/g, 'lily')
     .replace(/\bpeonies\b/g, 'peony')
-  const species = Object.keys(profiles).find((key) => new RegExp('\\b' + key + 's?\\b').test(text)) ?? 'bloom'
-  const [count, rings, depth, point, disc, base, pollen] = profiles[species]
+  const family = shape ? flowers[shape[0]] : undefined
+  const species = family
+    ? String(family[0]).toLowerCase()
+    : (Object.keys(profiles).find((key) => new RegExp('\\b' + key + 's?\\b').test(text)) ?? 'bloom')
+  const [count, rings, depth, point, disc, base, pollen] =
+    shape && family
+      ? ([
+          Math.round(shape[1]),
+          Math.round(shape[2]),
+          shape[3],
+          shape[4],
+          shape[5],
+          String(family[10]),
+          String(family[11]),
+        ] as const)
+      : profiles[species]
   const words = [
     'zero',
     'one',
@@ -97,13 +153,19 @@ export function design(prompt: string) {
   }
   const petals = quantity('petal(?:s|ed)?')
   const layers = quantity('layers?')
+  const fx = effects(prompt, shape)
   const palette: string[] = []
   let center = pollen,
     edge = '',
     leaf = ''
   for (const match of text.matchAll(/#[0-9a-f]{6}\b|[a-z]+/g)) {
     const name = match[0]
-    if (!(Object.hasOwn(colors, name) || name.startsWith('#')) || name === species) continue
+    if (
+      (family && species.split(' ').includes(name)) ||
+      !(Object.hasOwn(colors, name) || name.startsWith('#')) ||
+      name === species
+    )
+      continue
     const after = text.slice(match.index + name.length)
     const before = text.slice(0, match.index)
     if (
@@ -116,8 +178,13 @@ export function design(prompt: string) {
     else if (/^ (leaves|leaf|stem)/.test(after)) leaf = name
     else palette.push(name)
   }
+  if (fx & 4 && !palette.length) palette.push('orange', 'gold')
+  if (fx & 8 && !palette.length) palette.push('blue', 'cyan')
+  if (fx & 64 && !palette.length) palette.push('indigo', 'magenta')
   const color = (name: string) => (name.startsWith('#') ? parseInt(name.slice(1), 16) : colors[name])
   return {
+    fx,
+    neural: !!shape,
     seed,
     species,
     petals: Math.min(60, Math.max(3, petals || count)),
@@ -139,9 +206,11 @@ export function design(prompt: string) {
     ),
     depth: /flat|open wide/.test(text) ? 0.06 : /cupped|cup shaped|bell shaped/.test(text) ? 0.85 : depth,
     point: /point|spik|star|sharp/.test(text) ? 0.97 : /round|soft tips/.test(text) ? 0.32 : point,
-    width: /thin|slender|narrow|needle/.test(text) ? 0.6 : /wide|broad/.test(text) ? 1.3 : 1,
-    wave: /ruffl|frill|wavy|rippl/.test(text) || ['peony', 'poppy', 'iris'].includes(species) ? 0.078 : 0.013,
-    curl: /curl|recurv/.test(text) || ['lily', 'iris'].includes(species) ? 0.52 : 0,
+    width: /thin|slender|narrow|needle/.test(text) ? 0.6 : /wide|broad/.test(text) ? 1.3 : (shape?.[6] ?? 1),
+    wave: /ruffl|frill|wavy|rippl/.test(text)
+      ? 0.078
+      : (shape?.[7] ?? (['peony', 'poppy', 'iris'].includes(species) ? 0.078 : 0.013)),
+    curl: /curl|recurv/.test(text) ? 0.52 : (shape?.[8] ?? (['lily', 'iris'].includes(species) ? 0.52 : 0)),
     disc,
     center: color(center),
     base: color(palette[0] ?? base),
@@ -149,9 +218,9 @@ export function design(prompt: string) {
     edge: edge ? color(edge) : null,
     leaf: leaf ? color(leaf) : null,
     light: /pale|light |pastel|soft /.test(text) ? 0.37 : /dark|deep|midnight/.test(text) ? -0.31 : 0,
-    spots: /spot|freck|speck/.test(text),
+    spots: /spot|freck|speck/.test(text) || (!!shape && /foxglove|tiger lily/.test(text)),
     stripes: /stripe|streak/.test(text),
-    glow: /glow|luminous|neon|biolumin/.test(text),
+    glow: !!fx || /glow|luminous|neon|biolumin/.test(text),
     rainbow: /rainbow/.test(text),
     bare: /no leaves|without leaves|leafless/.test(text),
     cluster: /bouquet|cluster|trio|three flowers|three blooms/.test(text) || quantity(species + 's?') === 3,

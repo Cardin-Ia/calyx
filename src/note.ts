@@ -1,6 +1,10 @@
-export type Note = { to: string; message: string; from: string }
+import { type Layer, arrangementId, encodeLayers, decodeLayers } from './arrangement.ts'
+import { validateShape } from './design.ts'
+export type Note = { prefix?: string; to: string; message: string; from: string }
 export type Gift = {
   note: Note
+  layers?: Layer[]
+  shape?: number[]
   prompt?: string
   specimen: number
   ascii: boolean
@@ -20,6 +24,9 @@ export function giftLink(gift: Gift, base: string) {
   for (const key of ['ascii', 'spin', 'moonlight'] as const) if (gift[key]) params.set(key, '1')
   for (const key of ['hue', 'glow', 'speed', ...(gift.ascii ? ['glyph', 'letters'] : [])])
     params.set(key, gift.settings[key])
+  if (gift.note.prefix !== undefined) params.set('prefix', gift.note.prefix)
+  if (gift.layers) params.set('bouquet', encodeLayers(gift.layers))
+  if (gift.shape) params.set('shape', gift.shape.join(','))
   if (gift.prompt) params.set('design', gift.prompt)
   params.set('x', gift.rotation[0].toFixed(3))
   params.set('y', (gift.rotation[1] % (2 * Math.PI)).toFixed(3))
@@ -28,11 +35,12 @@ export function giftLink(gift: Gift, base: string) {
   return url.href
 }
 export function parseGift(hash: string, ids: number[], designedId: number): Gift | undefined {
-  if (!hash.startsWith('#gift=') || hash.length > 8192) return
+  if (!hash.startsWith('#gift=') || hash.length > 32768) return
   const p = new URLSearchParams(hash.slice(6))
   const specimen = Number(p.get('flower'))
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
-  if (!p.get('flower') || (!ids.includes(specimen) && !prompt)) return
+  const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
+  if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {
     const v = Number(p.get(key))
@@ -43,10 +51,17 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
     if (p.has(key)) settings[key] = p.get(key)!.slice(0, 48)
   }
   return {
+    ...(layers ? { layers } : {}),
     specimen,
     settings,
     prompt,
-    note: { to: read('to', 40), message: read('message', 300), from: read('from', 40) },
+    ...(prompt && p.has('shape') ? { shape: validateShape(p.get('shape')!.split(',').map(Number)) } : {}),
+    note: {
+      ...(p.has('prefix') ? { prefix: read('prefix', 64) } : {}),
+      to: read('to', 40),
+      message: read('message', 300),
+      from: read('from', 40),
+    },
     moonlight: p.get('moonlight') === '1',
     spin: p.get('spin') === '1',
     ascii: p.get('ascii') === '1',
@@ -55,7 +70,10 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   }
 }
 
-export const greeting = (note: Note) => (note.to ? 'For ' + note.to : 'For you')
+export function greeting(note: Note) {
+  const prefix = (note.prefix ?? 'For').trim()
+  return [prefix, note.to.trim() || (prefix === 'For' ? 'you' : '')].filter(Boolean).join(' ')
+}
 
 // Wrap names, explicit line breaks and long words. Grow the card vertically
 // for longer messages so the downloadable version never truncates the note.
@@ -91,7 +109,7 @@ export function drawCard(canvas: HTMLCanvasElement, flower: HTMLCanvasElement, n
     y += 32
   }
   block(greeting(note), '500 106px "Cormorant Garamond",serif', pink, 120)
-  block(note.message, '500 52px "Manrope Variable", sans-serif', '#fff5f9', 76)
+  block(note.message, '500 66px "Cormorant Garamond", serif', '#fff5f9', 82)
   block(note.from && '— ' + note.from, 'italic 400 80px "Cormorant Garamond",serif', pink, 96)
   canvas.width = 1600
   canvas.height = Math.max(1920, y + 136)

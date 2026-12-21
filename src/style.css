@@ -1268,9 +1268,7 @@ main:has(#gift:not([hidden])) :is(.modes, .actions, .caption, .tools, footer) {
   color: var(--pink);
 }
 #words {
-  font:
-    500 clamp(16px, 2.1dvh, 20px)/1.5 'Manrope Variable',
-    sans-serif;
+  font: 500 clamp(22px, 2.9dvh, 30px)/1.25 var(--serif);
   margin: 10px auto;
   max-width: 46ch;
 }
@@ -1323,8 +1321,8 @@ main:has(#gift:not([hidden])) :is(.modes, .actions, .caption, .tools, footer) {
 main.clean > :not(#garden) {
   display: none !important;
 }
-main.clean #garden {
-  cursor: none;
+main.clean #garden:not(:active) {
+  cursor: grab;
 }
 #create {
   font-size: 13px;
@@ -1437,5 +1435,141 @@ main:has(#gift[hidden]) #gift-clean {
 @media (min-width: 761px) and (max-width: 1100px) {
   .caption:has(#revise:not([hidden])) h1 {
     font-size: 4vw;
+  }
+}
+.wordmark {
+  position: relative;
+  display: inline-block;
+}
+.wordmark small {
+  font:
+    500 10px/1.2 'Manrope Variable',
+    sans-serif;
+  position: absolute;
+  left: 1px;
+  top: calc(100% + 4px);
+  color: #d6c8d4aa;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.greeting-row {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 10px;
+}
+.greeting-row label {
+  min-width: 0;
+}
+#arrange {
+  gap: 7px;
+  font-size: 13px;
+  color: var(--pink);
+  min-height: 36px;
+  font-weight: 600;
+}
+.ai-option {
+  margin: 10px 0;
+  color: var(--pink);
+}
+#designer #recipe {
+  margin-top: 12px;
+}
+@media (max-width: 1320px) {
+  #arrange span,
+  #collection span {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  #import span {
+    display: none;
+  }
+  #import {
+    width: 37px;
+    padding: 0;
+  }
+  .actions {
+    gap: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .wordmark small {
+    font-size: 8.5px;
+  }
+  #arrange {
+    width: 30px;
+  }
+  .actions {
+    gap: 4px;
+  }
+}
+@media (max-width: 390px) {
+  #full {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  #collection,
+  #import,
+  #create,
+  #arrange {
+    width: 28px;
+  }
+  .brand {
+    gap: 4px;
+  }
+}
+@media (max-width: 620px) and (orientation: landscape) {
+  .wordmark small {
+    display: none;
+  }
+}
+#gift #read-cards {
+  background: #271a22e6;
+  color: var(--pink);
+  border: 1px solid #ffc4d444;
+  border-radius: 24px;
+  font-size: 12px;
+  gap: 6px;
+  padding: 7px 14px;
+  margin: 0 auto 10px;
+}
+#read-cards svg {
+  width: 15px;
+  height: 15px;
+}
+#card-reader {
+  width: min(680px, 94vw);
+}
+#read-pages canvas {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  border-radius: 8px;
+}
+#read-pages p {
+  white-space: pre-wrap;
+  user-select: text;
+  overflow-wrap: anywhere;
+  font: 500 24px/1.3 var(--serif);
+  text-align: center;
+  color: #fff2e8;
+}
+@media (max-height: 650px) {
+  #gift:has(#read-cards:not([hidden])) #letter {
+    max-height: 23dvh;
+  }
+}
+@media (max-width: 760px) {
+  #gift #dedication {
+    font-size: clamp(27px, 8vw, 37px);
+  }
+}
+@media (min-width: 761px) {
+  .caption:has(#revise:not([hidden])) h1 {
+    max-width: 25vw;
+    font-size: clamp(36px, 4.3vw, 84px);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 }

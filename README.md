@@ -14,13 +14,22 @@ Explore ten flowers and a mixed bouquet. The collection includes a stargazer lil
 
 ## Create and send a flower
 
-Select the sparkles button and describe a flower in English. For example, try “a pale lavender daisy with 20 pointed petals and a gold center” or “three peach peonies with ruffled petals.” **Edit description** lets you grow it again. The local procedural generator recognizes flower families, named colors and hex colors, petal counts (3–60 per layer), layers (1–6), edges, stripes, freckles, glow and clusters. Unrecognized species use a generic flower shape. The same description recreates the same model.
+Select **Create** (sparkles) and describe a flower in English. Try “a golden flower with orbiting stars shooting by and a fiery glow,” “a cascade of lilac wisteria with silver tips,” or “an icy crystal lotus in a galaxy of falling snow.” **Edit description** lets you grow it again.
 
-Choose the **envelope** to add a name, a message of up to 300 characters and a signature. The card preview updates as you type. Save a PNG, keep the interactive gift in the gallery or copy its link. Compatible devices also offer system sharing. Imported images support cards and local gallery saves only.
+AI flower design runs MiniLM locally in a worker. The first use fetches the 23 MB model and shared ONNX runtime. Calyx compares the description with 41 botanical profiles and seven visual themes. It blends measurements from nearby profiles, applies explicit details like petal counts and pigments, and generates the 3D point cloud. Orbiting stars, comets, fire, snow, fireflies, hearts and galaxies are animated in the scene. Unfamiliar forms are approximations. The system cannot synthesize arbitrary objects or new effects. A smaller rule-based generator works if AI is off or unavailable. Saved scenes include the generated measurements so recipients can skip inference.
 
-Anyone with the link can read the note, custom ASCII characters and any flower description. They are included in the URL fragment, visible in history and to the app you send it through. Calyx keeps no server-side copy. Deleting a gallery entry does not revoke links. Recipients can rotate the flower and save it in their own browser.
+Choose the **envelope** to add a greeting, name, message of up to 300 characters and signature. Replace “For” with your own words or clear it. Save a PNG, keep the interactive gift in the gallery or copy its link. Compatible devices also offer system sharing.
 
-Select the **crossed-out eye** or press **H** to hide all controls. Drag to turn, pinch or scroll to zoom. Tap once, press H again or press Escape to restore the interface.
+Select the **crossed-out eye** or press **H** to hide controls. The pointer stays visible. Drag to turn, pinch or scroll to zoom. Tap once, press H again or press Escape to restore the interface.
+
+## Build a bouquet or collage
+
+1. Open **Arrange** (flower icon). Start with the sample arrangement, a generated flower or the current image. **Clear** starts a blank canvas.
+2. Choose flowers or saved gallery models. Add a vase, tussy-mussy, ribbon or charm under **Decor**. **Cards** offers five borders and five typefaces with custom ink, paper, trim, size and text. Use up to 16 items. Adding a saved arrangement inserts its individual layers.
+3. Pick a numbered item below the preview, drag to place it and set its size, angle and depth. **Fine position** adds tilt and precise placement. **Turn view** previews other angles. Tap again to return to the front. You can duplicate, delete or undo changes.
+4. Select **View in 3D** to rotate, adjust, export or save the editable composition, or **Send** to add a note. Recipients can open the enclosed cards at full size.
+
+Anyone with a link can read the note, card text, custom ASCII characters and flower descriptions. They are included in the URL fragment, visible in history and to the app you send it through. Calyx keeps no server-side copy. Deleting a gallery entry does not revoke links. Imported photos and arrangements containing them stay in the local gallery and can be sent as PNGs. No source photos are embedded in links.
 
 ## Soundtrack
 
@@ -83,8 +92,14 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 - `src/gallery.ts` and `src/export.ts` manage local persistence and image export.
 - `src/type.ts` and `src/micro.ts` supply the regular and ultra-dense character sets.
 
-Typography is Cormorant Garamond and Manrope via Fontsource. Interface icons are from Lucide.
+Typography is Cormorant Garamond, Manrope, Dancing Script and Great Vibes via Fontsource. Interface icons are from Lucide.
 
+
+## AI and studio sources
+
+- `src/bloom.worker.ts` uses [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) with [Xenova's quantized ONNX conversion and vocabulary](https://huggingface.co/Xenova/all-MiniLM-L6-v2) under Apache 2.0. Model SHA-256 is `afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1`.
+- `src/botany.json` and `src/themes.json` contain the references. Append new profiles to preserve saved indexes. With NumPy and ONNX Runtime installed, run `python scripts/encode.py` to rebuild `src/botany.bin`. This is only needed after changing the references.
+- `src/magic.ts` supplies time-driven particle effects. `src/studio.ts`, `src/assembly.ts` and `src/ornaments.ts` build and edit the arrangement. `src/arrangement.ts` uses fflate to pack and validate link data.
 
 ## Background removal credits
 

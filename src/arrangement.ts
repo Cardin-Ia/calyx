@@ -1,0 +1,211 @@
+import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
+import { validateShape } from './design.ts'
+import type { Scene } from './gallery'
+
+export const arrangementId = 13
+export const limit = 16
+export const styles = {
+  flower: [] as string[],
+  photo: [] as string[],
+  vase: ['Porcelain', 'Fluted glass', 'Amphora'],
+  holder: ['Gilded lace', 'Victorian silver', 'Pleated paper'],
+  ribbon: ['Satin bow', 'Velvet tails', 'Double bow'],
+  card: ['Botanical', 'Gilt frame', 'Hearts', 'Constellation', 'Plain'],
+  charm: ['Heart', 'Star', 'Pearl strand'],
+}
+export const typeNames = {
+  flower: 'Flower',
+  photo: 'Gallery image',
+  vase: 'Vase',
+  holder: 'Tussy-mussy',
+  ribbon: 'Ribbon',
+  card: 'Card',
+  charm: 'Charm',
+}
+export const fonts = ['Cormorant Garamond', 'Dancing Script', 'Great Vibes', 'Manrope Variable', 'monospace']
+export type Kind = keyof typeof styles
+export type Layer = {
+  kind: Kind
+  style: number
+  x: number
+  y: number
+  z: number
+  angle: number
+  scale: number
+  color: string
+  prompt?: string
+  shape?: number[]
+  pitch?: number
+  yaw?: number
+  hue?: number
+  depth?: number
+  photo?: Pick<Scene, 'photo' | 'cut' | 'mask' | 'method'>
+  text?: string
+  ink?: string
+  font?: number
+  fontSize?: number
+  accent?: string
+}
+export function layer(kind: Kind, style = 0): Layer {
+  const result: Layer = { kind, style, x: 0, y: 0, z: 0, angle: 0, scale: 1, color: '#ffe2c2' }
+  switch (kind) {
+    case 'flower':
+    case 'photo':
+      return { ...result, y: 0.78, scale: 0.71 }
+    case 'vase':
+      return { ...result, y: -2.38, color: ['#90c7ba', '#9ebcea', '#ecaaa0'][style] }
+    case 'holder':
+      return { ...result, y: -2.25, color: ['#e6b96e', '#b0b7ce', '#edb9cb'][style] }
+    case 'ribbon':
+      return { ...result, y: -1.53, z: 1.25, color: '#df5078' }
+    case 'card':
+      return {
+        ...result,
+        x: 1.26,
+        y: -1.95,
+        z: 1.85,
+        angle: -9,
+        color: '#fff0d7',
+        ink: '#53243c',
+        accent: '#b26968',
+        text: 'With love',
+        font: 1,
+        fontSize: 82,
+      }
+    case 'charm':
+      return { ...result, y: -1.96, z: 1.65, color: '#ffd388' }
+  }
+}
+export function initialBouquet(): Layer[] {
+  return [
+    { ...layer('flower', 5), x: -1.13, y: 1.24, z: -0.47, angle: 26, scale: 0.63 },
+    { ...layer('flower', 9), x: 1.14, y: 1.43, z: -0.43, angle: -22, scale: 0.66 },
+    { ...layer('flower', 1), y: 0.43, scale: 0.65 },
+    layer('vase'),
+    layer('ribbon'),
+  ]
+}
+export function fromGallery(s: Scene): Layer[] {
+  if (s.layers) return structuredClone(s.layers)
+  const item = layer(s.photo ? 'photo' : 'flower', s.photo ? 0 : s.specimen === 11 ? 10 : s.specimen)
+  if (s.photo) item.photo = { photo: s.photo, mask: s.mask, method: s.method, cut: s.cut }
+  item.prompt = s.prompt
+  item.shape = s.shape
+  item.pitch = s.rotation[0]
+  item.yaw = s.rotation[1]
+  item.hue = Number(s.settings.hue) || 0
+  item.depth = Number(s.settings.depth) / 100 || 1
+  return [item]
+}
+// Send only display data. A gallery object may contain an original photo,
+// a name and a brush mask. Never serialize these into a public link.
+export function encodeLayers(items: Layer[]) {
+  if (items.some((l) => l.kind === 'photo' || l.photo)) throw Error('Photo in arrangement')
+  const raw = items.map((l) => [
+    l.kind,
+    l.style,
+    l.x,
+    l.y,
+    l.z,
+    l.angle,
+    l.scale,
+    l.color,
+    l.prompt,
+    l.shape,
+    l.pitch,
+    l.yaw,
+    l.hue,
+    l.depth,
+    l.text,
+    l.ink,
+    l.accent,
+    l.font,
+    l.fontSize,
+  ])
+  return btoa(String.fromCharCode(...deflateSync(strToU8(JSON.stringify(raw)))))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
+}
+function number(x: unknown, min: number, max: number, def = 0) {
+  return typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : def
+}
+function hex(x: unknown, def: string) {
+  return typeof x === 'string' && /^#[a-f0-9]{6}$/i.test(x) ? x : def
+}
+export function decodeLayers(encoded: string): Layer[] | undefined {
+  try {
+    if (!encoded || encoded.length > 24000) return
+    const data = Uint8Array.from(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')), (c) =>
+      c.charCodeAt(0),
+    )
+    const bytes = inflateSync(data, { out: new Uint8Array(65536) })
+    if (bytes.length >= 65536) return
+    const raw = JSON.parse(strFromU8(bytes))
+    if (!Array.isArray(raw) || !raw.length || raw.length > limit) return
+    return raw.map((row) => {
+      const [
+        kind,
+        style,
+        x,
+        y,
+        z,
+        angle,
+        scale,
+        color,
+        prompt,
+        shape,
+        pitch,
+        yaw,
+        hue,
+        depth,
+        text,
+        ink,
+        accent,
+        font,
+        fontSize,
+      ] = row
+      if (
+        typeof kind !== 'string' ||
+        kind === 'photo' ||
+        !Object.hasOwn(styles, kind) ||
+        !Number.isInteger(style) ||
+        style < 0
+      )
+        throw Error()
+      if (
+        kind === 'flower'
+          ? style > 10 && (style !== 12 || typeof prompt !== 'string' || !prompt.trim())
+          : style >= styles[kind as Kind].length
+      )
+        throw Error()
+      const l = layer(kind as Kind, style)
+      l.x = number(x, -4, 4)
+      l.y = number(y, -4, 4)
+      l.z = number(z, -3, 3)
+      l.angle = number(angle, -180, 180)
+      l.scale = number(scale, 0.12, 2, 1)
+      l.color = hex(color, l.color)
+      if (kind === 'flower') {
+        if (style === 12) {
+          l.prompt = prompt.slice(0, 200)
+          l.shape = validateShape(shape)
+        }
+        l.pitch = number(pitch, -2, 2)
+        l.yaw = number(yaw, -1e5, 1e5)
+        l.hue = number(hue, -180, 180)
+        l.depth = number(depth, 0.1, 2.2, 1)
+      }
+      if (kind === 'card') {
+        l.text = typeof text === 'string' ? text.slice(0, 300) : ''
+        l.ink = hex(ink, l.ink!)
+        l.accent = hex(accent, l.accent!)
+        l.font = Math.floor(number(font, 0, fonts.length - 1))
+        l.fontSize = number(fontSize, 24, 144, 76)
+      }
+      return l
+    })
+  } catch {
+    return
+  }
+}

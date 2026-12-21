@@ -669,20 +669,23 @@ class Garden extends Cloud {
     this.leaf(v(0.07, -3.84, -0.29), v(0.98, 1.49, -1.37), 0.3, 0.31, 0.4)
     this.princess(p, v(-0.48, 0.55, 0.86), 2.48)
   }
-  imagined(d: Design, p: V, axis: V, r: number) {
+  imagined(d: Design, p: V, axis: V, r: number, floret = false) {
     const { ray, n } = frame(axis)
-    const stem = this.stem(p, p.x * 0.14, 0.052, p.x * 0.29 - 0.26)
-    if (!d.bare)
-      for (const sign of [-1, 1]) {
-        this.leaf(
-          stem.getPoint(sign < 0 ? 0.21 : 0.075),
-          v(sign * r * 0.84, r * 0.5, 0.48),
-          r * 0.131,
-          0.61,
-          sign * 0.46,
-          d.leaf,
-        )
-      }
+    if (!floret) {
+      const stem = this.stem(p, p.x * 0.14, 0.052, p.x * 0.29 - 0.26)
+      if (!d.bare)
+        for (const sign of [-1, 1]) {
+          this.leaf(
+            stem.getPoint(sign < 0 ? 0.21 : 0.075),
+            v(sign * r * 0.84, r * 0.5, 0.48),
+            r * 0.131,
+            0.61,
+            sign * 0.46,
+            d.leaf,
+          )
+        }
+    }
+    const kind = d.neural ? d.species : ''
     const pollen = rgb(d.center),
       rainbow = [0xff2b52, 0xff802c, 0xffec42, 0x5ef897, 0x3bdfff, 0x684bff, 0xff39c6]
     const edge = d.edge === null ? null : rgb(d.edge)
@@ -693,7 +696,9 @@ class Garden extends Cloud {
       const length = (1 - d.disc * 0.8) * (1 - 0.78 * f)
       const width = Math.min(0.66, 2.43 / d.petals) * d.width * (d.point > 0.7 ? 1.02 : 0.92)
       for (let k = 0; k < d.petals; k++) {
-        const angle = (tau * (k + 0.48 * layer + this.jitter() * 0.055)) / d.petals + (d.seed % 67)
+        const angle =
+          (tau * (k + 0.48 * layer + this.jitter() * 0.055)) / d.petals +
+          (kind === 'orchid' ? -PI / 2 : d.seed % 67)
         const rad = ray(angle),
           side = ray(angle + PI / 2)
         const body = rgb(d.rainbow ? rainbow[Math.floor((k * rainbow.length) / d.petals)] : d.base)
@@ -706,10 +711,13 @@ class Garden extends Cloud {
             s = this.jitter(),
             m = abs(s),
             b = sin(PI * t)
-          const w = width * pow(b, d.point) * (0.69 + t * 0.57)
+          const wing = kind === 'orchid' ? (k === 0 ? 0.64 : k === 1 || k === d.petals - 1 ? 1.23 : 0.88) : 1
+          const w = wing * width * pow(b, d.point) * (0.69 + t * 0.57)
           const fold = 0.096 * s * s - 0.043 * Math.exp(-m * 18) + 0.014 * sin(s * 10 + phase + t * 4)
           const ripple = d.wave * (pow(m, 3) + t ** 6) * sin(29 * t + 7 * s + phase)
           const h =
+            (kind === 'iris' ? (k % 2 === 0 ? 0.47 * t : -0.67 * t * t) : 0) +
+            (kind === 'orchid' && k === 0 ? 0.32 * b : 0) +
             d.depth * t ** 1.72 * (1 - 0.41 * f) +
             f * 0.64 * t +
             d.curl * (b * 0.54 - t ** 5 * 0.42) +
@@ -717,14 +725,29 @@ class Garden extends Cloud {
             b * fold +
             ripple
           const radius =
-            d.disc * 0.74 + length * (t * (1 + bend) - 0.075 * m * m * b - d.depth * 0.28 * t ** 4)
+            d.disc * 0.74 +
+            (kind === 'orchid' && k === 0 ? 0.48 : 1) *
+              length *
+              (t * (1 + bend) - 0.075 * m * m * b - d.depth * 0.28 * t ** 4)
           const pos = p
             .clone()
             .addScaledVector(rad, r * radius)
-            .addScaledVector(side, r * length * (s * w + bend * b * 0.61))
+            .addScaledVector(
+              side,
+              r *
+                length *
+                (s * w +
+                  bend * b * 0.61 +
+                  (kind === 'plumeria' || kind === 'rose' || kind === 'gardenia' ? 0.27 * b : 0)),
+            )
             .addScaledVector(n, r * (h + f * 0.14))
           const rim = sat(smooth(0.86, 1, m) + smooth(0.88, 1, t))
           const c = body.clone().lerp(tip, smooth(0.07, 0.95, t))
+          if (d.fx & 4)
+            c.lerp(rgb(0xff4004), 0.68 * (1 - t) ** 1.45 + 0.14 * pow(abs(cos(s * 14 + t * 4)), 8))
+          if (d.fx & 64) c.lerp(rgb(0x40dbff), 0.32 * (1 + sin(5 * t + 3 * s + angle)))
+          if (kind === 'orchid' && k === 0) c.lerp(pollen, 0.76)
+          if (kind === 'iris' && k % 2) c.lerp(pollen, Math.exp(-m * 9) * b)
           if (d.light > 0) c.lerp(white, d.light)
           if (d.light < 0) c.multiplyScalar(1 + d.light)
           c.lerp(pollen, 0.59 * (1 - smooth(0.02, 0.27, t))).lerp(edge ?? white, rim * (edge ? 0.99 : 0.45))
@@ -742,9 +765,26 @@ class Garden extends Cloud {
         }
       }
     }
+    if (kind === 'daffodil') {
+      for (let i = 0; i < 60000; i++) {
+        const a = this.rand() * tau,
+          t = this.rand()
+        const pos = p
+          .clone()
+          .addScaledVector(n, r * (0.43 + 0.026 * sin(11 * a)) * t)
+          .addScaledVector(ray(a), r * (0.15 + 0.13 * t ** 3 + 0.012 * cos(a * 16)))
+        this.put(
+          pos,
+          pollen.clone().lerp(white, 0.4 * t ** 12),
+          0.95,
+          0.76 + 0.23 * sin(16 * a) + 0.3 * t,
+          'petal',
+        )
+      }
+    }
     // Pollen spirals on a shallow dome and individual projecting filaments.
     const disk = r * d.disc
-    const count = Math.ceil(680 * disk * disk + 110)
+    const count = Math.ceil(680 * disk * disk + (floret ? 18 : 110))
     for (let i = 0; i < count; i++) {
       const t = sqrt(i / count),
         dir = ray(i * 2.399963)
@@ -754,7 +794,7 @@ class Garden extends Cloud {
         .addScaledVector(n, disk * (0.16 + 0.34 * sqrt(1 - t * t)))
       this.oval(q, n, 0.045, 0.026, pollen.clone().multiplyScalar(0.6 + 0.64 * this.rand()), 22)
     }
-    if (d.disc <= 0.15)
+    if (!floret && d.disc <= 0.15)
       for (let i = 0; i < 17; i++) {
         const dir = ray((i * tau) / 17)
         const tip = p
@@ -782,7 +822,51 @@ class Garden extends Cloud {
       return s
     }
     if (d) {
-      if (d.cluster) {
+      if (
+        d.neural &&
+        [
+          'hydrangea',
+          'forget me not',
+          'lavender',
+          'foxglove',
+          'bluebell',
+          'wisteria',
+          'lily of the valley',
+        ].includes(d.species)
+      ) {
+        const ball = ['hydrangea', 'forget me not'].includes(d.species)
+        const hanging = ['lily of the valley', 'wisteria', 'bluebell'].includes(d.species)
+        const lavender = d.species === 'lavender'
+        const stems = d.cluster || lavender ? 3 : 1
+        const total = ball ? 66 : lavender ? 44 : 13
+        for (let branch = 0; branch < stems; branch++) {
+          const x = (branch - (stems - 1) * 0.5) * 1.56
+          const center = v(x + (hanging ? 1 : 0), (ball ? 1.08 : 3.25) - abs(x) * 0.52, -0.24 * abs(x))
+          const path = this.stem(center, x * 0.12, 0.05, hanging ? -1.36 : x * 0.19)
+          if (!d.bare)
+            for (const sign of [-1, 1])
+              this.leaf(
+                path.getPoint(0.14 + 0.06 * sign),
+                v(sign * 1.94, 1.7, 0.2),
+                0.31,
+                0.44,
+                sign * 0.36,
+                d.leaf,
+              )
+          for (let i = 0; i < total; i++) {
+            const t = i / total,
+              a = i * 2.39996,
+              z = 1 - 1.72 * t
+            const axis = ball
+              ? v(cos(a) * sqrt(1 - z * z), sin(a) * sqrt(1 - z * z), z)
+              : v(cos(a), hanging ? -1.6 : lavender ? 0.62 : -0.25, sin(a))
+            const root = ball ? center : path.getPoint(1 - t * (lavender ? 0.42 : 0.53))
+            const radius = ball ? (stems === 1 ? 0.6 : 0.39) : lavender ? 0.29 : 0.4 + 0.28 * t
+            const pos = root.clone().addScaledVector(axis, ball ? radius * 3.27 : radius * 0.4)
+            this.imagined({ ...d, layers: 1 }, pos, axis, radius, true)
+          }
+        }
+      } else if (d.cluster) {
         this.imagined(d, v(-1.39, 1.76, -0.72), v(-0.34, 0.41, 1), 1.63)
         this.imagined(d, v(1.25, 1.17, -0.42), v(0.39, 0.38, 1), 1.8)
         this.imagined(d, v(-0.46, -0.46, 0.87), v(-0.1, 0.21, 1), 1.6)
@@ -937,7 +1021,7 @@ export function grow(id: number) {
 }
 
 export const designedId = 12
-export function generate(prompt: string) {
-  const d = design(prompt)
+export function generate(prompt: string, shape?: number[]) {
+  const d = design(prompt, shape)
   return new Garden(1.6, d.seed, 890000).grow(designedId, d)
 }
