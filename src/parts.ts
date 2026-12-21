@@ -176,7 +176,7 @@ function terrarium(x: Ctx) {
     outline.push([R * cos(a) + 0.001, 0.6 * h + sin(a) * 1.05 * h])
   }
   outline.push([0.12, 1.74 * h], [0.17, 1.84 * h], [0.001, 1.92 * h])
-  meshFor(x, lathe(outline, 128), 'glass', x.color, 0.42)
+  meshFor(x, lathe(outline, 128), 'glass', x.color, 0.2)
   // A brass dish holds the soil and catches light around its rim.
   meshFor(x, lathe([[0.001, -1.3 * h], [1.55, -1.3 * h], [1.66, -1.16 * h], [1.6, -1.06 * h], [1.48, -1.1 * h], [0.001, -1.1 * h]], 128), 'metal', x.accent, 0.9)
   // Soil, pebbles and moss: particles with fine height variation.

@@ -17,6 +17,7 @@
         id="garden"
         aria-label="Interactive 3D flower. Drag to rotate and scroll or pinch to zoom."
       ></canvas>
+      <div id="hud" aria-hidden="true"></div>
       <header>
         <div class="brand">
           <img src="./calyx.svg" alt="" /><span class="wordmark">Calyx<small>by Cardin Ia</small></span>
@@ -91,6 +92,9 @@
           <i data-icon="GalleryHorizontalEnd"></i>
         </button>
         <button id="reset" class="round" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
+        <button id="trackers" class="round" aria-label="Show piece labels" title="Piece labels" aria-pressed="true" hidden>
+          <i data-icon="Crosshair"></i>
+        </button>
         <button
           id="clean"
           class="round"
@@ -172,7 +176,8 @@
           <div class="worktop">
             <canvas id="work" aria-label="Select and drag items. Drag corners to resize."></canvas>
             <div id="selection" hidden>
-              <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i>
+              <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i
+              ><b id="selection-label"></b>
             </div>
             <button id="turn" aria-pressed="false"><i data-icon="RotateCcw"></i> Turn view</button>
             <button id="clear-items">Clear</button>

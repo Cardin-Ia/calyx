@@ -2,6 +2,7 @@ import './studio.css'
 import { paintCard } from './ornaments'
 import { fonts } from './arrangement'
 import { openStudio } from './studio'
+import { setTrackers, clearTrackers, updateTrackers } from './hud'
 import { magic } from './magic'
 import { type Layer, arrangementId } from './arrangement'
 import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
@@ -46,6 +47,7 @@ import {
   Brush,
   Eraser,
   Undo2,
+  Crosshair,
 } from 'lucide'
 import { Vector2, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
@@ -88,6 +90,7 @@ const icons = {
   Brush,
   Eraser,
   Undo2,
+  Crosshair,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -226,6 +229,9 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   promptText = prompt
   neuralShape = shape
   layers = undefined
+  sceneGroup = undefined
+  clearTrackers(el('hud'))
+  el('trackers').hidden = true
   el('rearrange').hidden = id !== arrangementId
   el('revise').hidden = !prompt
   const custom = !!model && !prompt && id !== arrangementId
@@ -544,6 +550,19 @@ function applyView(scene: Scene | Gift) {
   u.touch.value = 0
 }
 const studioDialog = el('studio') as HTMLDialogElement
+// Piece labels name what conversational edits can target. On by default.
+let trackersOn = localStorage.getItem('calyx-trackers') !== '0'
+function showTrackers() {
+  el('trackers').hidden = false
+  el('trackers').setAttribute('aria-pressed', String(trackersOn))
+  if (trackersOn && sceneGroup && layers) setTrackers(el('hud'), sceneGroup.children, layers)
+  else clearTrackers(el('hud'))
+}
+el('trackers').onclick = () => {
+  trackersOn = !trackersOn
+  localStorage.setItem('calyx-trackers', trackersOn ? '1' : '0')
+  showTrackers()
+}
 el('arrange').onclick = el('rearrange').onclick = () => {
   tour(false)
   settings(false)
@@ -560,7 +579,7 @@ el('arrange').onclick = el('rearrange').onclick = () => {
     status('Could not load bouquet studio.')
   })
 }
-async function showAssembly(items: Layer[], test = () => true) {
+async function showAssembly(items: Layer[], test = () => true, title?: string) {
   await Promise.all(
     items
       .filter((l) => l.kind === 'card')
@@ -577,6 +596,8 @@ async function showAssembly(items: Layer[], test = () => true) {
   lastEdited = []
   stage.cloud.add(group)
   el('revise').hidden = false
+  showTrackers()
+  if (title) el('name').textContent = title[0].toUpperCase() + title.slice(1)
   return true
 }
 async function reopen(scene: Scene) {
@@ -831,6 +852,7 @@ function frame(now: number) {
   cloud.rotation.x += (pitch + 0.068 * Math.sin(elapsed * 0.63) - cloud.rotation.x) * ease
   cloud.rotation.y += (yaw + auto - cloud.rotation.y) * ease
   stage.render(paused)
+  if (trackersOn && sceneGroup && layers) updateTrackers(stage.camera, canvas.clientWidth, canvas.clientHeight)
   requestAnimationFrame(frame)
 }
 function cleanView(enabled: boolean) {
@@ -999,6 +1021,7 @@ async function editScene(text: string) {
   try {
     await updateAssembly(sceneGroup!, layers!, result.layers, stage)
     layers = result.layers
+    showTrackers()
     lastEdited = result.layers.flatMap((l, i) => (l.id && result.changed.includes(l.id) ? [i] : []))
     const note = result.summary.join(', ')
     status(note[0].toUpperCase() + note.slice(1) + (result.unmatched.length ? ' · Skipped: ' + result.unmatched.join('; ') : ''), 5200)
@@ -1042,7 +1065,7 @@ async function composeScene(text: string) {
   try {
     tour(false)
     const draft = readNote()
-    if (!(await showAssembly(items, () => designer.open))) return true
+    if (!(await showAssembly(items, () => designer.open, recipe.title))) return true
     fillNote(draft)
     input('hue').value = '0'
     input('glow').value = '85'

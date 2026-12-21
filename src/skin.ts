@@ -10,7 +10,7 @@ const key = v(-0.6, 0.62, 0.5).normalize()
 
 function weight(material: T.Material) {
   const defines = (material as T.ShaderMaterial).defines ?? {}
-  if (defines.GLASS || defines.FILM) return { amount: 0.4, spark: 0.06, glow: 1.25 }
+  if (defines.GLASS || defines.FILM) return { amount: 0.4, spark: 0.03, glow: 1.1 }
   if (defines.METAL) return { amount: 1.25, spark: 0.035, glow: 1.15 }
   if (defines.PEARL) return { amount: 1.1, spark: 0.02, glow: 1.1 }
   return { amount: 1, spark: 0.008, glow: 0.92 }
@@ -40,7 +40,7 @@ export function surfaceArea(geometry: T.BufferGeometry, matrix = new T.Matrix4()
   return total
 }
 export function skin(root: T.Object3D, options: SkinOptions = {}, into?: Cloud) {
-  const { density = 2600, budget = 70000, seed = 31, dust = 0.012 } = options
+  const { density = 2600, budget = 70000, seed = 31, dust = 0.024 } = options
   root.updateMatrixWorld(true)
   const inverse = root.matrixWorld.clone().invert()
   type Tri = { a: T.Vector3; b: T.Vector3; c: T.Vector3; n: T.Vector3; area: number; mesh: number }

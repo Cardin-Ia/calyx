@@ -305,8 +305,8 @@ export function planScene(input: string, seed = 179): Plan {
       const h = role === 'terrarium' ? 0.3 : (role === 'wrap' ? 0.6 : 0.64) * crowd
       n.scale = (f.clause.small ? 0.8 : 1) * h
       const lift = role === 'terrarium' ? 0 : role === 'wrap' ? -1.2 : -1.05
-      n.at = [center * (inside ? 0.35 : 0.5), lift + 0.35 * (1 - crowd) - Math.abs(center) * 0.22, inside ? -0.25 : -0.1 - 0.12 * i]
-      n.spread = inside ? 0.3 : 0.62
+      n.at = [center * (inside ? 0.35 : 0.62), lift + 0.35 * (1 - crowd) - Math.abs(center) * 0.22, inside ? -0.25 : -0.1 - 0.12 * i]
+      n.spread = inside ? 0.3 : count > 1 ? 1.45 : 0.62
     } else if (role === 'pond') {
       n.scale = 0.66
       n.at = [-1.55 + i * 0.95, -0.35 + 0.08 * i, -0.95 + 0.25 * i]
@@ -357,7 +357,8 @@ export function planScene(input: string, seed = 179): Plan {
     if (o.role === 'card') n.layer = 1
     nodes.push(n)
   }
-  const title = flowers[0]?.node.name ?? objects[0]?.node.name ?? 'scene'
+  const lead = container?.node.name ?? flowers[0]?.node.name ?? objects[0]?.node.name ?? 'scene'
+  const title = container && flowers[0] ? (role === 'wrap' || role === 'vase' ? flowers[0].node.name + ' ' + (role === 'wrap' ? 'posy' : 'vase') : lead) : lead
   const { recipe, errors } = validateRecipe({ v: recipeVersion, units: 'calyx', seed, title, nodes })
   return {
     recipe,

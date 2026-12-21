@@ -328,9 +328,30 @@
 #selection {
   position: absolute;
   pointer-events: none;
-  border: 1px solid #ffcedeaf;
-  box-shadow: 0 0 1px #300819;
   touch-action: none;
+  --c: #ffe3ecd9;
+  outline: 1px dashed #ffcede2e;
+  background:
+    linear-gradient(var(--c), var(--c)) 0 0 / 14px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 0 / 1px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 0 / 14px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 0 / 1px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 100% / 14px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 100% / 1px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 100% / 14px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 100% / 1px 14px no-repeat;
+}
+#selection-label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  white-space: nowrap;
+  font: 500 9.5px/1.3 'Manrope Variable', sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffeef3d0;
+  text-shadow: 0 0 6px #000;
+  font-variant-numeric: tabular-nums;
 }
 #selection i {
   position: absolute;
@@ -345,8 +366,8 @@
 }
 #selection i:after {
   content: '';
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #ffeeef;
   border: 1px solid #ab647c;

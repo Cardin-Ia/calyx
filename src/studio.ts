@@ -31,6 +31,10 @@ function outline() {
   if (box.hidden) return
   const { x, y, right, bottom } = bounds(obj, stage.camera, canvas.clientWidth)
   box.hidden = right <= x || bottom <= y
+  const l = items[selected]
+  const sign = (n: number) => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2)
+  el('selection-label').textContent =
+    String(selected + 1).padStart(2, '0') + ' · ' + title(l) + '   ' + sign(l.x) + ' ' + sign(l.y) + ' ' + sign(l.z)
   Object.assign(box.style, {
     left: canvas.offsetLeft + x + 'px',
     top: canvas.offsetTop + y + 'px',
@@ -42,7 +46,9 @@ const strip = el('layer-strip')
 const tray = el('tray')
 const tabs = studio.querySelectorAll<HTMLButtonElement>('[data-tab]')
 const title = (l: Layer) =>
-  l.kind === 'flower'
+  l.name
+    ? l.name[0].toUpperCase() + l.name.slice(1)
+    : l.kind === 'flower'
     ? l.prompt
       ? design(l.prompt, l.shape).species
       : exhibits[l.style][0]
