@@ -22,4 +22,4 @@ If there is nothing new for visitors, or a check fails, leave the live site as i
 
 ## Finished when
 - All 12 fixed prompts pass on the current pipeline, retries allowed and reported separately.
-- At least 4 of 5 new, varied prompts pass on the first try. They are written down before the first is run.
+- At least 4 of 5 new, varied prompts pass on the first try. They are in `new-prompts.json`, written down before the first is run.
