@@ -218,3 +218,59 @@ export function sampleSurfaces(surfaces: Surface[], count: number, seed = 1) {
   g.setAttribute('facing', new BufferAttribute(facing.subarray(0, made * 4), 4, true))
   return { points: g, center: mid as [number, number, number], scale, placed: prepared.map((p) => ({ surface: p.s, index: p.index, normal: p.normal })) as Placed[] }
 }
+
+// Image-to-3D models can leave a speck hanging in the air, such as the end of a
+// whisker. Drop pieces that are both tiny and clear of everything else. Small
+// parts that touch the subject, or nearly do, always stay.
+export function dropSpecks(position: ArrayLike<number>, index: ArrayLike<number>, tiny = 0.001, clear = 0.02): Uint32Array {
+  const all = Uint32Array.from(index),
+    { id, count } = weld([{ data: position, width: 3 }], position.length / 3),
+    parent = Int32Array.from({ length: count }, (_, i) => i)
+  const find = (x: number) => {
+    while (parent[x] !== x) x = parent[x] = parent[parent[x]]
+    return x
+  }
+  for (let i = 0; i < all.length; i += 3)
+    for (const k of [1, 2]) parent[find(id[all[i + k]])] = find(id[all[i]])
+  const area = new Float64Array(count),
+    low = [Infinity, Infinity, Infinity],
+    high = [-Infinity, -Infinity, -Infinity]
+  let total = 0
+  for (let i = 0; i < all.length; i += 3) {
+    const [a, b, c] = [all[i] * 3, all[i + 1] * 3, all[i + 2] * 3]
+    const u = [0, 1, 2].map((j) => position[b + j] - position[a + j]),
+      v = [0, 1, 2].map((j) => position[c + j] - position[a + j])
+    const size = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+    area[find(id[all[i]])] += size
+    total += size
+    for (let j = 0; j < 3; j++) {
+      low[j] = Math.min(low[j], position[a + j])
+      high[j] = Math.max(high[j], position[a + j])
+    }
+  }
+  const small = (v: number) => area[find(id[v])] < total * tiny
+  const body = new Set<number>(),
+    specks = new Map<number, Set<number>>()
+  for (const v of all)
+    if (small(v)) {
+      const root = find(id[v])
+      if (!specks.has(root)) specks.set(root, new Set())
+      specks.get(root)!.add(v)
+    } else body.add(v)
+  // Many small pieces are a style, not a mistake.
+  if (!specks.size || specks.size > 60 || !body.size) return all
+  const reach = (Math.max(...high.map((h, j) => h - low[j])) * clear) ** 2
+  const solid = [...body]
+  const loose = new Set<number>()
+  for (const [root, points] of specks) {
+    const near = [...points].some((p) =>
+      solid.some((q) => {
+        let d = 0
+        for (let j = 0; j < 3; j++) d += (position[p * 3 + j] - position[q * 3 + j]) ** 2
+        return d < reach
+      }),
+    )
+    if (!near) loose.add(root)
+  }
+  return loose.size ? all.filter((_, i) => !loose.has(find(id[all[i - (i % 3)]]))) : all
+}

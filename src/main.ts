@@ -213,7 +213,7 @@ function resize() {
 }
 function reset() {
   yaw = pitch = 0
-  cloud.rotation.set(0, 0, 0, 'YXZ')
+  cloud.rotation.set(0, 0, 0)
   elapsed = auto = 0
   zoom = stage.zoom = 1
   tracking = false
@@ -255,6 +255,7 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   el('moonlight').hidden = id !== 10
   el('refine').hidden = !custom
   el('stand').hidden = true
+  el('name').parentElement!.classList.remove('model')
   el('latin').hidden = id === 10 || custom || !!prompt
   stage.replace(model ?? grow(id))
   if (prompt) magic(stage.cloud, stage, prompt, shape)
@@ -567,7 +568,7 @@ function applyView(scene: Scene | Gift) {
   mode(scene.ascii)
   yaw = scene.rotation[1]
   pitch = scene.rotation[0]
-  cloud.rotation.set(pitch, yaw, 0, 'YXZ')
+  cloud.rotation.set(pitch, yaw, 0)
   u.time.value = 'time' in scene ? scene.time : 0
   stage.zoom = zoom = scene.zoom
   transition = 1
@@ -665,7 +666,9 @@ async function showModel(made: Sculpture, test = () => true) {
   cloud.add(...model.body(stage))
   activeMade = made
   el('refine').hidden = el('depth-row').hidden = true
-  el('stand').hidden = !made.file
+  // Long subjects may arrive side-on, so generated models can be turned too.
+  el('stand').hidden = false
+  el('name').parentElement!.classList.add('model')
   const title = made.prompt[0].toUpperCase() + made.prompt.slice(1)
   el('name').textContent = title.length > 46 ? title.slice(0, 44).replace(/\s+\S*$/, '') + '…' : title
   for (const id of rangeIds) input(id).value = input(id).defaultValue
@@ -676,7 +679,7 @@ async function showModel(made: Sculpture, test = () => true) {
   // Open on a three-quarter view, where depth reads best.
   yaw = 0.55
   pitch = 0.12
-  cloud.rotation.set(pitch, yaw, 0, 'YXZ')
+  cloud.rotation.set(pitch, yaw, 0)
   return true
 }
 // Files do not always say which way is up or which side is the front.
@@ -691,7 +694,7 @@ async function quarter(axis: Vector3, angle = Math.PI / 2) {
     if (made.turn) turn.multiply(new Quaternion().fromArray(made.turn))
     if (await showModel({ ...made, turn: turn.normalize().toArray() }, () => activeMade === made)) {
       ;[yaw, pitch, zoom] = view
-      cloud.rotation.set(pitch, yaw, 0, 'YXZ')
+      cloud.rotation.set(pitch, yaw, 0)
     }
   } finally {
     turning = false

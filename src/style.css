@@ -1078,9 +1078,9 @@ nav button {
 #stand[hidden] {
   display: none;
 }
-/* File names can be long. Wrap them beside the model, not across it. */
+/* Descriptions and file names can be long. Wrap them beside the model, not across it. */
 @media (min-width: 701px) {
-  .caption:has(#stand:not([hidden])) h1 {
+  .caption.model h1 {
     max-width: 24vw;
     overflow-wrap: anywhere;
     font-size: clamp(28px, 3.2vw, 52px);

@@ -279,7 +279,9 @@ export class Stage {
       transparent: true,
     })
     this.cloud = new T.Points(geometry, material)
-    this.cloud.rotation.order = 'YXZ'
+    // Spin about the model's own upright axis, then tilt toward the viewer, so a
+    // tilted view never turns into a sideways lean.
+    this.cloud.rotation.order = 'XYZ'
     const backdrop = material.clone()
     backdrop.uniforms = {
       ...material.uniforms,

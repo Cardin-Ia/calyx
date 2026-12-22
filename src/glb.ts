@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, Vector3, Matrix3, NoColorSpace, type MeshStandardMaterial, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { sampleSurfaces, type Surface } from './mesh'
+import { dropSpecks, sampleSurfaces, type Surface } from './mesh'
 import { solidBody, type Stage } from './light'
 import type { Sculpture } from './models'
 
@@ -47,6 +47,17 @@ function reader(map: Texture | null, tint: number[], cut = 0): Reader {
 }
 // A generated file is untrusted: the loader may only read data embedded in it.
 export type Model = { points: BufferGeometry; body: (stage: Stage) => Object3D[] }
+// Expose dark subjects like a photographer would, so they stand out from the
+// night backdrop. Bright ones are untouched and black stays black.
+export function brighten(tint: BufferAttribute, wanted = 0.4, most = 1.6) {
+  let sum = 0
+  for (let i = 0; i < tint.count; i++) sum += tint.getX(i) * 0.3 + tint.getY(i) * 0.59 + tint.getZ(i) * 0.11
+  const gain = Math.min(most, Math.max(1, wanted / Math.max(sum / Math.max(1, tint.count), 1e-3)))
+  if (gain > 1)
+    for (let i = 0; i < tint.count; i++)
+      tint.setXYZ(i, Math.min(1, tint.getX(i) * gain), Math.min(1, tint.getY(i) * gain), Math.min(1, tint.getZ(i) * gain))
+  return gain
+}
 export async function meshParticles(data: ArrayBuffer, count: number, from: Pick<Sculpture, 'file' | 'turn'> = {}): Promise<Model> {
   if (!isGlb(data)) throw Error('This 3D model could not be read.')
   const loader = new GLTFLoader()
@@ -59,9 +70,8 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
   const spent: { dispose(): void }[] = []
   const maps: (Texture | null)[] = [],
     cuts: number[] = []
-  // TRELLIS exports face away from the viewer. Imported files already face it
-  // and keep whatever quarter turns the visitor gave them.
-  if (!from.file) scene.rotation.y = Math.PI
+  // Generated and imported models both face the viewer already. Imports also
+  // keep whatever quarter turns the visitor gave them.
   if (from.turn) scene.quaternion.fromArray(from.turn)
   scene.updateMatrixWorld(true)
   scene.traverse((node) => {
@@ -96,7 +106,7 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
     const read = coords ? reader(m.map, flat, m.alphaTest) : undefined
     surfaces.push({
       position,
-      index: g.index ? Uint32Array.from(g.index.array) : undefined,
+      index: g.index ? (from.file ? Uint32Array.from(g.index.array) : dropSpecks(position, g.index.array)) : undefined,
       uv: coords,
       normal: normals,
       tone,
@@ -107,6 +117,7 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
   try {
     if (!surfaces.length) throw Error('This 3D model has no surfaces to show.')
     const { points, center, scale, placed } = sampleSurfaces(surfaces, count)
+    const gain = brighten(points.getAttribute('tint') as BufferAttribute)
     return {
       points,
       body: (stage) =>
@@ -120,6 +131,7 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
               const face = [0, 1, 2].map((j) => normal[i * 3 + j]) as [number, number, number]
               surface.color(0, 0, at, face).forEach((v, j) => (color[i * 3 + j] *= v))
             }
+          for (let i = 0; i < color.length; i++) color[i] *= gain
           const g = new BufferGeometry()
           g.setAttribute('position', new BufferAttribute(position, 3))
           g.setAttribute('normal', new BufferAttribute(Float32Array.from(normal), 3))

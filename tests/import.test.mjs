@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { sampleSurfaces, cornerNormals, weld } from '../src/mesh.ts'
+import { sampleSurfaces, cornerNormals, dropSpecks, weld } from '../src/mesh.ts'
 import { bloom, join, locate, mainModel, shaded, share, unsupported } from '../src/geometry.ts'
 
 // A unit cube as loose triangles, the way STL stores it.
@@ -84,4 +84,13 @@ test('imports have no way to reach the network', () => {
   // Every loader that can request a file is given the closed library.
   for (const m of source.matchAll(/new (GLTFLoader|FBXLoader|OBJLoader|MTLLoader|ColladaLoader|USDLoader|ThreeMFLoader|AMFLoader|TDSLoader|VRMLLoader)\((\w*)\)/g)) assert.equal(m[2], 'manager', m[1])
   assert.ok(!/https?:\/\//.test(source.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '')))
+})
+
+test('only specks that float clear of a generated model are dropped', () => {
+  const piece = (x, size) => { const p = shaded(share(cube(size))); return { ...p, position: p.position.map((v, i) => v + (i % 3 === 0 ? x : 0)) } }
+  const body = piece(0, 1), at = piece
+  const near = join([body, at(1.005, 0.01)]), far = join([body, at(1.1, 0.01)]), big = join([body, at(1.5, 0.2)])
+  assert.equal(dropSpecks(near.position, near.index).length, 72, 'a small part close to the body stays')
+  assert.deepEqual([...dropSpecks(far.position, far.index)], [...far.index.slice(0, 36)], 'a speck in the air goes')
+  assert.equal(dropSpecks(big.position, big.index).length, 72, 'a separate object stays')
 })

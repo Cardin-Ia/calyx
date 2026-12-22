@@ -10,7 +10,7 @@ try {
   stage.cloud.add(...m.body(stage))
   stage.resize(innerWidth, innerHeight, 2, 8.2)
   stage.composite.bloom.value = Number(q.get('glow') || 0.22)
-  window.view = (yaw, pitch = 0) => { stage.cloud.rotation.set(pitch, yaw, 0, 'YXZ'); stage.render() }
-  window.view(0); window.ready = Math.round(performance.now() - t) + 'ms ' + g.getAttribute('position').count
+  window.view = (yaw, pitch = 0) => { stage.cloud.rotation.set(pitch, yaw, 0); stage.render() }
+  window.view(0);  window.ready = Math.round(performance.now() - t) + 'ms ' + g.getAttribute('position').count
 } catch (e) { window.ready = 'ERR ' + e.stack }
 </script>
