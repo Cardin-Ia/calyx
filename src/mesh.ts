@@ -8,6 +8,10 @@ export type Surface = {
   index?: ArrayLike<number>
   uv?: ArrayLike<number>
   normal?: ArrayLike<number>
+  // Display-space color per vertex, multiplied with the color below.
+  tone?: ArrayLike<number>
+  // Cut-out textures such as leaves: nothing is drawn where this is false.
+  solid?: (u: number, v: number) => boolean
   // Display-space color at a texture coordinate, or at a point when there is no texture.
   color: (u: number, v: number, at: [number, number, number], normal: [number, number, number]) => [number, number, number]
 }
@@ -19,36 +23,95 @@ const grain = 0.0186 // World-space particle diameter for size 1, matching Stage
 // that face a similar way. Curves shade smoothly and hard edges stay hard.
 // UV seams duplicate vertices, so neighbors are found by position.
 export function cornerNormals(position: ArrayLike<number>, index: ArrayLike<number>) {
-  const ids = new Map<string, number>()
-  const around: number[][] = []
-  const weld = Uint32Array.from({ length: position.length / 3 }, (_, i) => {
-    const key = [0, 1, 2].map((j) => Math.round(position[i * 3 + j] * 1e5)).join()
-    let id = ids.get(key)
-    if (id === undefined) {
-      ids.set(key, (id = ids.size))
-      around.push([])
-    }
-    return id
-  })
-  const faces: [number, number, number][] = []
-  for (let i = 0; i + 2 < index.length; i += 3) {
-    faces.push(cross(position, index[i] * 3, index[i + 1] * 3, index[i + 2] * 3))
-    for (let j = 0; j < 3; j++) around[weld[index[i + j]]].push(i / 3)
+  const { id, count } = weld([{ data: position, width: 3 }], position.length / 3)
+  const faces = Math.floor(index.length / 3)
+  const face = new Float64Array(faces * 4)
+  // Faces around each point, packed into one list.
+  const start = new Uint32Array(count + 1)
+  for (let i = 0; i < faces * 3; i++) start[id[index[i]] + 1]++
+  for (let i = 0; i < count; i++) start[i + 1] += start[i]
+  const fill = start.slice(),
+    around = new Uint32Array(faces * 3)
+  for (let i = 0; i < faces; i++) {
+    const n = cross(position, index[i * 3] * 3, index[i * 3 + 1] * 3, index[i * 3 + 2] * 3)
+    face.set([...n, Math.hypot(...n)], i * 4)
+    for (let j = 0; j < 3; j++) around[fill[id[index[i * 3 + j]]]++] = i
   }
-  const size = faces.map((f) => Math.hypot(...f))
-  const out = new Float32Array(faces.length * 9)
-  faces.forEach((f, i) => {
+  const out = new Float32Array(faces * 9)
+  for (let i = 0; i < faces; i++) {
+    const a = i * 4
     for (let j = 0; j < 3; j++) {
-      const n = [0, 0, 0]
-      for (const k of around[weld[index[i * 3 + j]]]) {
-        const g = faces[k]
-        if (k === i || f[0] * g[0] + f[1] * g[1] + f[2] * g[2] > 0.64 * size[i] * size[k]) for (let d = 0; d < 3; d++) n[d] += g[d]
+      const w = id[index[i * 3 + j]]
+      let x = face[a],
+        y = face[a + 1],
+        z = face[a + 2]
+      // A hub shared by hundreds of faces needs only a sample of them.
+      const stride = Math.max(1, Math.ceil((start[w + 1] - start[w]) / 96))
+      for (let k = start[w]; k < start[w + 1]; k += stride) {
+        const b = around[k] * 4
+        if (b === a) continue
+        if (face[a] * face[b] + face[a + 1] * face[b + 1] + face[a + 2] * face[b + 2] > 0.64 * face[a + 3] * face[b + 3]) {
+          x += face[b]
+          y += face[b + 1]
+          z += face[b + 2]
+        }
       }
-      const l = Math.hypot(...n) || 1
-      for (let d = 0; d < 3; d++) out[i * 9 + j * 3 + d] = n[d] / l
+      const l = Math.hypot(x, y, z) || 1
+      out[i * 9 + j * 3] = x / l
+      out[i * 9 + j * 3 + 1] = y / l
+      out[i * 9 + j * 3 + 2] = z / l
     }
-  })
+  }
   return out
+}
+// Finds rows that hold the same values, whatever the model's units. Returns a
+// shared id for every row and one source row per id.
+export type Column = { data: ArrayLike<number>; width: number; step?: number }
+export function weld(columns: Column[], rows: number) {
+  const steps = columns.map(({ data, step }) => {
+    if (step) return step
+    let lo = Infinity,
+      hi = -Infinity
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] < lo) lo = data[i]
+      if (data[i] > hi) hi = data[i]
+    }
+    return (hi - lo) / 1e6 || 1
+  })
+  const width = columns.reduce((n, c) => n + c.width, 0)
+  const cells = new Int32Array(rows * width)
+  columns.reduce((at, { data, width: w }, c) => {
+    for (let i = 0; i < rows; i++) for (let j = 0; j < w; j++) cells[i * width + at + j] = Math.round(data[i * w + j] / steps[c])
+    return at + w
+  }, 0)
+  let size = 16
+  while (size < rows * 2) size *= 2
+  const table = new Int32Array(size).fill(-1)
+  const id = new Uint32Array(rows),
+    first = new Uint32Array(rows)
+  let count = 0
+  for (let i = 0; i < rows; i++) {
+    let h = 0
+    for (let j = 0; j < width; j++) h = Math.imul(h ^ cells[i * width + j], 0x9e3779b1) ^ (h >>> 15)
+    h = (h ^ (h >>> 16)) & (size - 1)
+    for (;;) {
+      const found = table[h]
+      if (found < 0) {
+        table[h] = count
+        first[count] = i
+        id[i] = count++
+        break
+      }
+      let same = true
+      for (let j = 0; same && j < width; j++) same = cells[first[found] * width + j] === cells[i * width + j]
+      if (same) {
+        id[i] = found
+        break
+      }
+      h = (h + 1) & (size - 1)
+    }
+  }
+  return { id, first: first.slice(0, count), count }
 }
 const expand = (d: ArrayLike<number>, index: ArrayLike<number>, w: number) =>
   Float32Array.from({ length: index.length * w }, (_, i) => d[index[Math.floor(i / w)] * w + (i % w)])
@@ -84,7 +147,7 @@ export function sampleSurfaces(surfaces: Surface[], count: number, seed = 1) {
   const prepared = surfaces.map((s) => {
     const index = s.index ?? Uint32Array.from({ length: s.position.length / 3 }, (_, i) => i)
     if (s.normal) return { s, index, normal: s.normal }
-    const flat = { ...s, position: expand(s.position, index, 3), uv: s.uv && expand(s.uv, index, 2) }
+    const flat = { ...s, position: expand(s.position, index, 3), uv: s.uv && expand(s.uv, index, 2), tone: s.tone && expand(s.tone, index, 3) }
     return { s: flat, index: Uint32Array.from({ length: index.length }, (_, i) => i), normal: cornerNormals(s.position, index) }
   })
   let area = 0
@@ -131,11 +194,12 @@ export function sampleSurfaces(surfaces: Surface[], count: number, seed = 1) {
         // Fall back to the face where a supplied normal disagrees with it.
         const agree = l ? (n[0] * face[0] + n[1] * face[1] + n[2] * face[2]) / (l * twice) : 0
         n = agree < 0.35 ? [face[0] / twice, face[1] / twice, face[2] / twice] : [n[0] / l, n[1] / l, n[2] / l]
+        if (s.solid && s.uv && !s.solid(mix(s.uv, 2, 0), mix(s.uv, 2, 1))) continue
         const color = s.uv ? s.color(mix(s.uv, 2, 0), mix(s.uv, 2, 1), at, n) : s.color(0, 0, at, n)
         const o = made * 8
         for (let j = 0; j < 3; j++) data[o + j] = (at[j] - mid[j]) * scale
         const vary = 0.95 + 0.1 * rand()
-        for (let j = 0; j < 3; j++) data[o + 3 + j] = color[j] * vary
+        for (let j = 0; j < 3; j++) data[o + 3 + j] = color[j] * vary * (s.tone ? mix(s.tone, 3, j) : 1)
         data[o + 6] = size * (0.82 + 0.36 * rand())
         // Seeds above .962 drift as dust. Keep a trace of it off a solid edge.
         data[o + 7] = rand() < 0.0008 ? 0.965 + rand() * 0.02 : rand() * 0.96

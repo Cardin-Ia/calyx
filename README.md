@@ -73,7 +73,7 @@ Composed scenes optionally show thin tracker brackets with each piece’s number
 
 Only your typed text, and for follow-ups the current scene’s recipe, is sent to Calyx’s planner. It tries the free tiers of Google Gemini, Groq and Cloudflare Workers AI in turn, and free tiers may use inputs to improve their products. Original photos stay on your device. Online follow-ups include the scene recipe, which can contain card inscriptions. When the AI is busy or unavailable, Calyx says so and plans locally.
 
-**Paste images.** In **Create** and **Import image**, press Ctrl+V (⌘V on Mac) or select **Paste image** to use a copied picture. Pasted images are processed on your device like uploads.
+**Paste images.** In **Create** and **Import**, press Ctrl+V (⌘V on Mac) or select **Paste image** to use a copied picture. Pasted images are processed on your device like uploads.
 
 The MiniLM and CLIP models run on your device with no account, API key or usage quota. The first use downloads MiniLM (23 MB) for descriptions or CLIP (89 MB) for vision, plus a shared runtime. A smaller rule-based generator works when AI is off or unavailable.
 
@@ -110,15 +110,36 @@ Open **Save artwork** with the download icon. Both rendering styles work with bu
 
 - **Save to gallery** stores a named, interactive view with its camera position, zoom, colors, depth, motion settings and original upload. Reopen it from **Gallery** at the top of the page. Use the trash icon to remove a saved view.
 - **Download** exports a PNG at the current aspect ratio, with 3840 or 7680 pixels on the long edge. The 8K renderer uses overlapping tiles to limit GPU memory. Use 4K on memory-constrained devices. Supported phones can also use the system share sheet after rendering.
-- **Download original** saves the unchanged source file for an imported model.
+- **Download original** saves the unchanged source file for an imported photo. For a 3D model it saves a GLB.
 
 The gallery uses IndexedDB on the site’s origin in this browser and device. There is no account or cross-device sync. Clearing site data, private browsing or browser storage eviction can remove saved views. Download anything you want to keep independently.
 
 ![Silent Princess in ASCII mode](gallery/ascii.webp)
 
+
+## Import 3D models
+
+Choose **Import**, then **Choose or drop a 3D model**. Calyx reads the file in your browser and rebuilds it from particles, with its own shape, colors and textures, from every side. Nothing is uploaded.
+
+| Kind | Files |
+| --- | --- |
+| Scenes and characters | GLB, glTF, FBX, OBJ, USDZ / USD / USDA / USDC, DAE, 3DS, KMZ, VRML (.wrl) |
+| 3D printing and scans | STL, 3MF, PLY, AMF |
+| CAD | STEP (.step, .stp), IGES (.iges, .igs), BREP |
+
+- **Files that belong together.** Select the model with its textures, `.mtl` or `.bin` files, drop the whole folder, or use a ZIP. If a texture is missing, Calyx says which one.
+- **No color in the file?** Printing and CAD files often have none. They bloom from rose to blush instead.
+- **Lying down or facing away?** Use **Tip upright** and **Turn front** under the name. Saved views remember it.
+- **Large models** above 700,000 triangles are simplified. The limits are 12 million triangles and 400 MB.
+- Imported models work with scene controls, ASCII, PNG export, the gallery and bouquets. **Save artwork → Download 3D model (GLB)** converts any of these formats to GLB.
+- Models are still. A rigged character takes the first pose of its animation. Roughness, metal, glass and lights are replaced by Calyx's own lighting. Point clouds without surfaces are not supported.
+- Files that only their own program can read, such as `.blend`, `.max`, `.skp` and `.sldprt`, need exporting to GLB, FBX or STEP first.
+
+CAD files use [occt-import-js](https://github.com/kovacsv/occt-import-js) (Open CASCADE), unmodified and loaded only when needed, under [LGPL 2.1](public/licenses/occt-import-js.txt) ([Open CASCADE license](public/licenses/Open-CASCADE.txt)). It is about 7.6 MB.
+
 ## Sculpt a photograph
 
-Choose **Import image** or drag a picture into the import dialog. Calyx preserves existing transparency, samples the entire border on solid backgrounds and detects the main subject in more complex photographs. Uncheck **Remove background** to keep the full frame.
+Choose **Import** or drag a picture into the import dialog. Calyx preserves existing transparency, samples the entire border on solid backgrounds and detects the main subject in more complex photographs. Uncheck **Remove background** to keep the full frame.
 
 Use **Edit cutout** below the artwork name to review the result. Choose **Subject** for a photograph, **Edges** for an object against a plain color or **Original** to recover the entire image. A scene with several subjects may keep nearby objects. Brush over dimmed areas with **Restore** to bring them back, or use **Erase** to remove extra details. Use **Undo** to step back. **Apply cutout** rebuilds the model, and **Save to gallery** stores the edited outline with the original photo. Adjust depth in scene settings after import.
 

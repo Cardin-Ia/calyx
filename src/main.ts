@@ -11,7 +11,7 @@ import { assembly, dispose, emptyGeometry, updateAssembly } from './assembly'
 import { planScene, applyEdit, looksLikeEdit, growsHere, unfamiliar } from './planner'
 import { setupMaker } from './maker'
 import { meshParticles } from './glb'
-import type { Made } from './models'
+import type { Sculpture } from './models'
 import { compileRecipe, layersToRecipe, mergeRecipe, type Recipe } from './recipe'
 import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
@@ -54,9 +54,11 @@ import {
   Undo2,
   Crosshair,
   ClipboardPaste,
+  RotateCw,
+  Rotate3d,
   Box,
 } from 'lucide'
-import { Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
+import { Quaternion, Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
 import { infer } from './infer'
 import { validateShape, design, colors as palette } from './design'
@@ -100,6 +102,8 @@ const icons = {
   Undo2,
   Crosshair,
   ClipboardPaste,
+  RotateCw,
+  Rotate3d,
   Box,
 }
 const el = (id: string) => document.getElementById(id)!
@@ -122,7 +126,7 @@ for (let i = 0; i < 19; i++) {
 const nav = document.querySelector('nav')!
 const dialog = el('upload') as HTMLDialogElement
 let activePhoto: File | undefined, activeCutout: Cutout | undefined
-let activeMade: Made | undefined
+let activeMade: Sculpture | undefined
 let layers: Layer[] | undefined
 let sceneGroup: Group | undefined
 let lastEdited: number[] = []
@@ -250,6 +254,7 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   moonlight(false)
   el('moonlight').hidden = id !== 10
   el('refine').hidden = !custom
+  el('stand').hidden = true
   el('latin').hidden = id === 10 || custom || !!prompt
   stage.replace(model ?? grow(id))
   if (prompt) magic(stage.cloud, stage, prompt, shape)
@@ -452,6 +457,7 @@ el('save').onclick = () => {
       : activeMade?.prompt || activePhoto?.name.replace(/\.[^.]+$/, '') || exhibits[index]?.[1] || 'Your image'
   input('art-name').value = defaultName.slice(0, 64)
   el('original').hidden = !activePhoto && !activeMade
+  el('original').querySelector('span')!.textContent = activeMade ? 'Download 3D model (GLB)' : 'Download original'
   el('saving').textContent = ''
   // Capture the settled artwork, even if save is opened during a transition.
   transition = 1
@@ -648,8 +654,8 @@ async function showAssembly(items: Layer[], test = () => true, title = sceneTitl
 // Fewer points on phones and low-memory devices; the body beneath keeps shape.
 const detail = () =>
   navigator.maxTouchPoints > 1 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 320000 : 640000
-async function showModel(made: Made, test = () => true) {
-  const model = await meshParticles(await made.glb.arrayBuffer(), detail())
+async function showModel(made: Sculpture, test = () => true) {
+  const model = await meshParticles(await made.glb.arrayBuffer(), detail(), made)
   if (!test()) {
     model.points.dispose()
     return false
@@ -659,6 +665,7 @@ async function showModel(made: Made, test = () => true) {
   cloud.add(...model.body(stage))
   activeMade = made
   el('refine').hidden = el('depth-row').hidden = true
+  el('stand').hidden = !made.file
   const title = made.prompt[0].toUpperCase() + made.prompt.slice(1)
   el('name').textContent = title.length > 46 ? title.slice(0, 44).replace(/\s+\S*$/, '') + '…' : title
   for (const id of rangeIds) input(id).value = input(id).defaultValue
@@ -672,6 +679,26 @@ async function showModel(made: Made, test = () => true) {
   cloud.rotation.set(pitch, yaw, 0, 'YXZ')
   return true
 }
+// Files do not always say which way is up or which side is the front.
+let turning = false
+async function quarter(axis: Vector3, angle = Math.PI / 2) {
+  const made = activeMade
+  if (!made || turning) return
+  turning = true
+  const view = [yaw, pitch, zoom]
+  try {
+    const turn = new Quaternion().setFromAxisAngle(axis, angle)
+    if (made.turn) turn.multiply(new Quaternion().fromArray(made.turn))
+    if (await showModel({ ...made, turn: turn.normalize().toArray() }, () => activeMade === made)) {
+      ;[yaw, pitch, zoom] = view
+      cloud.rotation.set(pitch, yaw, 0, 'YXZ')
+    }
+  } finally {
+    turning = false
+  }
+}
+el('tip').onclick = () => quarter(new Vector3(1, 0, 0), -Math.PI / 2)
+el('face-front').onclick = () => quarter(new Vector3(0, 1, 0))
 async function reopen(scene: Scene) {
   const info = el('library-status')
   info.textContent = 'Opening artwork…'
@@ -769,6 +796,71 @@ let importing: AbortController | undefined
 dialog.onclose = () => {
   importing?.abort()
   importing = undefined
+  dialog.removeAttribute('aria-busy')
+}
+// Everything stays in this browser: the file is read, rebuilt and shown here.
+async function loadModel(files: File[]) {
+  importing?.abort()
+  const job = (importing = new AbortController())
+  const message = el('error')
+  dialog.scrollTo({ top: 0 })
+  message.textContent = 'Opening the 3D model…'
+  dialog.setAttribute('aria-busy', 'true')
+  let known: (e: unknown) => e is Error = (e): e is Error => false
+  try {
+    const { convert, ImportError } = await import('./convert')
+    known = (e): e is Error => e instanceof ImportError
+    const made = await convert(files, job.signal, (text) => (message.textContent = text))
+    if (job.signal.aborted || !dialog.open) return
+    message.textContent = 'Placing particles…'
+    await new Promise((ok) => setTimeout(ok, 30))
+    const name = made.name.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || '3D model'
+    const shown = await showModel(
+      { id: crypto.randomUUID(), prompt: name, glb: made.glb, saved: Date.now(), file: made.name },
+      () => !job.signal.aborted && dialog.open,
+    )
+    if (!shown) return
+    dialog.close()
+    status(made.notes[0] ?? made.triangles.toLocaleString() + ' triangles · Now in particles', made.notes.length ? 9000 : 4200)
+  } catch (error) {
+    if (job.signal.aborted) return
+    message.textContent = known(error) ? error.message : 'That 3D model could not be shown. It may be too large for this device.'
+    if (!known(error)) console.warn(error)
+  } finally {
+    if (importing === job) {
+      importing = undefined
+      dialog.removeAttribute('aria-busy')
+    }
+    input('model-file').value = ''
+  }
+}
+const isImage = (f: File) => f.type.startsWith('image/') || /\.(?:png|jpe?g|webp|avif|gif|bmp|heic)$/i.test(f.name)
+function take(files: File[]) {
+  if (!files.length) return
+  // Pictures on their own are photos. Next to a model they are its textures.
+  if (files.every(isImage)) void load(files[0])
+  else void loadModel(files)
+}
+// Dropped folders are opened, so a model arrives with its textures.
+async function dropped(e: DragEvent): Promise<File[]> {
+  const items = [...(e.dataTransfer?.items ?? [])].map((i) => i.webkitGetAsEntry?.()).filter((i) => !!i)
+  if (!items.some((i) => i.isDirectory)) return [...(e.dataTransfer?.files ?? [])]
+  const out: File[] = []
+  const open = async (item: FileSystemEntry): Promise<void> => {
+    if (out.length >= 2000) return
+    if (item.isFile) {
+      out.push(await new Promise<File>((ok, no) => (item as FileSystemFileEntry).file(ok, no)))
+      return
+    }
+    const reader = (item as FileSystemDirectoryEntry).createReader()
+    for (;;) {
+      const some = await new Promise<FileSystemEntry[]>((ok, no) => reader.readEntries(ok, no))
+      if (!some.length) return
+      for (const one of some) await open(one)
+    }
+  }
+  for (const item of items) await open(item)
+  return out
 }
 async function load(file: File) {
   importing?.abort()
@@ -838,17 +930,22 @@ input('file').onchange = () => {
   const file = input('file').files?.[0]
   if (file) load(file)
 }
-const drop = el('drop')
-drop.ondragover = (e) => {
+input('model-file').onchange = () => take([...(input('model-file').files ?? [])])
+// The whole dialog accepts drops, so a near miss never leaves the page.
+const drops = [el('drop-model'), el('drop')]
+const light = (e?: DragEvent) =>
+  drops.forEach((d) => d.classList.toggle('over', !!e && (e.target as Element | null)?.closest('.drop') === d))
+dialog.ondragover = (e) => {
   e.preventDefault()
-  drop.classList.add('over')
+  light(e)
 }
-drop.ondragleave = () => drop.classList.remove('over')
-drop.ondrop = (e) => {
+dialog.ondragleave = () => light()
+dialog.ondrop = (e) => {
   e.preventDefault()
-  drop.classList.remove('over')
-  const file = e.dataTransfer?.files[0]
-  if (file) load(file)
+  light()
+  dropped(e)
+    .then(take)
+    .catch(() => (el('error').textContent = 'Those files could not be opened. Use the button to choose them.'))
 }
 function clampZoom(value: number) {
   return Math.max(0.56, Math.min(3.8, value))

@@ -1,15 +1,14 @@
+// Any 3D model Calyx can show. Imported ones carry their file name and any
+// quarter turns (a quaternion) the visitor gave them.
+export type Sculpture = { id: string; prompt: string; glb: Blob; saved: number; file?: string; turn?: number[] }
 // Finished models stay in this browser, so opening one again costs no quota.
-export type Made = {
-  id: string
-  prompt: string
-  glb: Blob
+export type Made = Sculpture & {
   picture: Blob
   imageSpace: string
   imageSeed: number
   meshSpace: string
   meshSeed: number
   seconds: number
-  saved: number
 }
 export const keep = 24
 const name = 'calyx-models'

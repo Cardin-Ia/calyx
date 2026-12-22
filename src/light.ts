@@ -63,6 +63,8 @@ void main(){
     float luma = dot(tint, vec3(.2126,.7152,.0722));
     base = max(vec3(0.), tint + .095*(tint - vec3(luma)));
   }
+  // Open shells and inside-out files are lit from the side you see.
+  if(dot(N,eye.xyz)>0.) N=-N;
   if(solid) base = solidLight(base,N,normalize(-eye.xyz));
   col = base*light+vec3(.24,.103,.051)*glow;
   float size = grainSize*pixels*abs(info.x)*20./(-eye.z);
@@ -161,7 +163,7 @@ function stars() {
 }
 // The mesh itself, drawn just under its particles. It hides the far side and
 // fills the gaps between points, and steps aside when points are scattered.
-export function solidBody(geometry: T.BufferGeometry, map: T.Texture | null, tint: T.Color, stage: Stage) {
+export function solidBody(geometry: T.BufferGeometry, map: T.Texture | null, tint: T.Color, stage: Stage, cut = 0) {
   const u = stage.uniforms
   const material = new T.ShaderMaterial({
     side: T.DoubleSide,
@@ -169,6 +171,7 @@ export function solidBody(geometry: T.BufferGeometry, map: T.Texture | null, tin
       map: { value: map },
       textured: { value: map ? 1 : 0 },
       dye: { value: tint },
+      cut: { value: cut },
       scatter: u.scatter,
       drift: u.drift,
       density: u.density,
@@ -187,7 +190,7 @@ void main(){
   gl_Position=at=projectionMatrix*eye;
 }`,
     fragmentShader: lighting + `
-uniform sampler2D map;uniform float textured,scatter,drift,density,touch,aspect;uniform vec3 dye;uniform vec2 pointer;
+uniform sampler2D map;uniform float cut,textured,scatter,drift,density,touch,aspect;uniform vec3 dye;uniform vec2 pointer;
 varying vec2 st;varying vec3 n,e,tone;varying vec4 at;
 void main(){
   if(scatter>.02||drift>0.)discard;
@@ -195,7 +198,8 @@ void main(){
   vec2 delta=(at.xy/at.w-pointer)*vec2(aspect,1.);
   float open=exp(-dot(delta,delta)*27.)*touch;
   vec3 N=normalize(n);if(dot(N,e)>0.)N=-N;
-  vec3 base=textured>.5?texture2D(map,st).rgb:dye*tone;
+  vec4 ink=texture2D(map,st);if(textured>.5&&ink.a<cut)discard;
+  vec3 base=(textured>.5?ink.rgb:dye)*tone;
   gl_FragColor=vec4(solidLight(base,N,normalize(-e))*mix(.05,.9,density)*(1.-.7*open),1.);
 }`,
   })

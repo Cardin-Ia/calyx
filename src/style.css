@@ -404,7 +404,8 @@ dialog p {
   color: #bcb3be;
   font-size: 12px;
 }
-#file {
+#file,
+#model-file {
   position: absolute;
   opacity: 0;
   width: 1px;
@@ -1068,6 +1069,35 @@ nav button {
 .caption-action svg {
   width: 15px;
   height: 15px;
+}
+#stand {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#stand[hidden] {
+  display: none;
+}
+/* File names can be long. Wrap them beside the model, not across it. */
+@media (min-width: 701px) {
+  .caption:has(#stand:not([hidden])) h1 {
+    max-width: 24vw;
+    overflow-wrap: anywhere;
+    font-size: clamp(28px, 3.2vw, 52px);
+    line-height: 1.05;
+  }
+}
+#upload .drop {
+  padding: 20px 14px;
+  text-align: center;
+  gap: 7px;
+}
+#upload #drop-model {
+  margin-bottom: 12px;
+}
+#upload[aria-busy='true'] .drop {
+  opacity: 0.45;
+  pointer-events: none;
 }
 .caption-action[aria-pressed='true'] {
   background: #163946;

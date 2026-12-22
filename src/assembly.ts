@@ -272,7 +272,7 @@ export function decorate(l: Layer, stage: Stage) {
 export async function makeObject(l: Layer, stage: Stage, editor = false): Promise<T.Object3D> {
   let object: T.Object3D
   if (l.photo?.made) {
-    const model = await meshParticles(await l.photo.made.glb.arrayBuffer(), editor ? 130000 : 220000)
+    const model = await meshParticles(await l.photo.made.glb.arrayBuffer(), editor ? 130000 : 220000, l.photo.made)
     object = new T.Points(model.points, stage.cloud.material)
     object.add(...model.body(stage))
   } else if (l.kind === 'flower' || l.kind === 'photo') {

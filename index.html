@@ -42,8 +42,8 @@
           <button id="collection" aria-label="My gallery" title="My gallery">
             <i data-icon="Images"></i><span>Gallery</span>
           </button>
-          <button id="import" aria-label="Import image" title="Import image">
-            <i data-icon="Upload"></i><span>Import image</span>
+          <button id="import" aria-label="Import image or 3D model" title="Import image or 3D model">
+            <i data-icon="Upload"></i><span>Import</span>
           </button>
           <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="Maximize"></i></button>
         </div>
@@ -68,6 +68,10 @@
           <i data-icon="Sparkles"></i>Edit description
         </button>
         <button id="refine" class="caption-action" hidden><i data-icon="Brush"></i>Edit cutout</button>
+        <div id="stand" role="group" aria-label="Model direction" hidden>
+          <button id="tip" class="caption-action" title="Stand up a model that is lying down. Tap again for each quarter turn"><i data-icon="RotateCw"></i>Tip upright</button>
+          <button id="face-front" class="caption-action" title="Turn the front a quarter turn"><i data-icon="Rotate3d"></i>Turn front</button>
+        </div>
         <div class="arrows">
           <button class="round" id="prev" title="Previous flower" aria-label="Previous flower">
             <i data-icon="ArrowLeft"></i>
@@ -373,19 +377,24 @@
     <dialog id="upload" aria-labelledby="uploadTitle">
       <form method="dialog">
         <div class="panelHead" id="uploadTitle">
-          Import image<button aria-label="Close"><i data-icon="X"></i></button>
+          Import<button aria-label="Close"><i data-icon="X"></i></button>
         </div>
         <p>
-          Turn a photo into a rotating particle sculpture. AI estimates depth on this device. The back is approximated. Use Edit cutout to refine the edges.
+          Bring in a photo or a finished 3D model. Files stay on this device.
         </p>
+        <p id="error" role="alert"></p>
+        <label class="drop" id="drop-model"
+          ><input type="file" id="model-file" multiple /><i data-icon="Box"></i
+          ><strong>Choose or drop a 3D model</strong><small>GLB, glTF, FBX, OBJ, USDZ, STL, 3MF, STEP and more</small
+          ><small>Add textures and .mtl or .bin files together, or use a ZIP</small></label
+        >
         <label class="drop" id="drop"
           ><input type="file" id="file" accept="image/*" /><i data-icon="ImagePlus"></i
-          ><strong>Choose, drop or paste an image</strong><small>Processed on this device · Ctrl/⌘+V</small></label
+          ><strong>Choose, drop or paste an image</strong><small>AI estimates its depth and approximates the back · Ctrl/⌘+V</small></label
         >
         <button type="button" id="paste-import" class="secondary"><i data-icon="ClipboardPaste"></i>Paste image</button>
         <label>AI depth · 26 MB on first use<input id="neural-depth" type="checkbox" checked /></label>
         <label>Remove background<input id="cut" type="checkbox" checked /></label>
-        <p id="error" role="alert"></p>
       </form>
     </dialog>
     <dialog id="editor" aria-labelledby="editor-title">
@@ -430,7 +439,7 @@
         <button id="download" class="secondary"><i data-icon="Download"></i>Download</button>
       </div>
       <button class="secondary" id="share" hidden><i data-icon="Share"></i>Share or save to Photos</button>
-      <button class="secondary" id="original" hidden><i data-icon="ImageDown"></i>Download original</button>
+      <button class="secondary" id="original" hidden><i data-icon="ImageDown"></i><span>Download original</span></button>
       <p role="status" class="feedback" id="saving"></p>
     </dialog>
     <dialog id="library" aria-labelledby="galleryTitle">

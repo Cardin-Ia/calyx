@@ -2,12 +2,14 @@ import { BufferAttribute, BufferGeometry, Color, Mesh, Vector3, Matrix3, NoColor
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { sampleSurfaces, type Surface } from './mesh'
 import { solidBody, type Stage } from './light'
+import type { Sculpture } from './models'
 
 export const maxGlb = 80 * 1024 * 1024
 export function isGlb(data: ArrayBuffer) {
   return data.byteLength > 20 && data.byteLength <= maxGlb && new DataView(data).getUint32(0, true) === 0x46546c67
 }
-function reader(map: Texture | null, tint: number[]) {
+type Reader = Surface['color'] & { solid?: Surface['solid'] }
+function reader(map: Texture | null, tint: number[], cut = 0): Reader {
   const image = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined
   if (!map || !image?.width) return () => tint as [number, number, number]
   const canvas = document.createElement('canvas')
@@ -18,7 +20,7 @@ function reader(map: Texture | null, tint: number[]) {
   const px = ctx.getImageData(0, 0, w, h).data
   canvas.width = canvas.height = 0
   // Bilinear lookup. The renderer works in display space, so keep sRGB values.
-  return (u: number, v: number): [number, number, number] => {
+  const read: Reader = (u, v) => {
     const x = (((u % 1) + 1) % 1) * w - 0.5,
       y = (((map.flipY ? 1 - v : v) % 1) + 1) % 1 * h - 0.5
     const x0 = Math.floor(x),
@@ -35,11 +37,18 @@ function reader(map: Texture | null, tint: number[]) {
         tint[k],
     ) as [number, number, number]
   }
+  if (cut)
+    read.solid = (u, v) => {
+      const x = Math.min(w - 1, Math.floor((((u % 1) + 1) % 1) * w)),
+        y = Math.min(h - 1, Math.floor(((((map.flipY ? 1 - v : v) % 1) + 1) % 1) * h))
+      return px[(y * w + x) * 4 + 3] >= cut * 255
+    }
+  return read
 }
 // A generated file is untrusted: the loader may only read data embedded in it.
 export type Model = { points: BufferGeometry; body: (stage: Stage) => Object3D[] }
-export async function meshParticles(data: ArrayBuffer, count: number, paint?: Surface['color']): Promise<Model> {
-  if (!isGlb(data)) throw Error('The 3D service returned an unreadable model.')
+export async function meshParticles(data: ArrayBuffer, count: number, from: Pick<Sculpture, 'file' | 'turn'> = {}): Promise<Model> {
+  if (!isGlb(data)) throw Error('This 3D model could not be read.')
   const loader = new GLTFLoader()
   loader.manager.setURLModifier((url) => {
     if (!/^(?:blob|data):/.test(url)) throw Error('External model resources are not allowed.')
@@ -48,9 +57,12 @@ export async function meshParticles(data: ArrayBuffer, count: number, paint?: Su
   const { scene } = await loader.parseAsync(data.slice(0), '')
   const surfaces: Surface[] = []
   const spent: { dispose(): void }[] = []
-  const maps: (Texture | null)[] = []
-  // TRELLIS exports face away from the viewer.
-  scene.rotation.y = Math.PI
+  const maps: (Texture | null)[] = [],
+    cuts: number[] = []
+  // TRELLIS exports face away from the viewer. Imported files already face it
+  // and keep whatever quarter turns the visitor gave them.
+  if (!from.file) scene.rotation.y = Math.PI
+  if (from.turn) scene.quaternion.fromArray(from.turn)
   scene.updateMatrixWorld(true)
   scene.traverse((node) => {
     if (!(node instanceof Mesh)) return
@@ -73,16 +85,27 @@ export async function meshParticles(data: ArrayBuffer, count: number, paint?: Su
     let coords: Float32Array | undefined
     if (uv && m.map) coords = Float32Array.from({ length: uv.count * 2 }, (_, i) => (i % 2 ? uv.getY(i >> 1) : uv.getX(i >> 1)))
     maps.push(coords ? m.map : null)
+    cuts.push(m.alphaTest || 0)
+    const shade = g.getAttribute('color')
+    let tone: Float32Array | undefined
+    if (shade) {
+      const c = new Color()
+      tone = new Float32Array(pos.count * 3)
+      for (let i = 0; i < pos.count; i++) c.setRGB(shade.getX(i), shade.getY(i), shade.getZ(i)).convertLinearToSRGB().toArray(tone, i * 3)
+    }
+    const read = coords ? reader(m.map, flat, m.alphaTest) : undefined
     surfaces.push({
       position,
       index: g.index ? Uint32Array.from(g.index.array) : undefined,
       uv: coords,
       normal: normals,
-      color: coords ? reader(m.map, flat) : (paint ?? (() => flat as [number, number, number])),
+      tone,
+      solid: read?.solid,
+      color: read ?? (() => flat as [number, number, number]),
     })
   })
   try {
-    if (!surfaces.length) throw Error('The 3D service returned an empty model.')
+    if (!surfaces.length) throw Error('This 3D model has no surfaces to show.')
     const { points, center, scale, placed } = sampleSurfaces(surfaces, count)
     return {
       points,
@@ -90,12 +113,12 @@ export async function meshParticles(data: ArrayBuffer, count: number, paint?: Su
         placed.map(({ surface, index, normal }, k) => {
           const n = surface.position.length / 3
           const position = Float32Array.from(surface.position, (v, i) => (v - center[i % 3]) * scale)
-          const color = new Float32Array(n * 3).fill(1)
+          const color = surface.tone ? Float32Array.from(surface.tone) : new Float32Array(n * 3).fill(1)
           if (!maps[k])
             for (let i = 0; i < n; i++) {
               const at = [0, 1, 2].map((j) => surface.position[i * 3 + j]) as [number, number, number]
               const face = [0, 1, 2].map((j) => normal[i * 3 + j]) as [number, number, number]
-              color.set(surface.color(0, 0, at, face), i * 3)
+              surface.color(0, 0, at, face).forEach((v, j) => (color[i * 3 + j] *= v))
             }
           const g = new BufferGeometry()
           g.setAttribute('position', new BufferAttribute(position, 3))
@@ -110,7 +133,7 @@ export async function meshParticles(data: ArrayBuffer, count: number, paint?: Su
             map.anisotropy = 4
             map.needsUpdate = true
           }
-          return solidBody(g, map, new Color(1, 1, 1), stage)
+          return solidBody(g, map, new Color(1, 1, 1), stage, cuts[k])
         }),
     }
   } finally {
