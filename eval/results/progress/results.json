@@ -1,1 +1,107 @@
-{"attempts": []}
+{
+ "attempts": [
+  {
+   "prompt": "a coffee mug",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "pass",
+   "note": "Full of coffee, handle attached. Seen from behind in the app at first; now fixed",
+   "made": "FLUX.2 klein, seed 994308938 · Upsampler/trellis-2, seed 175145692 · 69 s",
+   "reference": "a-coffee-mug-1-reference.jpg",
+   "views": "a-coffee-mug-1-views.jpg"
+  },
+  {
+   "prompt": "a sitting orange cat",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "pass",
+   "note": "Borderline. Few stripes on the back, rough patches, small stub under the rump",
+   "made": "FLUX.2 klein, seed 697183245 · Upsampler/trellis-2, seed 1703889009 · 78 s",
+   "reference": "a-sitting-orange-cat-1-reference.jpg",
+   "views": "a-sitting-orange-cat-1-views.jpg"
+  },
+  {
+   "prompt": "a green dragon with open wings",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "pass",
+   "note": "Two legs, wings and tail intact, as in its picture. Too dim at first; now brightened",
+   "made": "FLUX.2 klein, seed 41305840 · Upsampler/trellis-2, seed 626044429 · 45 s",
+   "reference": "a-green-dragon-with-open-wings-1-reference.jpg",
+   "views": "a-green-dragon-with-open-wings-1-views.jpg"
+  },
+  {
+   "prompt": "a golden retriever",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "fail",
+   "note": "Flat-topped head, fur turned into shards",
+   "made": "FLUX.2 klein, seed 611839882 · Upsampler/trellis-2, seed 1520134483 · 54 s",
+   "reference": "a-golden-retriever-1-reference.jpg",
+   "views": "a-golden-retriever-1-views.jpg"
+  },
+  {
+   "prompt": "a snowman",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "pass",
+   "note": "Blunt carrot, some pits and grey specks. Shown side-on at first; now fixed",
+   "made": "FLUX.2 klein, seed 911436487 · Upsampler/trellis-2, seed 384466715 · 51 s",
+   "reference": "a-snowman-1-reference.jpg",
+   "views": "a-snowman-1-views.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 36 are left. Try again in 24 hours. Signing in with a free Hugging Face account gives y",
+   "reference": "an-acoustic-guitar-1-reference.jpg"
+  },
+  {
+   "prompt": "a sailboat",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 36 are left. Try again in 24 hours. Signing in with a free Hugging Face account gives y",
+   "reference": "a-sailboat-1-reference.jpg"
+  },
+  {
+   "prompt": "a wooden chair",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 36 are left. Try again in 24 hours. Signing in with a free Hugging Face account gives y",
+   "reference": "a-wooden-chair-1-reference.jpg"
+  },
+  {
+   "prompt": "a red sports car",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "fail",
+   "note": "The picture model wrongly declined the words. No 3D run used",
+   "error": "The model declined this description. This can be a mistake. Try again, or use different wording."
+  },
+  {
+   "prompt": "a hummingbird beside a pink lily",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 36 are left. Try again in 23 h 49 min. Signing in with a free Hugging Face account give",
+   "reference": "a-hummingbird-beside-a-pink-lily-1-reference.jpg"
+  },
+  {
+   "prompt": "an astronaut riding a horse",
+   "attempt": 1,
+   "day": "2026-12-22",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 36 are left. Try again in 23 h 48 min. Signing in with a free Hugging Face account give",
+   "reference": "an-astronaut-riding-a-horse-1-reference.jpg"
+  }
+ ]
+}

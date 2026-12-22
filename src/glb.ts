@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { dropSpecks, sampleSurfaces, type Surface } from './mesh'
 import { solidBody, type Stage } from './light'
 import type { Sculpture } from './models'
+import { findFront } from './front'
 
 export const maxGlb = 80 * 1024 * 1024
 export function isGlb(data: ArrayBuffer) {
@@ -46,7 +47,34 @@ function reader(map: Texture | null, tint: number[], cut = 0): Reader {
   return read
 }
 // A generated file is untrusted: the loader may only read data embedded in it.
-export type Model = { points: BufferGeometry; body: (stage: Stage) => Object3D[] }
+export type Model = { points: BufferGeometry; turn?: Sculpture['turn']; body: (stage: Stage) => Object3D[] }
+function spin(list: Float32Array, yaw: number) {
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
+  for (let i = 0; i < list.length; i += 3) {
+    const [x, z] = [list[i], list[i + 2]]
+    list[i] = x * c + z * s
+    list[i + 2] = z * c - x * s
+  }
+}
+// Compare a light sample of the model with the picture it was made from.
+async function facing(surfaces: Surface[], picture: Blob) {
+  const image = await createImageBitmap(picture)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(image, 0, 0, 256, 256)
+  image.close()
+  const { points } = sampleSurfaces(surfaces, 30000)
+  const flat = (name: string) => {
+    const a = points.getAttribute(name),
+      out = new Float32Array(a.count * 3)
+    for (let i = 0; i < a.count; i++) out.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3)
+    return out
+  }
+  const yaw = findFront(flat('position'), flat('tint'), ctx.getImageData(0, 0, 256, 256))
+  points.dispose()
+  return yaw
+}
 // Expose dark subjects like a photographer would, so they stand out from the
 // night backdrop. Bright ones are untouched and black stays black.
 export function brighten(tint: BufferAttribute, wanted = 0.4, most = 1.6) {
@@ -58,7 +86,7 @@ export function brighten(tint: BufferAttribute, wanted = 0.4, most = 1.6) {
       tint.setXYZ(i, Math.min(1, tint.getX(i) * gain), Math.min(1, tint.getY(i) * gain), Math.min(1, tint.getZ(i) * gain))
   return gain
 }
-export async function meshParticles(data: ArrayBuffer, count: number, from: Pick<Sculpture, 'file' | 'turn'> = {}): Promise<Model> {
+export async function meshParticles(data: ArrayBuffer, count: number, from: Pick<Sculpture, 'file' | 'turn'> & { picture?: Blob } = {}): Promise<Model> {
   if (!isGlb(data)) throw Error('This 3D model could not be read.')
   const loader = new GLTFLoader()
   loader.manager.setURLModifier((url) => {
@@ -70,8 +98,6 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
   const spent: { dispose(): void }[] = []
   const maps: (Texture | null)[] = [],
     cuts: number[] = []
-  // Generated and imported models both face the viewer already. Imports also
-  // keep whatever quarter turns the visitor gave them.
   if (from.turn) scene.quaternion.fromArray(from.turn)
   scene.updateMatrixWorld(true)
   scene.traverse((node) => {
@@ -116,10 +142,17 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
   })
   try {
     if (!surfaces.length) throw Error('This 3D model has no surfaces to show.')
+    let turn = from.turn
+    if (!turn && from.picture) {
+      const yaw = await facing(surfaces, from.picture).catch(() => 0)
+      turn = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]
+      for (const s of surfaces) for (const list of [s.position, s.normal]) if (list) spin(list as Float32Array, yaw)
+    }
     const { points, center, scale, placed } = sampleSurfaces(surfaces, count)
     const gain = brighten(points.getAttribute('tint') as BufferAttribute)
     return {
       points,
+      turn,
       body: (stage) =>
         placed.map(({ surface, index, normal }, k) => {
           const n = surface.position.length / 3

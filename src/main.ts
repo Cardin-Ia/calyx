@@ -664,7 +664,7 @@ async function showModel(made: Sculpture, test = () => true) {
   tour(false)
   select(buttons.length, model.points)
   cloud.add(...model.body(stage))
-  activeMade = made
+  activeMade = { ...made, turn: model.turn }
   el('refine').hidden = el('depth-row').hidden = true
   // Long subjects may arrive side-on, so generated models can be turned too.
   el('stand').hidden = false
