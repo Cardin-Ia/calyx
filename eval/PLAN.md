@@ -1,6 +1,6 @@
 # Daily evaluation plan
 
-Free Hugging Face accounts get about three GPU runs a day. Each 3D model takes one; pictures come from the site's Worker.
+Free Hugging Face accounts get about five or six 3D models a day (300 GPU seconds). Each 3D model takes one; pictures come from the site's Worker.
 
 ## Each day
 1. Build with `VITE_CALYX_PLANNER_URL` set to the live Worker, into a folder outside the repo. Run `SITE=<build> node eval/run.cjs <out> <attempt> "<prompt>"` until runs are refused. Add `FORCE=1` if a prompt routes to local flowers.

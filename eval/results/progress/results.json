@@ -52,7 +52,7 @@
   },
   {
    "prompt": "an acoustic guitar",
-   "attempt": 1,
+   "attempt": "1, no GPU time left",
    "day": "2026-12-22",
    "result": "unfinished",
    "note": "Picture drawn, then the free GPU time ran out",
@@ -61,7 +61,7 @@
   },
   {
    "prompt": "a sailboat",
-   "attempt": 1,
+   "attempt": "1, no GPU time left",
    "day": "2026-12-22",
    "result": "unfinished",
    "note": "Picture drawn, then the free GPU time ran out",
@@ -70,7 +70,7 @@
   },
   {
    "prompt": "a wooden chair",
-   "attempt": 1,
+   "attempt": "1, no GPU time left",
    "day": "2026-12-22",
    "result": "unfinished",
    "note": "Picture drawn, then the free GPU time ran out",
@@ -87,7 +87,7 @@
   },
   {
    "prompt": "a hummingbird beside a pink lily",
-   "attempt": 1,
+   "attempt": "1, no GPU time left",
    "day": "2026-12-22",
    "result": "unfinished",
    "note": "Picture drawn, then the free GPU time ran out",
@@ -96,12 +96,90 @@
   },
   {
    "prompt": "an astronaut riding a horse",
-   "attempt": 1,
+   "attempt": "1, no GPU time left",
    "day": "2026-12-22",
    "result": "unfinished",
    "note": "Picture drawn, then the free GPU time ran out",
    "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 36 are left. Try again in 23 h 48 min. Signing in with a free Hugging Face account give",
    "reference": "an-astronaut-riding-a-horse-1-reference.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 1,
+   "day": "2026-12-23",
+   "result": "fail",
+   "note": "Four tuning pegs instead of six, already so in the picture. Small stray fin at the back",
+   "made": "FLUX.2 klein, seed 647781653 · Upsampler/trellis-2, seed 958633105 · 41 s",
+   "views": "an-acoustic-guitar-23dec-views.jpg",
+   "reference": "an-acoustic-guitar-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a sailboat",
+   "attempt": 1,
+   "day": "2026-12-23",
+   "result": "pass",
+   "note": "Borderline. Some rigging breaks up, lumpy motor",
+   "made": "FLUX.2 klein, seed 1201351737 · Upsampler/trellis-2, seed 1417152461 · 33 s",
+   "views": "a-sailboat-23dec-views.jpg",
+   "reference": "a-sailboat-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a wooden chair",
+   "attempt": 1,
+   "day": "2026-12-23",
+   "result": "pass",
+   "note": "Redder than its picture",
+   "made": "FLUX.2 klein, seed 1142295914 · Upsampler/trellis-2, seed 1884189350 · 43 s",
+   "views": "a-wooden-chair-23dec-views.jpg",
+   "reference": "a-wooden-chair-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a hummingbird beside a pink lily",
+   "attempt": 1,
+   "day": "2026-12-23",
+   "result": "fail",
+   "note": "No long beak, grooved back, stem missing. Also opens from behind",
+   "made": "FLUX.2 klein, seed 1927167006 · Upsampler/trellis-2, seed 920756786 · 47 s",
+   "views": "a-hummingbird-beside-a-pink-lily-23dec-views.jpg",
+   "reference": "a-hummingbird-beside-a-pink-lily-23dec-reference.jpg"
+  },
+  {
+   "prompt": "an astronaut riding a horse",
+   "attempt": 1,
+   "day": "2026-12-23",
+   "result": "pass",
+   "note": "Both complete. Stringy tail, mark on the rump",
+   "made": "FLUX.2 klein, seed 657821995 · Upsampler/trellis-2, seed 228474646 · 66 s",
+   "views": "an-astronaut-riding-a-horse-23dec-views.jpg",
+   "reference": "an-astronaut-riding-a-horse-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a red apple",
+   "attempt": 1,
+   "day": "2026-12-23",
+   "result": "pass",
+   "note": "Slight tone band near the top",
+   "made": "FLUX.2 klein, seed 824851039 · Upsampler/trellis-2, seed 1948713526 · 59 s",
+   "views": "a-red-apple-23dec-views.jpg",
+   "reference": "a-red-apple-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a red sports car",
+   "attempt": 2,
+   "day": "2026-12-23",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 46 are left. Try again in 24 hours. Signing in with a free Hugging Face account gives y",
+   "reference": "a-red-sports-car-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a golden retriever",
+   "attempt": 2,
+   "day": "2026-12-23",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 46 are left. Try again in 24 hours. Signing in with a free Hugging Face account gives y",
+   "reference": "a-golden-retriever-23dec-reference.jpg"
   }
  ]
 }

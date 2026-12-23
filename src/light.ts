@@ -99,7 +99,7 @@ void main(){
 const composite = `
 uniform sampler2D sceneTex,halo,mist,glyphs,smallFont;
 uniform float glyphCount,customText;
-uniform float bloom,hue,ascii,grain,cutout,moon;
+uniform float bloom,hue,ascii,grain,cutout,moon,solid;
 uniform vec2 res, cell, tileOrigin, frameSize;
 varying vec2 coord;
 vec3 hueShift(vec3 c){
@@ -145,7 +145,9 @@ void main(){
   float n=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   vec2 uv=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
   vec3 bg=vec3(.018,.014,.031)+grain*(n-.5)*.014+vec3(.083,.021,.055)*exp(-dot(uv,uv)*6.);
-  gl_FragColor=vec4(color+bg*(1.-cutout),alpha);
+  // A solid model hides the glow behind it. Added on top, it would tint it pink.
+  float hidden=solid*(1.-ascii)*texture2D(sceneTex,p).a;
+  gl_FragColor=vec4(color+bg*(1.-cutout)*(1.-hidden),alpha);
 }`
 function stars() {
   const c = new Cloud(1, 179, 2900)
@@ -246,6 +248,7 @@ export class Stage {
     grain: { value: 1 },
     moon: { value: 0 },
     cutout: { value: 0 },
+    solid: { value: 0 },
   }
   bloomPass = new T.ShaderMaterial({
     vertexShader: plane,
@@ -369,6 +372,7 @@ export class Stage {
       this.lastFrame = state
     } else this.lastFrame = ''
     const { renderer: r, camera, uniforms: u, composite: c } = this
+    c.solid.value = Number(this.cloud.children.some((child) => child instanceof T.Mesh))
     camera.zoom = this.zoom
     camera.updateProjectionMatrix()
     if (!camera.view?.enabled) {
