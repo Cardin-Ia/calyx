@@ -4,13 +4,22 @@ An interactive digital herbarium built with TypeScript, Three.js and WebGL 2. [O
 
 [![Glowing Silent Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
 
-Explore ten flowers and a mixed bouquet. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess with a **Moonlight** toggle beneath its name. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
+Explore ten flowers, a mixed bouquet, a wrapped bouquet with a tag and a love letter that turns into a flower. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess with a **Moonlight** toggle beneath its name. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
 
 - Drag to rotate, scroll or pinch to zoom, and touch or hover to scatter and illuminate particles.
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
 - Use the sliders button to change glow, hue, speed and continuous 360° rotation. The default motion gently turns back and forth. Reduced motion preferences start the scene paused.
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
+
+## Send a wrapped bouquet or a love letter
+
+The first two cards in the collection carry your own words and open in ASCII.
+
+- **Wrapped** ties a bouquet while you watch. Stems grow, petals swirl in and settle, and the paper, ribbon and tag follow. The letters it is drawn with spell your tag, up to 120 characters. Tap the tag or choose **Read tag** to bring it closer.
+- **Love letter** is a sealed envelope. The heart splits, the page rises and types your words, up to 700 characters, and then the letter comes apart and grows into a flower set in those same words. Choose **Read letter** to hold the page open.
+
+Both offer 16 flowers: the ten in the garden, plus peony, daisy, iris, cherry blossom, dahlia and calla lily. Bouquets can also mix them. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server. Anyone with the link can read them.
 
 ## Turn any description into a 3D model
 
@@ -22,7 +31,7 @@ Select **Create**, describe a subject and select **Create** again. Calyx grows f
 
 **AI 3D model** sends any description to these models, including flowers. Finished models stay in this browser (the latest 24), so opening one again uses no quota. **Save artwork → Download original** gives you the GLB file. Links cannot carry a model, so share a PNG. Calyx compares each finished model with its reference picture, on your device, to open it at the pictured angle. If the front is still wrong, use **Turn front**.
 
-**Cost and limits.** The models run on free public [Hugging Face Spaces](https://huggingface.co/docs/hub/spaces-zerogpu). Each visitor uses their own daily GPU time, and signing in with a free Hugging Face account gives them more time. There is no paid fallback. A free account gets five GPU minutes a day and, separately, a small number of runs. Hugging Face staff [said three a day](https://discuss.huggingface.co/t/free-account-zerogpu-quota-issue/175180) in April 2026; the official docs do not list it. The 3D shape takes one run. The picture takes another unless the site's Worker draws it, so expect **up to three 3D models a day** with the Worker and about one without. If time runs out, or a Space is down, Calyx says so and builds nothing. It never substitutes a simpler shape.
+**Cost and limits.** The models run on free public [Hugging Face Spaces](https://huggingface.co/docs/hub/spaces-zerogpu). Each visitor uses their own daily GPU time, and signing in with a free Hugging Face account gives them more time. There is no paid fallback. A free account gets five GPU minutes a day and, separately, a small number of runs. Hugging Face staff [said three a day](https://discuss.huggingface.co/t/free-account-zerogpu-quota-issue/175180) in April 2026. In December 2026 we measured five to six; the official docs do not list it. The 3D shape takes one run. The picture takes another unless the site's Worker draws it, so expect **about five 3D models a day** with the Worker and fewer without. If time runs out, or a Space is down, Calyx says so and builds nothing. It never substitutes a simpler shape.
 
 **Privacy.** The description goes to the site's Cloudflare Worker (or a public Space when the Worker cannot draw), and the generated picture goes to public Spaces run by their authors. The Worker does not log or store descriptions. Sign-in shares only your public profile, uses PKCE without a secret and ends when the tab closes. Plant photos and image imports stay on your device.
 
@@ -184,7 +193,7 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 - `src/gallery.ts` and `src/export.ts` manage local persistence and image export.
 - `src/type.ts` and `src/micro.ts` supply the regular and ultra-dense character sets.
 
-Typography is Cormorant Garamond, Manrope, Dancing Script and Great Vibes via Fontsource. Interface icons are from Lucide.
+Typography is Cormorant Garamond, Manrope, Dancing Script, Great Vibes and [JetBrains Mono](public/licenses/JetBrainsMono.txt) via Fontsource. Interface icons are from Lucide.
 
 
 ## AI and studio sources

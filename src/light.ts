@@ -1,6 +1,7 @@
 import { dispose } from './assembly'
 import { atlas, characters } from './type'
 import { atlas as microAtlas, glyphs } from './micro'
+import { strokes, wordAtlas } from './words'
 import * as T from 'three'
 import { Cloud, rgb, v } from './particles'
 
@@ -101,15 +102,63 @@ uniform sampler2D sceneTex,halo,mist,glyphs,smallFont;
 uniform float glyphCount,customText;
 uniform float bloom,hue,ascii,grain,cutout,moon,solid;
 uniform vec2 res, cell, tileOrigin, frameSize;
+// Keepsakes: 1 weaves words over solid color, 2 leaves the scene's own letters.
+uniform float weave,wordCount,time;
+uniform sampler2D words;
+uniform vec3 smoke;
 varying vec2 coord;
+float light(vec3 c){return dot(c,vec3(.3,.5,.2));}
+// Slow colored smoke behind a keepsake.
+vec3 haze(vec2 q){
+  vec2 w=q*1.7+vec2(.05*time,-.03*time);
+  w+=.55*vec2(sin(w.y*1.9+time*.11),cos(w.x*1.6-time*.09));
+  w+=.35*vec2(sin(w.y*3.3-1.7),cos(w.x*2.9+.6));
+  float a=.5+.5*sin(w.x*1.4+sin(w.y*1.2));
+  float b=pow(1.-abs(sin(w.x*1.15+w.y*.7+.6*sin(w.y*2.1))),3.);
+  return smoke*(.085*a*a+.11*b*(.4+a))*smoothstep(1.2,.15,length(q*vec2(.9,.75)));
+}
 vec3 hueShift(vec3 c){
   vec3 k=normalize(vec3(1.));
   return max(vec3(0.),c*cos(hue)+cross(k,c)*sin(hue)+k*dot(k,c)*(1.-cos(hue)));
 }
 void main(){
   vec2 p=coord;
-  vec3 c=texture2D(sceneTex,p).rgb;
-  if(ascii>.5){
+  vec4 raw=texture2D(sceneTex,p);
+  vec3 c=raw.rgb;
+  float covered=0.;
+  if(weave>.5){
+    vec2 middle=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
+    // Alpha one half marks print, such as the message on a tag. It stays sharp.
+    bool print=raw.a>.36&&raw.a<.64;
+    covered=print?1.:smoothstep(.0,.5,raw.a);
+    if(weave<1.5&&ascii>.5&&!print){
+      vec2 st=(p*res+tileOrigin)/cell;
+      vec2 block=floor(st);
+      vec2 q=cell/res;
+      vec2 center=((block+.5)*cell-tileOrigin)/res;
+      middle=((block+.5)*cell-.5*frameSize)/frameSize.y;
+      vec4 s=.4*texture2D(sceneTex,center);
+      vec2 t=q*.28;
+      s+=.15*(texture2D(sceneTex,center+t)+texture2D(sceneTex,center-t)
+        +texture2D(sceneTex,center+vec2(t.x,-t.y))+texture2D(sceneTex,center+vec2(-t.x,t.y)));
+      vec3 east=texture2D(sceneTex,center+vec2(q.x,0.)).rgb,west=texture2D(sceneTex,center-vec2(q.x,0.)).rgb;
+      vec3 north=texture2D(sceneTex,center+vec2(0.,q.y)).rgb,south=texture2D(sceneTex,center-vec2(0.,q.y)).rgb;
+      vec2 slope=vec2(light(east)-light(west),light(north)-light(south));
+      vec3 tone=s.rgb+haze(middle)*(1.-covered);
+      float lum=light(tone);
+      // Outlines take the stroke that runs along them. Everything else spells
+      // the words, one row after another.
+      float index;
+      if(length(slope)>.13+.16*lum){
+        float a=mod(atan(slope.y,slope.x)+3.14159,3.14159);
+        index=a<.39||a>2.75?2.:a<1.18?1.:a<1.96?(slope.y>0.?3.:4.):0.;
+      }else index=${strokes.length}.+mod(block.x+floor(block.y)*7.,wordCount);
+      float ink=texture2D(words,vec2((index+fract(st.x))/(${strokes.length}.+wordCount),fract(st.y))).a;
+      vec3 deep=tone*.7;
+      vec3 bright=tone*1.42+.13*pow(max(lum,0.),.6)*mix(vec3(1.),tone/max(lum,.05),.62);
+      c=mix(deep,bright,ink*smoothstep(.004,.05,lum));
+    }else c+=haze(middle)*(1.-covered);
+  }else if(ascii>.5){
     vec2 st=(p*res+tileOrigin)/cell;
     vec2 block=floor(st);
     vec2 center=((block+.5)*cell-tileOrigin)/res;
@@ -133,7 +182,7 @@ void main(){
     c=min(dye,vec3(1.))*ink*coverage;
   }
   vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
-  vec3 color = c+aura*bloom*(1.-.49*ascii);
+  vec3 color = c+aura*bloom*(1.-.49*ascii)*(weave>1.5?.5:weave>.5?.62:1.);
   if(moon>0.){
     vec3 fog=texture2D(mist,p).rgb;
     float charge=dot(fog,vec3(.2,.4,.4));
@@ -144,9 +193,10 @@ void main(){
   float alpha = cutout>.5?smoothstep(.012,.25,max(color.r,max(color.g,color.b))):1.;
   float n=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   vec2 uv=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
-  vec3 bg=vec3(.018,.014,.031)+grain*(n-.5)*.014+vec3(.083,.021,.055)*exp(-dot(uv,uv)*6.);
+  vec3 warmth=weave>.5?smoke*.05+vec3(.004):vec3(.083,.021,.055);
+  vec3 bg=vec3(.018,.014,.031)*(weave>.5?.55:1.)+grain*(n-.5)*.014+warmth*exp(-dot(uv,uv)*6.);
   // A solid model hides the glow behind it. Added on top, it would tint it pink.
-  float hidden=solid*(1.-ascii)*texture2D(sceneTex,p).a;
+  float hidden=max(solid*(1.-ascii)*raw.a,covered);
   gl_FragColor=vec4(color+bg*(1.-cutout)*(1.-hidden),alpha);
 }`
 function stars() {
@@ -220,6 +270,8 @@ export class Stage {
   uniforms = {
     time: { value: 0 },
     pixels: { value: 1 },
+    // Device pixels per scene unit, for points with a fixed real size.
+    unit: { value: 1 },
     touch: { value: 0 },
     breeze: { value: 1 },
     density: { value: 1 },
@@ -249,6 +301,11 @@ export class Stage {
     moon: { value: 0 },
     cutout: { value: 0 },
     solid: { value: 0 },
+    weave: { value: 0 },
+    words: { value: null as T.Texture | null },
+    wordCount: { value: 1 },
+    smoke: { value: new T.Color(0, 0, 0) },
+    time: this.uniforms.time,
   }
   bloomPass = new T.ShaderMaterial({
     vertexShader: plane,
@@ -337,6 +394,33 @@ export class Stage {
     c.customText.value = Number(!!clean)
     this.lastFrame = ''
   }
+  private phrase = ''
+  private woven = ''
+  // Dress the frame as a keepsake: 1 weaves the phrase through the picture, 2
+  // keeps the scene's own letters, 0 returns to the garden.
+  dress(style: 0 | 1 | 2, phrase = '', smoke = 0) {
+    this.phrase = phrase
+    const c = this.composite
+    c.weave.value = style
+    // Keep the drifting stars behind paper and tags.
+    this.pollen.position.z = style ? -4 : 0
+    c.smoke.value.setRGB(((smoke >> 16) & 255) / 255, ((smoke >> 8) & 255) / 255, (smoke & 255) / 255, T.LinearSRGBColorSpace)
+    this.woven = ''
+    this.lastFrame = ''
+  }
+  // Redraw the small type whenever its size in device pixels changes, also
+  // for exports, so letters are never stretched.
+  private setType() {
+    const c = this.composite
+    if (c.weave.value !== 1 || !c.ascii.value) return
+    const text = this.letters || this.phrase
+    const key = text + '\n' + c.cell.value.x + '×' + c.cell.value.y
+    if (key === this.woven) return
+    this.woven = key
+    c.words.value?.dispose()
+    c.words.value = wordAtlas(text, c.cell.value.x, c.cell.value.y)
+    c.wordCount.value = text.length
+  }
   private lastFrame = ''
   invalidate() {
     this.lastFrame = ''
@@ -379,7 +463,9 @@ export class Stage {
       camera.projectionMatrix.elements[8] = -this.offsetX * 2
       camera.projectionMatrix.elements[9] = this.offsetY * 2
     }
+    this.setType()
     const size = c.frameSize.value.y / this.height
+    u.unit.value = size * this.zoom
     u.pixels.value = Math.max(1.25, Math.min(14, size * 0.0186 * Math.pow(this.zoom, 0.69)))
     this.pollen.rotation.z = u.time.value * 0.006
     this.pollen.position.y = 0.34 * Math.sin(u.time.value * 0.33)

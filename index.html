@@ -6,7 +6,7 @@
     <title>Calyx — A digital herbarium</title>
     <meta
       name="description"
-      content="Turn a garden of luminous 3D flowers in your hands. Explore ten flowers, a mixed bouquet and your own photographs in particles or ASCII."
+      content="Turn a garden of luminous 3D flowers in your hands. Send a wrapped bouquet with your words on its tag, or a love letter that turns into a flower, in particles or ASCII."
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" href="./calyx.svg" />
@@ -60,6 +60,9 @@
         <div class="counter"><b id="index">01</b> <span></span> <span id="total">11</span></div>
         <h1 id="name">Stargazer <br />Lily</h1>
         <div id="latin">Lilium orientalis</div>
+        <button id="write" class="caption-action" aria-expanded="false" aria-controls="writer" hidden>
+          <i data-icon="PenLine"></i><span>Write on the tag</span>
+        </button>
         <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
           <i data-icon="Moon"></i>Moonlight
         </button>
@@ -148,6 +151,22 @@
           <button id="defaults">Restore defaults</button>
         </section>
       </div>
+      <section id="writer" aria-labelledby="writer-title" hidden>
+        <div class="panelHead">
+          <span id="writer-title">Write on the tag</span
+          ><button id="writer-close" aria-label="Close writing panel"><i data-icon="X"></i></button>
+        </div>
+        <textarea id="writer-text" rows="3" dir="auto" autocomplete="off"></textarea>
+        <div class="writer-line">
+          <span id="writer-count"></span><button id="writer-done">Done</button>
+        </div>
+        <div id="writer-flowers" role="group" aria-label="Choose a flower"></div>
+        <div class="writer-actions">
+          <button id="writer-replay"><i data-icon="RotateCcw"></i>Replay</button>
+          <button id="writer-read"><i data-icon="BookOpen"></i><span>Read tag</span></button>
+          <button id="writer-link" class="primary"><i data-icon="Link"></i><span>Copy link</span></button>
+        </div>
+      </section>
       <footer>
         <div class="hint">
           <i data-icon="Move"></i>Drag to rotate<span></span><i data-icon="ScanSearch"></i
@@ -162,7 +181,10 @@
           <div id="words" dir="auto"></div>
           <div id="signature" dir="auto"></div>
         </div>
+        <p id="gift-text" class="sr-only" dir="auto"></p>
         <div class="gift-actions">
+          <button id="gift-play" class="primary" hidden><i data-icon="BookOpen"></i><span>Open letter</span></button>
+          <button id="gift-replay" class="secondary" hidden><i data-icon="RotateCcw"></i>Replay</button>
           <button id="gift-save" class="secondary"><i data-icon="BookmarkPlus"></i>Save gift</button>
           <button id="gift-exit" class="secondary">Explore Calyx<i data-icon="ArrowRight"></i></button>
         </div>

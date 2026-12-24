@@ -1,9 +1,11 @@
 import { type Layer, arrangementId, encodeLayers, decodeLayers } from './arrangement.ts'
 import { validateShape } from './design.ts'
+import { type Keepsake, keepsakeIds, validKeepsake } from './keepsake.ts'
 export type Note = { prefix?: string; to: string; message: string; from: string }
 export type Gift = {
   note: Note
   layers?: Layer[]
+  keepsake?: Keepsake
   shape?: number[]
   prompt?: string
   specimen: number
@@ -28,6 +30,11 @@ export function giftLink(gift: Gift, base: string) {
     if (gift.settings[key] !== undefined) params.set(key, gift.settings[key])
   if (gift.note.prefix !== undefined) params.set('prefix', gift.note.prefix)
   if (gift.layers) params.set('bouquet', encodeLayers(gift.layers))
+  if (gift.keepsake) {
+    params.set('flower', String(keepsakeIds[gift.keepsake.kind]))
+    params.set('bloom', gift.keepsake.flower)
+    params.set('words', gift.keepsake.text)
+  }
   if (gift.shape) params.set('shape', gift.shape.join(','))
   if (gift.prompt) params.set('design', gift.prompt)
   params.set('x', gift.rotation[0].toFixed(3))
@@ -42,7 +49,9 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   const specimen = Number(p.get('flower'))
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
   const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
-  if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers)) return
+  const kind = specimen === keepsakeIds.wrapped ? 'wrapped' : specimen === keepsakeIds.letter ? 'letter' : undefined
+  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '' })
+  if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers && !keepsake)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {
     const v = Number(p.get(key))
@@ -54,6 +63,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   }
   return {
     ...(layers ? { layers } : {}),
+    ...(keepsake ? { keepsake } : {}),
     specimen,
     settings,
     prompt,

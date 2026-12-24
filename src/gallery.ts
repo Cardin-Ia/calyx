@@ -2,6 +2,7 @@
 // be rendered at another resolution. No user data is sent to GitHub.
 export type Scene = {
   layers?: import('./arrangement').Layer[]
+  keepsake?: import('./keepsake').Keepsake
   shape?: number[]
   prompt?: string
   note?: import('./note').Note

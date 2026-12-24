@@ -1,0 +1,282 @@
+import { blooms, findBloom, mixed } from './blooms'
+import { emptyGeometry } from './assembly'
+import { type Act, type Keepsake, type Kind, keepsakeIds, longest, starters, tidy, validKeepsake } from './keepsake'
+import type { Stage } from './light'
+import { loadType } from './words'
+
+const el = (id: string) => document.getElementById(id)!
+const label = (id: string, text: string) => (el(id).querySelector('span')!.textContent = text)
+export const kindOf = (id: number) => (Object.keys(keepsakeIds) as Kind[]).find((k) => keepsakeIds[k] === id)
+export const flowerName = (id: string) => (id === mixed ? 'Mixed flowers' : (findBloom(id)?.name ?? ''))
+export const keepsakeTitle = (k: Keepsake) =>
+  k.kind === 'letter' ? 'Love letter' : k.flower === mixed ? 'Mixed bouquet' : flowerName(k.flower) + ' bouquet'
+
+type Host = {
+  stage: Stage
+  // Clear the garden for a keepsake with this number.
+  clear(id: number): void
+  resize(): void
+  status(text: string, ms?: number): void
+  paused(): boolean
+  play(): void
+  link(): string
+}
+type Tag = Act & { hit?(x: number, y: number): boolean; bloom?(): void }
+
+// Words written on a keepsake survive a reload of this tab, nothing more.
+const store = 'calyx-keepsakes'
+function drafts(): Record<Kind, Keepsake> {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(store) ?? '{}')
+    const read = (kind: Kind) => {
+      const k = validKeepsake(saved[kind])
+      return k?.kind === kind ? k : { ...starters[kind] }
+    }
+    return { wrapped: read('wrapped'), letter: read('letter') }
+  } catch {
+    return { wrapped: { ...starters.wrapped }, letter: { ...starters.letter } }
+  }
+}
+
+export function setupWriter(host: Host) {
+  const { stage } = host
+  const panel = el('writer')
+  const field = el('writer-text') as HTMLTextAreaElement
+  const mine = drafts()
+  let now: Keepsake | undefined
+  let act: Tag | undefined
+  // A letter someone received stays sealed until they open it.
+  let sealed = false
+  let received = false
+  let job = 0
+  const wide = () => innerWidth >= 1180 && innerHeight > 600
+  let shown: boolean | undefined
+
+  function keep() {
+    if (!now || received) return
+    mine[now.kind] = { ...now }
+    try {
+      sessionStorage.setItem(store, JSON.stringify(mine))
+    } catch {
+      /* Private windows may refuse storage. The words stay in memory. */
+    }
+  }
+  function toggle(open: boolean) {
+    panel.hidden = !open || !now || received
+    el('write').setAttribute('aria-expanded', String(!panel.hidden))
+    host.resize()
+  }
+  function labels() {
+    if (!now) return
+    const letter = now.kind === 'letter'
+    const reading = act?.reading()
+    const text = letter ? (reading ? 'Let it bloom' : 'Read letter') : reading ? 'Put tag back' : 'Read tag'
+    label('writer-read', text)
+    label('gift-play', sealed ? 'Open letter' : text)
+    el('gift-replay').hidden = !received || sealed
+    el('gift-play').hidden = !received
+  }
+  function count() {
+    if (!now) return
+    const left = longest[now.kind] - field.value.length
+    el('writer-count').textContent = left < longest[now.kind] / 4 ? left + ' left' : now.kind === 'letter' ? 'Your words become the petals' : 'Your words weave the bouquet'
+  }
+  const flowers = el('writer-flowers')
+  for (const id of [...blooms.map((b) => b.id), mixed]) {
+    const b = document.createElement('button')
+    b.dataset.flower = id
+    b.title = flowerName(id)
+    const img = document.createElement('img')
+    img.src = id === mixed ? './6.webp' : './blooms/' + id + '.webp'
+    img.alt = ''
+    img.loading = 'lazy'
+    b.append(img, id === mixed ? 'Mixed' : flowerName(id))
+    b.onclick = () => choose(id)
+    flowers.append(b)
+  }
+  function mark(smoothly = true) {
+    flowers.querySelectorAll('button').forEach((b) => {
+      const on = b.dataset.flower === now?.flower
+      b.hidden = b.dataset.flower === mixed && now?.kind === 'letter'
+      b.setAttribute('aria-pressed', String(on))
+      if (on && !panel.hidden) {
+        const left = b.offsetLeft - (flowers.clientWidth - b.clientWidth) / 2
+        const top = b.offsetTop - (flowers.clientHeight - b.clientHeight) / 2
+        flowers.scrollTo({ left, top, behavior: smoothly && !host.paused() ? 'smooth' : 'instant' })
+      }
+    })
+    if (now) el('latin').textContent = flowerName(now.flower)
+  }
+  async function build(k: Keepsake) {
+    const mineNow = ++job
+    const [make] = await Promise.all([
+      k.kind === 'wrapped' ? import('./wrapped').then((m) => m.wrappedBouquet) : import('./loveletter').then((m) => m.loveLetter),
+      import('./type-face.css'),
+    ])
+    await loadType()
+    // Another flower or scene may have been chosen while the type loaded.
+    if (mineNow !== job || now?.kind !== k.kind) return false
+    stage.replace(emptyGeometry())
+    act = make(now.flower, now.text, stage) as Tag
+    stage.cloud.add(act.group)
+    host.resize()
+    return true
+  }
+  async function open(k: Keepsake | undefined, kind: Kind, gift = false) {
+    const next = k ?? mine[kind]
+    host.clear(keepsakeIds[kind])
+    now = { ...next }
+    received = gift
+    sealed = gift && kind === 'letter'
+    const letter = kind === 'letter'
+    field.maxLength = longest[kind]
+    field.value = now.text
+    field.placeholder = letter ? 'Write whatever you like' : 'A few words for the tag'
+    field.rows = letter ? 5 : 3
+    field.setAttribute('aria-label', letter ? 'Letter' : 'Tag message')
+    el('writer-title').textContent = letter ? 'Your letter' : 'Your tag'
+    label('write', letter ? 'Write the letter' : 'Write on the tag')
+    el('write').hidden = false
+    el('gift-text').textContent = gift ? now.text : ''
+    count()
+    toggle(shown ?? wide())
+    mark(false)
+    labels()
+    try {
+      if (!(await build(now))) return false
+    } catch (error) {
+      console.warn(error)
+      if (now) host.status('Could not open this. Check your connection and reload Calyx.', 6000)
+      return false
+    }
+    if (host.paused() && !sealed) act!.settle()
+    labels()
+    return true
+  }
+  function close() {
+    job++
+    act = undefined
+    if (!now) return
+    now = undefined
+    sealed = received = false
+    panel.hidden = true
+    el('write').hidden = true
+    el('gift-text').textContent = ''
+    el('gift-play').hidden = el('gift-replay').hidden = true
+    stage.dress(0)
+  }
+  async function choose(flower: string) {
+    if (!now) return
+    const again = flower === now.flower
+    now.flower = flower
+    mark()
+    keep()
+    if (!again && !(await build(now).catch(() => false))) return
+    if (!act) return
+    if (host.paused()) act.settle()
+    // A letter turns straight into the new flower. A bouquet is tied afresh.
+    else if (act.bloom) act.bloom()
+    else act.replay()
+    labels()
+    stage.invalidate()
+  }
+  function read(on: boolean) {
+    if (!act) return
+    act.read(on, host.paused())
+    labels()
+    stage.invalidate()
+  }
+  function replay() {
+    if (!act) return
+    if (host.paused()) host.play()
+    act.replay()
+    labels()
+  }
+  // Break the seal. Without motion, the open page is shown at once.
+  function unseal() {
+    if (!sealed) return
+    sealed = false
+    if (host.paused()) read(true)
+    labels()
+  }
+  let waiting = 0
+  field.oninput = () => {
+    if (!now) return
+    now.text = tidy(field.value, longest[now.kind])
+    count()
+    cancelAnimationFrame(waiting)
+    waiting = requestAnimationFrame(() => {
+      if (!now || !act) return
+      act.write(now.text)
+      if (!act.reading()) read(true)
+      stage.invalidate()
+      keep()
+    })
+  }
+  field.onfocus = () => {
+    panel.classList.add('typing')
+    read(true)
+    host.resize()
+  }
+  field.onblur = () => {
+    panel.classList.remove('typing')
+    if (act?.reading()) read(false)
+    host.resize()
+  }
+  field.onkeydown = (e) => {
+    if (e.key === 'Escape') field.blur()
+  }
+  el('writer-done').onclick = () => field.blur()
+  el('write').onclick = () => toggle((shown = !!panel.hidden))
+  el('writer-close').onclick = () => toggle((shown = false))
+  el('writer-replay').onclick = el('gift-replay').onclick = replay
+  el('writer-read').onclick = () => read(!act?.reading())
+  el('gift-play').onclick = () => (sealed ? unseal() : read(!act?.reading()))
+  el('writer-link').onclick = async () => {
+    const url = host.link()
+    if (navigator.maxTouchPoints && navigator.share) {
+      try {
+        await navigator.share({ title: now?.kind === 'letter' ? 'A letter for you' : 'A bouquet for you', url })
+        return
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      host.status('Link copied. Anyone with it can read your words.', 4200)
+    } catch {
+      prompt('Copy this link', url)
+    }
+  }
+  // Keep the sheet above an on-screen keyboard.
+  const view = window.visualViewport
+  view?.addEventListener('resize', () => {
+    const covered = Math.max(0, innerHeight - view.height * view.scale)
+    panel.style.setProperty('--keyboard', (covered > 90 && document.activeElement === field ? covered : 0) + 'px')
+    if (now) host.resize()
+  })
+  return {
+    open,
+    close,
+    current: () => (now ? { ...now } : undefined),
+    // The panel's place on screen while it is open.
+    box: () => (now && !panel.hidden ? panel.getBoundingClientRect() : undefined),
+    tick(seconds: number) {
+      if (act && !(sealed && act.time() > 0.75)) act.tick(seconds)
+    },
+    sway: () => act?.sway() ?? 1,
+    // A tap opens a sealed letter, or lifts and lowers the tag.
+    tap(x: number, y: number) {
+      if (sealed) unseal()
+      else if (act?.reading()) read(false)
+      else if (act?.hit?.(x, y)) read(true)
+    },
+    settle() {
+      sealed = false
+      act?.read(false, true)
+      act?.settle()
+      labels()
+    },
+  }
+}

@@ -15,10 +15,13 @@ import type { Sculpture } from './models'
 import { compileRecipe, layersToRecipe, mergeRecipe, type Recipe } from './recipe'
 import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
+import { setupWriter, kindOf, keepsakeTitle } from './writer'
+import { keepsakeIds, validKeepsake, type Keepsake, type Kind } from './keepsake'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
 import { giftLink, parseGift, greeting, drawCard, type Note, type Gift } from './note'
 import { capture, exportPNG, download, thumbnail } from './export'
 import './style.css'
+import './writer.css'
 import {
   createElement,
   Trash2,
@@ -57,6 +60,9 @@ import {
   RotateCw,
   Rotate3d,
   Box,
+  PenLine,
+  BookOpen,
+  Link,
 } from 'lucide'
 import { Quaternion, Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
@@ -105,6 +111,9 @@ const icons = {
   RotateCw,
   Rotate3d,
   Box,
+  PenLine,
+  BookOpen,
+  Link,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -147,6 +156,18 @@ const buttons = order.map((i) => {
   nav.appendChild(b)
   return b
 })
+// Two keepsakes stand before the garden. They are not specimens, so they have
+// their own buttons and numbers.
+const keepsakeButtons = (['letter', 'wrapped'] as Kind[]).map((kind) => {
+  const b = document.createElement('button')
+  b.className = 'keepsake'
+  b.innerHTML = '<img alt="" src="./' + kind + '.webp">' + (kind === 'letter' ? 'Love letter' : 'Wrapped')
+  b.setAttribute('aria-pressed', 'false')
+  b.onclick = () => show(keepsakeIds[kind])
+  nav.prepend(b)
+  return { b, id: keepsakeIds[kind] }
+})
+const circle = [...keepsakeButtons.map((k) => k.id).reverse(), ...order]
 let notice = 0
 function status(text: string, ms = 2400) {
   clearTimeout(notice)
@@ -160,6 +181,9 @@ if (!canvas.getContext('webgl2', { alpha: true, powerPreference: 'high-performan
 }
 const stage = new Stage(canvas, grow(0))
 const { uniforms: u, composite: c, cloud } = stage
+// The style used before a keepsake opened, which brings its own.
+let modeBefore: boolean | undefined
+let writer: ReturnType<typeof setupWriter> | undefined
 let touring = false
 let tourTime = 0
 let index = 0,
@@ -203,6 +227,23 @@ function resize() {
       Math.max((8.3 * h) / Math.max(100, lower - upper), (8.1 * h) / (sideways ? w * 0.45 : w)) *
       (index === 2 ? 1.11 : 1)
   }
+  const kept = writer?.current()
+  if (kept && gift.hidden && !clean) {
+    const box = writer!.box()
+    if (mobile) {
+      const caption = el('name').parentElement!
+      const upper = caption.offsetTop + caption.offsetHeight + 6
+      const lower = box ? box.top - 6 : h - 222
+      dx = 0
+      dy = (upper + lower - h) / (2 * h)
+      size = Math.max(((kept.kind === 'letter' ? 6.2 : 7.2) * h) / w, (8.05 * h) / Math.max(120, lower - upper))
+    } else if (box) {
+      // Center the scene between the title and the writing panel.
+      const left = Math.min(w * 0.25, 330)
+      dx = (left + box.left - w) / (2 * w)
+      size = Math.max(size, (7 * h) / Math.max(200, box.left - left))
+    }
+  }
   if (clean) {
     dx = dy = 0
     size = (index === 2 ? 10 : 8.9) * Math.max(1, h / w)
@@ -238,6 +279,9 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   }
   tourTime = 0
   fillNote()
+  writer?.close()
+  if (modeBefore !== undefined) mode(modeBefore)
+  modeBefore = undefined
   activePhoto = undefined
   activeCutout = undefined
   activeMade = undefined
@@ -250,7 +294,8 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   el('trackers').hidden = true
   el('rearrange').hidden = id !== arrangementId
   el('revise').hidden = !prompt
-  const custom = !!model && !prompt && id !== arrangementId
+  const kept = kindOf(id)
+  const custom = !!model && !prompt && id !== arrangementId && !kept
   moonlight(false)
   el('moonlight').hidden = id !== 10
   el('refine').hidden = !custom
@@ -263,28 +308,30 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   cloud.scale.z = 1
   el('depth-row').hidden = !custom
   el('index').textContent = model ? '✧' : pad(order.indexOf(id) + 1)
-  el('total').textContent = model ? '3D' : pad(buttons.length)
+  el('total').textContent = kept ? 'Gift' : model ? '3D' : pad(buttons.length)
   const [, name, latin] = exhibits[id] ?? ['', 'Your image', 'Sculpted from light']
-  if (id === arrangementId) {
+  if (kept) el('name').innerHTML = kept === 'letter' ? 'Love <br>Letter' : 'Wrapped <br>Bouquet'
+  else if (id === arrangementId) {
     el('name').innerHTML = 'My <br>Bouquet'
     el('latin').hidden = true
   } else if (prompt) el('name').textContent = designName(prompt, shape)
   else el('name').innerHTML = name.replace(' ', ' <br>')
   el('latin').textContent = latin
   buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(id === order[i])))
-  buttons[order.indexOf(id)]?.scrollIntoView({
+  keepsakeButtons.forEach((k) => k.b.setAttribute('aria-pressed', String(id === k.id)))
+  ;(keepsakeButtons.find((k) => k.id === id)?.b ?? buttons[order.indexOf(id)])?.scrollIntoView({
     behavior: media.matches ? 'instant' : 'smooth',
     inline: 'center',
     block: 'nearest',
   })
   reset()
   resize()
-  transition = paused ? 1 : 0
+  transition = paused || kept ? 1 : 0
 }
 function next(step: number) {
-  const current = order.indexOf(index)
-  const from = current < 0 && step < 0 ? 0 : current
-  select(order[(from + step + order.length) % order.length])
+  const current = circle.indexOf(index)
+  const from = current >= 0 ? current : circle.indexOf(order[0]) - (step > 0 ? step : 0)
+  show(circle[(from + step + circle.length) % circle.length])
 }
 function tour(enabled: boolean) {
   touring = enabled
@@ -345,6 +392,12 @@ function letterSize() {
   const level = Number(input('glyph').value)
   const narrow = canvas.clientWidth <= 760
   const ratio = canvas.width / canvas.clientWidth
+  if (c.weave.value) {
+    // Woven words read best small. Letters keep their size on any screen.
+    const cell = Math.max(5, Math.round([0, 0.72, 0.86, 1, 1.4, 1.9][level] * ratio * (narrow ? 2.25 : 3.4)))
+    c.cell.value.set(cell, Math.round(cell * 1.48))
+    return
+  }
   const width =
     level === 1 ? 4 : Math.max(6, Math.round([0, 0, 4.8, 7.6, 10, 13][level] * ratio * (narrow ? 0.83 : 1)))
   c.cell.value.set(width, Math.round(width * 1.48))
@@ -428,6 +481,31 @@ el('remix').onclick = () => {
 void sound(true)
 input('volume').oninput = () => music.setVolume(+input('volume').value)
 
+// Opens a keepsake with the visitor's own words, or a given one.
+const openKeepsake = (kind: Kind, k?: Keepsake, gift = false) => writer!.open(k, kind, gift)
+writer = setupWriter({
+  stage,
+  clear(id) {
+    // Leaving one keepsake for another keeps the style from before the first.
+    const before = modeBefore ?? !!c.ascii.value
+    select(id, emptyGeometry())
+    modeBefore = before
+    mode(true)
+  },
+  resize,
+  status,
+  paused: () => paused,
+  play: () => pause(false),
+  link: () =>
+    giftLink({ ...view(), rotation: [0, 0], zoom: 1, note: { prefix: '', to: '', message: '', from: '' } }, location.href),
+})
+function show(id: number) {
+  const kind = kindOf(id)
+  if (!kind) select(id)
+  else if (index === id) (reset(), el('writer-replay').click())
+  else void openKeepsake(kind)
+}
+
 const savePanel = el('save-panel') as HTMLDialogElement
 const library = el('library') as HTMLDialogElement
 const rangeIds = ['density', 'grain', 'drift', 'force', 'glow', 'hue', 'speed', 'depth', 'glyph', 'letters']
@@ -451,7 +529,10 @@ resolution.onchange = clearExport
 savePanel.onclose = clearExport
 el('save').onclick = () => {
   if (saving) return
-  defaultName = layers
+  const kept = writer!.current()
+  defaultName = kept
+    ? keepsakeTitle(kept)
+    : layers
     ? 'My Bouquet'
     : promptText
       ? designName(promptText, neuralShape)
@@ -482,6 +563,7 @@ el('original').onclick = () => {
 function view(): Omit<Gift, 'note'> {
   return {
     layers,
+    keepsake: writer!.current(),
     shape: neuralShape,
     prompt: promptText,
     moonlight: stage.moonlight,
@@ -718,7 +800,10 @@ async function reopen(scene: Scene) {
     // Legacy specimen 11 was the glowing variant. A photo takes priority
     // over numeric IDs because the collection has changed size over time.
     const legacyGlow = !scene.photo && scene.specimen === 11
-    if (scene.made) {
+    const kept = validKeepsake(scene.keepsake)
+    if (kept) {
+      if (!(await openKeepsake(kept.kind, kept, !!scene.note))) return
+    } else if (scene.made) {
       if (!(await showModel(scene.made, () => library.open))) return
     } else if (scene.layers) {
       if (!(await showAssembly(scene.layers, () => library.open))) return
@@ -996,7 +1081,7 @@ canvas.onpointerup =
     }
 canvas.onpointerleave = () => (tracking = false)
 document.onkeydown = (e) => {
-  if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement) return
+  if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
   if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     cleanView(!clean)
     return
@@ -1049,11 +1134,12 @@ function frame(now: number) {
   if (!paused) {
     const step = (dt * Number(input('speed').value)) / 100
     u.time.value += step
+    writer!.tick(step)
     if (!touching) {
       elapsed += step
       if (fullRotation) auto += step * 0.38
       else {
-        const angle = Math.sin(elapsed * 0.41) * 0.46
+        const angle = Math.sin(elapsed * 0.41) * 0.46 * writer!.sway()
         auto += Math.atan2(Math.sin(angle - auto), Math.cos(angle - auto)) * ease * 0.21
       }
     }
@@ -1079,13 +1165,16 @@ function cleanView(enabled: boolean) {
 el('clean').onclick = el('gift-clean').onclick = () => cleanView(true)
 let tap: Vector2 | undefined
 canvas.addEventListener('pointerdown', (e) => {
-  tap = clean && pointers.size === 1 ? new Vector2(e.clientX, e.clientY) : undefined
+  tap = (clean || writer!.current()) && pointers.size === 1 ? new Vector2(e.clientX, e.clientY) : undefined
 })
 canvas.addEventListener('pointermove', (e) => {
   if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 7) tap = undefined
 })
 canvas.addEventListener('pointerup', (e) => {
-  if (tap && clean && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) cleanView(false)
+  if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) {
+    if (clean) cleanView(false)
+    else writer!.tap((2 * e.clientX) / canvas.clientWidth - 1, 1 - (2 * e.clientY) / canvas.clientHeight)
+  }
   tap = undefined
 })
 const designer = el('designer') as HTMLDialogElement
@@ -1713,9 +1802,12 @@ el('send').onclick = () => {
   transition = 1
   u.scatter.value = u.touch.value = 0
   stage.zoom = zoom
+  writer!.settle()
   el('copy-link').hidden = hasPhoto()
   el('privacy').textContent = hasPhoto()
     ? 'Your photo stays on this device. Save the card as a PNG to send it.'
+    : writer!.current()
+      ? 'Anyone with the link can read your note and the words you wrote.'
     : layers
       ? 'Anyone with the link can read your note, cards and flower descriptions.'
       : promptText
@@ -1808,6 +1900,7 @@ function displayGift(note: Note, saved: boolean) {
   el('gift-save').hidden = saved
   el('gift-exit').firstChild!.textContent = saved ? 'Edit & share' : 'Explore Calyx'
   gift.hidden = false
+  el('letter').hidden = !(greeting(note) || note.message || note.from)
   el('letter').scrollTop = 0
   resize()
 }
@@ -1817,7 +1910,16 @@ el('gift-exit').onclick = () => {
   currentNote = undefined
   if (location.hash.startsWith('#gift=')) history.replaceState(null, '', location.pathname + location.search)
   resize()
-  if (edit) el('send').click()
+  // The visitor may now write on it themselves.
+  const kept = writer!.current()
+  const draft = readNote()
+  if (kept)
+    void openKeepsake(kept.kind, kept).then(() => {
+      if (!edit) return
+      fillNote(draft)
+      el('send').click()
+    })
+  else if (edit) el('send').click()
   else fillNote()
 }
 async function keepNote(received: boolean) {
@@ -1874,6 +1976,9 @@ async function openLink() {
       status('Could not open this bouquet.')
       return
     }
+  } else if (link.keepsake) {
+    const hash = location.hash
+    if (!(await openKeepsake(link.keepsake.kind, link.keepsake, true)) || hash !== location.hash) return
   } else
     select(
       link.specimen,
