@@ -3,13 +3,17 @@
 export type Backdrop = {
   id: string
   name: string
-  // 0 the original night, 1 a wash of color, 2 northern lights, 3 snow, 4 Christmas
+  // 0 the original night, 1 a wash of color, 2 northern lights, 3 snow, 4 Christmas,
+  // 5 a meadow at sunrise, 6 rain on a window, 7 cherry trees at dusk
   kind: number
   // Top, glow and bottom.
   colors: [number, number, number]
 }
 export const backdrops: Backdrop[] = [
   { id: 'midnight', name: 'Midnight', kind: 0, colors: [0x05040a, 0x1c0a16, 0x05040a] },
+  { id: 'meadow', name: 'Sunrise meadow', kind: 5, colors: [0x2a2350, 0xe58a5c, 0x16301f] },
+  { id: 'rain', name: 'Rain on glass', kind: 6, colors: [0x0a121d, 0x2c4a63, 0x121a26] },
+  { id: 'evening', name: 'Cherry evening', kind: 7, colors: [0x1a1338, 0xa8496f, 0x1c1026] },
   { id: 'winter', name: 'Winter wonderland', kind: 3, colors: [0x071127, 0x3b6190, 0x8fb0d4] },
   { id: 'christmas', name: 'Christmas', kind: 4, colors: [0x0b1712, 0x5a1420, 0x16301f] },
   { id: 'aurora', name: 'Northern lights', kind: 2, colors: [0x040b18, 0x1fae86, 0x0a1526] },
@@ -89,6 +93,58 @@ vec3 lamps(vec2 q,float cells,float seed){
   float disc=smoothstep(s,s*.86,d)*(.55+.45*smoothstep(s*.5,s,d));
   return col*disc*(.6+.4*sin(time*(.5+k)+r*30.));
 }
+// The street outside a wet window, seen soft.
+vec3 street(vec2 q){
+  float y=q.y+.5;
+  vec3 c=mix(low,top,smoothstep(0.,1.,y))+glow*(.5*exp(-pow((y-.42)*3.4,2.)))*(.7+.5*cloudy(q*1.8));
+  vec3 l=lamps(q*vec2(1.,.92)+vec2(.13,.07),4.6,2.)*.34+lamps(q+vec2(.41,.23),7.4,31.)*.26+lamps(q*1.02+vec2(.77,.5),11.,57.)*.17;
+  return c+l*vec3(1.,.8,.72)*smoothstep(.98,.55,y)*smoothstep(-.02,.2,y);
+}
+// Beads of water: the slope of the surface in xy, how much of it there is in z.
+vec3 beads(vec2 q,float cells,float seed){
+  q*=cells;vec2 id=floor(q),f=fract(q)-.5;
+  float r=h2(id+seed);if(r>.7)return vec3(0.);
+  vec2 d=f-(vec2(h2(id+seed+3.),h2(id+seed+7.))-.5)*.55;d.x*=1.12;
+  float s=.09+.17*h2(id+seed+11.);
+  float life=fract(time*.035*(.5+r)+r*9.);
+  float on=smoothstep(s,s*.72,length(d))*smoothstep(0.,.08,life)*smoothstep(1.,.86,life);
+  return vec3(d/s*on,on);
+}
+// Drops that run down and leave a trail of small ones.
+vec3 runs(vec2 q,float cols,float seed){
+  float x=q.x*cols,id=floor(x);
+  float r=h1(id+seed);
+  float fx=fract(x)-.5-.22*(r-.5)-.1*sin(q.y*9.+r*40.)*sin(q.y*3.7+r*11.);
+  float t=time*(.05+.07*r)+r*7.;
+  float cyc=floor(t),k=fract(t);
+  if(h1(id*3.1+cyc+seed)>.6)return vec3(0.);
+  // It hesitates on the way.
+  float at=.62-1.28*(k+.05*sin(k*19.+r*30.));
+  vec2 d=vec2(fx/cols,q.y-at);
+  float s=.3/cols;
+  vec2 e=d*vec2(1.,d.y>0.?.62:1.);
+  float head=smoothstep(s,s*.7,length(e));
+  float behind=smoothstep(0.,.02,d.y)*smoothstep(.55,.0,d.y);
+  float cell=q.y*cols*2.2,ci=floor(cell);
+  vec2 g=vec2(fx,(fract(cell)-.5)/2.2);
+  float ts=.05+.09*h1(ci+id*7.);
+  float trail=smoothstep(ts,ts*.6,length(g))*behind;
+  return vec3(e/s*head+vec2(g/ts*trail),max(head,trail))+vec3(0.,0.,.18*behind*smoothstep(.16,.05,abs(fx)));
+}
+// Five notched petals inside a circle of radius 1. x is cover, y the center.
+vec2 blossom(vec2 q,float turn){
+  float a=atan(q.y,q.x)+turn,r=length(q);
+  float k=abs(fract(a*.79577)-.5);
+  float edge=.62+.38*cos((k-.02)*3.1)-.14*smoothstep(.07,.0,k)*1.;
+  float cover=smoothstep(edge,edge-.14,r);
+  return vec2(cover*(1.-.34*smoothstep(.36,.5,k)),smoothstep(.3,.12,r));
+}
+// Distance to a branch that sags from a to b, and how far along it.
+vec2 bough(vec2 p,vec2 a,vec2 b,float sag){
+  vec2 ab=b-a;float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
+  vec2 on=a+ab*t+vec2(0.,sag*4.*t*(1.-t)+.012*sin(t*23.+a.x*9.));
+  return vec2(length(p-on),t);
+}
 void main(){
   vec2 uv=(coord*res+tileOrigin-.5*frameSize)/frameSize.y;
   float half_=.5*frameSize.x/frameSize.y;
@@ -153,7 +209,7 @@ void main(){
     float far=flakes(uv,30.,.028,.13,1.)*.45+flakes(uv,19.,.042,.13,2.)*.6+flakes(uv,12.,.06,.11,3.)*.75;
     c+=vec3(.86,.92,1.)*far*.6;
     near=flakes(uv,8.,.085,.085,4.)*.8+flakes(uv,4.6,.12,.075,5.)*.55;
-  }else{
+  }else if(kind<4.5){
     // Christmas: lamps out of focus, lit trees on both sides, a string of
     // colored bulbs and a little snow.
     c=mix(low*.8,top,smoothstep(.05,.9,y));
@@ -216,6 +272,129 @@ void main(){
     float far=flakes(uv,24.,.026,.12,1.)*.4+flakes(uv,14.,.045,.11,3.)*.55;
     c+=vec3(1.,.95,.9)*far*.5;
     near=flakes(uv,7.,.08,.075,4.)*.6;
+  }else if(kind<5.5){
+    // A meadow at sunrise: mist between the hills and light in the grass.
+    float sx=min(half_*.5,.42);
+    vec2 sun=uv-vec2(sx,-.085);
+    float d=length(sun);
+    c=mix(glow*.86,vec3(.42,.2,.36),smoothstep(.36,.62,y));
+    c=mix(c,top*.78,smoothstep(.5,1.,y));
+    float streak=smoothstep(.45,.8,cloudy(uv*vec2(1.3,6.)+vec2(.01*time,2.)));
+    c+=vec3(.5,.24,.2)*streak*smoothstep(.42,.6,y)*smoothstep(1.02,.7,y)*(.25+.6*exp(-d*2.));
+    c+=vec3(1.,.62,.32)*(.55*exp(-d*5.5)+.22*exp(-d*1.9))+vec3(1.,.86,.62)*smoothstep(.052,.047,d)*.9;
+    for(int i=0;i<4;i++){
+      float k=float(i);
+      float line=.43-.062*k+(.075-.01*k)*(ridge(uv.x*(.8+.22*k),k*7.+3.)-.42);
+      vec3 hill=mix(vec3(.45,.25,.3),vec3(.07,.13,.1),k/3.);
+      // A soft edge of trees on the farther hills.
+      line+=(.005+.004*k)*n1(uv.x*(90.-14.*k)+k*50.)*step(k,2.5);
+      float under=max(0.,line-y);
+      hill+=vec3(.85,.46,.28)*exp(-under*(26.+8.*k))*(.34-.06*k)*exp(-abs(uv.x-sx)*1.6);
+      hill+=vec3(.62,.36,.33)*smoothstep(.0,.07,under)*(.2-.055*k)*(.6+.6*cloudy(vec2(uv.x*2.+.014*time*(k+1.),y*9.+k)));
+      c=mix(c,hill,smoothstep(.0025,-.0025,y-line));
+    }
+    // Three rows of grass, taller toward the front, with small flowers in it.
+    for(int j=0;j<3;j++){
+      float k=float(j),w=.0062+.0042*k;
+      float base=.215-.085*k;
+      vec3 row=vec3(0.);float cover=0.;
+      for(int s=-2;s<=2;s++){
+        float id=floor(uv.x/w)+float(s),r=h1(id+k*77.);
+        float tall=(.05+.035*k)*(.45+.75*r);
+        float up=clamp((y-base+.02)/tall,0.,1.);
+        float lean=(h1(id*3.+k)-.5)*.05*(1.+k*.5)+.006*sin(time*.9+id*.13+k)*(1.+k);
+        float x=(id+.5)*w+lean*up*up;
+        float in_=smoothstep(w*.55*(1.-up)+.0006,0.,abs(uv.x-x))*step(y,base-.02+tall);
+        vec3 tone=mix(vec3(.02,.05,.03),mix(vec3(.12,.2,.08),vec3(.62,.44,.2),exp(-abs(uv.x-sx)*2.)),up*(.45+.55*r));
+        if(in_>cover){cover=in_;row=tone;}
+        if(r>.86-.03*k){
+          vec2 b=vec2(uv.x,y)-vec2(x+lean*.1,base-.02+tall);
+          float q=smoothstep(.0052+.002*k,.002,length(b));
+          vec3 petal=r<.92?vec3(1.,.72,.78):r<.965?vec3(1.,.9,.72):vec3(.78,.66,1.);
+          if(q>cover*.4){row=mix(row,petal*(.5+.12*k),q);cover=max(cover,q);}
+        }
+      }
+      float ground=smoothstep(.004,-.012,y-base+.004*n1(uv.x*60.));
+      c=mix(c,vec3(.018,.042,.026)*(1.3-.25*k),ground);
+      c=mix(c,row,cover);
+    }
+    // Seeds adrift in the light.
+    vec2 m=uv*13.+vec2(-.12*time,.1*sin(time*.3)+.05*time);
+    vec2 mi=floor(m);float mr=h2(mi+5.);
+    c+=vec3(1.,.8,.52)*step(mr,.16)*smoothstep(.06,.0,length(fract(m)-.5-.3*vec2(sin(time*.5+mr*60.),cos(time*.4+mr*90.))))*.6;
+    c*=mix(.42,1.,smoothstep(-.02,.24,y));
+  }else if(kind<6.5){
+    // Rain on a window at night. Every drop holds the street upside down.
+    vec3 w=beads(uv+3.,17.,1.)*.9+beads(uv*1.02+7.,31.,40.)*.75;
+    vec3 a=runs(uv,9.,3.),b=runs(uv+vec2(.37,.1),14.,60.);
+    vec3 r=a.z>b.z?a:b;
+    if(r.z>.3)w=r;
+    vec2 n=clamp(w.xy,-1.,1.);
+    float wet=clamp(w.z,0.,1.);
+    // The glass is misted. Drops wipe it clear.
+    vec3 mist=street(uv)*.62+vec3(.045,.06,.078);
+    vec3 clear_=street(uv-n*.34);
+    c=mix(mist,clear_*1.12,wet);
+    c+=vec3(.7,.82,.95)*wet*(.42*pow(max(0.,dot(n,normalize(vec2(-.5,.8)))),5.)-.16*pow(max(0.,-n.y),2.));
+    c*=mix(.55,1.,smoothstep(-.02,.2,y));
+  }else{
+    // Cherry trees at dusk: a low moon, boughs in flower and loose petals.
+    c=mix(low,glow*.8,smoothstep(0.,.42,y));
+    c=mix(c,top,smoothstep(.36,1.,y));
+    vec2 moon=uv-vec2(min(half_*.52,.46),.2);
+    float d=length(moon);
+    c+=vec3(1.,.76,.66)*(.2*exp(-d*5.)+.1*exp(-d*2.))+vec3(1.,.9,.8)*.74*smoothstep(.062,.058,d)*(.86+.14*n2(moon*55.));
+    c=mix(c,c+vec3(.13,.06,.09),smoothstep(.42,.74,cloudy(uv*vec2(1.4,4.6)+vec2(.01*time,1.)))*smoothstep(.25,.6,y));
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      float line=.3-.07*k+(.09-.012*k)*(ridge(uv.x*(.9+.2*k),k*5.+8.)-.4);
+      // Orchards in flower along each ridge.
+      float puff=.011*(1.+k*.6)*(smoothstep(.25,.8,n1(uv.x*(26.-5.*k)+k*20.))*.7+.5*n1(uv.x*(70.-12.*k))+.22*n1(uv.x*210.));
+      float under=max(0.,line+puff-y);
+      vec3 tree=mix(vec3(.44,.21,.33),vec3(.3,.12,.2),k/2.)*(.6+.55*n2(vec2(uv.x*150.,y*170.))+.4*n2(vec2(uv.x*60.,y*70.)));
+      vec3 land=mix(vec3(.17,.09,.18),vec3(.05,.03,.07),k/2.);
+      c=mix(c,mix(tree,land,smoothstep(-.004,.03,line-y+.012*n1(uv.x*30.))),smoothstep(.002,-.002,y-line-puff));
+      c+=vec3(.4,.18,.24)*exp(-under*38.)*(.12-.03*k)*step(y,line+puff);
+    }
+    // Boughs reach in from the upper corners.
+    // The left side, where the name stands, only has them along the top.
+    for(int i=0;i<5;i++){
+      float k=float(i),side=k<1.5?-1.:1.,j=side<0.?k*.32:k-2.;
+      vec2 from=vec2(side*(half_+.05),.42-.13*j);
+      vec2 to=vec2(side*(half_*(.42+.17*j)),.51-.2*j);
+      vec2 sway_=vec2(0.,.004*sin(time*.6+k*2.));
+      vec2 q=bough(uv+sway_,from,to,.035-.05*mod(k,2.));
+      c=mix(c,vec3(.075,.035,.05),smoothstep(.0085*(1.15-q.y),.0055*(1.1-q.y),q.x));
+      if(q.x>.09)continue;
+      for(int l=0;l<3;l++){
+        float cells=l==0?33.:l==1?27.:21.,turn=.45+1.07*float(l)+.6*k;
+        // Each layer lies on a turned grid, so no rows show.
+        mat2 lay=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
+        vec2 g=lay*(uv+sway_)*cells+k*3.7+float(l)*9.3,id=floor(g);
+        float r=h2(id+k);
+        vec2 mid=((id+.5+.22*(vec2(h2(id+2.),h2(id+4.))-.5)-k*3.7-float(l)*9.3)/cells)*lay-sway_;
+        float reach=bough(mid+sway_,from,to,.035-.05*mod(k,2.)).x;
+        if(reach>.056*(.25+.95*h2(id+9.))||r<.3)continue;
+        vec2 f=blossom((uv-mid)*cells/(.3+.09*r),r*6.);
+        vec3 pet=mix(vec3(.72,.33,.48),vec3(1.,.76,.83),.2+.8*r)*(l==0?.55:l==1?.74:.92)*(side<0.?.42:1.);
+        pet=mix(pet,vec3(.72,.16,.34),f.y*.75);
+        c=mix(c,pet,min(1.,f.x*1.1));
+      }
+    }
+    // Petals on the wind.
+    for(int i=0;i<3;i++){
+      float k=float(i),cells=6.+4.*k;
+      vec2 q=uv+vec2(-.035*time-.03*sin(time*.4+k),(.045+.012*k)*time);
+      q*=cells;vec2 id=floor(q);float r=h2(id+k*19.);
+      if(r>.34)continue;
+      float a=time*(.5+r*2.)+r*50.;
+      vec2 e=fract(q)-.5-.24*vec2(sin(a*.7),cos(a*.5));
+      e=mat2(cos(a),-sin(a),sin(a),cos(a))*e;
+      e.y/=.35+.65*abs(sin(a*.8));
+      float s=.1+.05*r*3.;
+      c=mix(c,vec3(1.,.66,.76)*(.86-.16*k),smoothstep(s,s*.6,length(e*vec2(1.,1.7)))*.85);
+    }
+    c*=mix(.5,1.,smoothstep(-.02,.2,y));
   }
   gl_FragColor=vec4(c,near);
 }`

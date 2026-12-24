@@ -28,6 +28,12 @@ import './type-face.css'
 import './places.css'
 import { loadType } from './words'
 import { looks, lookOf, type Look } from './light'
+import './extras.css'
+import { facts } from './facts'
+import { setupBrowser } from './browser'
+import { setupTilt } from './tilt'
+import { drawCode } from './qr'
+import { canFilm, film } from './video'
 import { backdrops, cssOf, validPlace, type Place } from './backdrops'
 import {
   createElement,
@@ -72,6 +78,10 @@ import {
   PenLine,
   BookOpen,
   Link,
+  LayoutGrid,
+  QrCode,
+  Shuffle,
+  Video,
 } from 'lucide'
 import { Quaternion, Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, type Group } from 'three'
 import { recognize } from './reference'
@@ -125,6 +135,10 @@ const icons = {
   PenLine,
   BookOpen,
   Link,
+  LayoutGrid,
+  QrCode,
+  Shuffle,
+  Video,
 }
 const el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -161,6 +175,7 @@ const buttons = order.map((i) => {
   b.innerHTML = '<img alt="" src="./' + i + '.webp">' + title
   b.onclick = () => select(i)
   if (i === 10) b.className = 'princess'
+  if (i === 6) b.className = 'last'
   b.setAttribute('aria-pressed', String(i === 0))
   nav.appendChild(b)
   return b
@@ -176,6 +191,24 @@ const keepsakeButtons = (['letter', 'wrapped'] as Kind[]).map((kind) => {
   nav.prepend(b)
   return { b, id: keepsakeIds[kind] }
 })
+// The whole collection as a grid. The button stays put while the row scrolls.
+{
+  const all = document.createElement('button')
+  all.id = 'see-all'
+  all.append(createElement(LayoutGrid), 'See all')
+  nav.append(all)
+  const browse = setupBrowser({
+    order,
+    name: (id) => exhibits[id][0],
+    latin: (id) => exhibits[id][2],
+    show: (id) => {
+      tour(false)
+      select(id)
+    },
+    current: () => index,
+  })
+  all.onclick = browse
+}
 const circle = [...keepsakeButtons.map((k) => k.id).reverse(), ...order]
 let notice = 0
 function status(text: string, ms = 2400) {
@@ -209,8 +242,11 @@ let touching = false,
   fullRotation = false
 const aim = new Vector2(-3, -3)
 const pointers = new Map<number, Vector2>()
+let filming = false
 const pad = (i: number) => String(i).padStart(2, '0')
 function resize() {
+  // A film has a shape of its own.
+  if (filming) return
   const w = canvas.clientWidth,
     h = canvas.clientHeight
   const mobile = w <= 760 && h >= w
@@ -318,6 +354,8 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   el('stand').hidden = true
   el('name').parentElement!.classList.remove('model')
   el('latin').hidden = id === 10 || custom || !!prompt
+  el('fact').textContent = model ? '' : (facts[id] ?? '')
+  el('fact').hidden = !el('fact').textContent
   stage.replace(model ?? grow(id))
   if (prompt) magic(stage.cloud, stage, prompt, shape)
   input('depth').value = '100'
@@ -374,6 +412,7 @@ for (const id of looks) el(id).onclick = () => mode(id)
 function pause(value: boolean) {
   paused = value
   el('pause').replaceChildren(createElement(paused ? Play : Pause))
+  el('pause').dataset.label = paused ? 'Play' : 'Pause'
   el('pause').setAttribute('aria-label', paused ? 'Play motion' : 'Pause motion')
 }
 el('pause').onclick = () => pause(!paused)
@@ -463,7 +502,7 @@ function adjust() {
 }
 el('adjust').oninput = adjust
 el('defaults').onclick = () => {
-  document.querySelectorAll<HTMLInputElement>('#adjust input').forEach((i) => {
+  document.querySelectorAll<HTMLInputElement>('#adjust input:not(#tilt)').forEach((i) => {
     i.value = i.defaultValue
     i.checked = i.defaultChecked
   })
@@ -528,6 +567,10 @@ el('remix').onclick = () => {
 void sound(true)
 input('volume').oninput = () => music.setVolume(+input('volume').value)
 
+const lean = setupTilt(input('tilt'), (text) => status(text, 5000))
+el('fact').textContent = straight ? '' : facts[0]
+el('fact').hidden = straight
+
 // The page keeps finding its own files when the address changes.
 const root = site()
 {
@@ -545,6 +588,8 @@ writer = setupWriter({
   resize,
   status,
   address,
+  backdrop: (id) => setPlace(validPlace(id, undefined)),
+  code: showCode,
   paused: () => paused,
   play: () => pause(false),
   link: () =>
@@ -577,7 +622,11 @@ function clearExport() {
   el('saving').textContent = ''
 }
 resolution.onchange = clearExport
-savePanel.onclose = clearExport
+let reel: AbortController | undefined
+savePanel.onclose = () => {
+  reel?.abort()
+  clearExport()
+}
 el('save').onclick = () => {
   if (saving) return
   const kept = writer!.current()
@@ -687,13 +736,83 @@ el('download').onclick = async () => {
     saving = false
   }
 }
+// Films are made while the garden rests, one frame at a time.
+el('film-row').hidden = !canFilm()
+el('film').onclick = async () => {
+  if (reel) return reel.abort()
+  if (saving) return
+  saving = true
+  const job = (reel = new AbortController())
+  const [width, height] = (el('film-shape') as HTMLSelectElement).value.split('x').map(Number)
+  const others = [el('download'), el('keep'), el('resolution'), el('film-shape'), el('film-mark')] as HTMLButtonElement[]
+  const face = el('film').querySelector('span')!
+  const bar = el('film-bar') as HTMLProgressElement
+  clearExport()
+  for (const o of others) o.disabled = true
+  face.textContent = 'Cancel'
+  bar.value = 0
+  bar.hidden = el('film-view').hidden = false
+  el('saving').textContent = 'Making your video. Keep this page open.'
+  el('saving').scrollIntoView({ block: 'end' })
+  const kept = writer!.current()
+  const act = writer!.film()
+  const turn = [cloud.rotation.x, cloud.rotation.y]
+  const [time, near] = [u.time.value, stage.zoom]
+  const wide = kept ? (kept.kind === 'letter' ? 6.6 : 7.6) : 8.1
+  // A photo is nearly flat, so it sways. Everything else turns once around.
+  const seconds = act?.seconds ?? 8
+  filming = true
+  try {
+    const made = await film({
+      stage,
+      width,
+      height,
+      field: Math.max(kept ? 9 : 9.6, (wide * height) / width) * (index === 2 ? 1.1 : 1),
+      seconds,
+      mark: input('film-mark').checked,
+      signal: job.signal,
+      view: el('film-view') as HTMLCanvasElement,
+      pose(t, dt) {
+        u.time.value += dt
+        act?.step(t, dt)
+        const angle = act || activePhoto ? Math.sin((t / (act ? 9 : seconds)) * 2 * Math.PI) * (act ? 0.4 * act.sway() : 0.5) : (t / seconds) * 2 * Math.PI
+        cloud.rotation.set(turn[0] * (act ? 0 : 1), (act ? 0 : turn[1]) + angle, 0)
+      },
+      progress: (part) => (bar.value = part),
+    })
+    const ending = made.name.slice(made.name.lastIndexOf('.'))
+    exported = new File([made], 'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + ending, { type: made.type })
+    download(exported, exported.name)
+    el('share').hidden = !navigator.canShare?.({ files: [exported] })
+    el('saving').textContent = ending === '.mp4' ? 'Video ready. Check your downloads. It has no sound.' : 'Video ready as WebM, because this browser cannot make MP4. Some apps do not accept it.'
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') el('saving').textContent = 'Video canceled.'
+    else {
+      console.warn(error)
+      el('saving').textContent = 'This browser could not make the video. Try the square shape or an up-to-date Chrome or Safari.'
+    }
+  } finally {
+    filming = false
+    act?.done()
+    u.time.value = time
+    stage.zoom = near
+    cloud.rotation.set(turn[0], turn[1], 0)
+    resize()
+    stage.invalidate()
+    for (const o of others) o.disabled = false
+    face.textContent = 'Save video'
+    bar.hidden = el('film-view').hidden = true
+    reel = undefined
+    saving = false
+  }
+}
 el('share').onclick = async () => {
   if (!exported) return
   try {
     await navigator.share({ files: [exported] })
   } catch (error) {
     if ((error as Error).name !== 'AbortError')
-      el('saving').textContent = 'Sharing failed. Use the Download button to save the PNG.'
+      el('saving').textContent = 'Sharing failed. The file is in your downloads.'
   }
 }
 function applyView(scene: Scene | Gift) {
@@ -1171,11 +1290,18 @@ function frame(now: number) {
     if (tourTime >= 15) next(1)
   }
   last = now
+  if (filming) {
+    requestAnimationFrame(frame)
+    return
+  }
   if (
     studioDialog.open ||
     compose.open ||
     savePanel.open ||
     library.open ||
+    el('browser').hasAttribute('open') ||
+    el('mixer').hasAttribute('open') ||
+    qrDialog.open ||
     dialog.open ||
     el('editor').hasAttribute('open')
   ) {
@@ -1202,8 +1328,9 @@ function frame(now: number) {
   u.pointer.value.lerp(aim, ease)
   u.touch.value += ((tracking && !dialog.open ? 1 : 0) - u.touch.value) * ease
   stage.zoom += (zoom - stage.zoom) * ease
-  cloud.rotation.x += (pitch + 0.068 * Math.sin(elapsed * 0.63) - cloud.rotation.x) * ease
-  cloud.rotation.y += (yaw + auto - cloud.rotation.y) * ease
+  const still = paused || touching
+  cloud.rotation.x += (pitch + (still ? 0 : lean.x) + 0.068 * Math.sin(elapsed * 0.63) - cloud.rotation.x) * ease
+  cloud.rotation.y += (yaw + (still ? 0 : lean.y) + auto - cloud.rotation.y) * ease
   stage.render(paused)
   if (trackersOn && sceneGroup && layers)
     updateTrackers(stage.camera, canvas.clientWidth, canvas.clientHeight)
@@ -1856,7 +1983,7 @@ el('send').onclick = () => {
   u.scatter.value = u.touch.value = 0
   stage.zoom = zoom
   writer!.settle()
-  el('copy-link').hidden = hasPhoto()
+  el('copy-link').hidden = el('note-code').hidden = hasPhoto()
   el('privacy').textContent = hasPhoto()
     ? 'Your photo stays on this device. Save the card as a PNG to send it.'
     : writer!.current()
@@ -1883,6 +2010,37 @@ compose.onclose = () => {
   flower = undefined
   cardFile = undefined
   card.width = card.height = 1
+}
+const qrDialog = el('qr') as HTMLDialogElement
+let codeFile: File | undefined
+async function showCode(link: string, title: string) {
+  const face = el('qr-card') as HTMLCanvasElement
+  const note = el('qr-note')
+  codeFile = undefined
+  face.hidden = true
+  input('qr-save').disabled = true
+  el('qr-share').hidden = true
+  note.textContent = 'Drawing the code…'
+  qrDialog.showModal()
+  try {
+    const size = await drawCode(face, link, title)
+    face.hidden = false
+    // Every square should stay about half a millimeter wide in print.
+    const cm = Math.max(3, Math.ceil((size * 0.5) / 10))
+    note.textContent = 'Print it on a card or gift tag, at least ' + cm + ' cm (' + (cm / 2.54).toFixed(1) + ' in) wide. Anyone who scans it can read your words.'
+    const blob = await new Promise<Blob | null>((ok) => face.toBlob(ok))
+    if (!blob) throw Error()
+    codeFile = new File([blob], 'Calyx-QR.png', { type: 'image/png' })
+    input('qr-save').disabled = false
+    el('qr-share').hidden = !navigator.canShare?.({ files: [codeFile] })
+  } catch {
+    note.textContent = 'Your words are too long for a QR code. Shorten them, or send the link instead.'
+  }
+}
+el('qr-save').onclick = () => codeFile && download(codeFile, codeFile.name)
+el('qr-share').onclick = () => codeFile && void navigator.share({ files: [codeFile] }).catch(() => {})
+el('note-code').onclick = () => {
+  if (!hasPhoto()) void showCode(noteURL(), previewOf({ keepsake: writer!.current(), layers, specimen: index }).title)
 }
 function noteURL() {
   return giftLink({ ...view(), note: readNote() }, site())
@@ -1964,6 +2122,8 @@ el('gift-exit').onclick = () => {
   if (location.hash.startsWith('#gift=')) history.replaceState(null, '', site())
   document.title = 'Calyx'
   resize()
+  // A letter that is not open yet keeps its words to itself.
+  if (writer!.locked()) return select(0)
   // The visitor may now write on it themselves.
   const kept = writer!.current()
   const draft = readNote()

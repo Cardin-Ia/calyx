@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
-import { wrapLines, type Act, type Paper } from './keepsake'
+import { hueOf, wrapLines, type Act, type Mix, type Paper } from './keepsake'
 import { letterAtlas, ribbon, typeface } from './words'
 import type { Stage } from './light'
 import { findSeal, seals, waxAt, waxBody } from './seals'
@@ -177,8 +177,8 @@ function plant(bloom: Bloom) {
 
 // The whole bouquet, tied and wrapped, for a letter that becomes more than one
 // flower.
-function bunch(choice: string, paper?: Paper) {
-  const { heads, green } = posy(choice, paper)
+function bunch(choice: string, paper?: Paper, mix?: Mix) {
+  const { heads, green } = posy(choice, paper, mix)
   const head = heads.flatMap((h) => {
     const turn = new T.Quaternion().setFromUnitVectors(v(0, 1, 0), h.axis).multiply(new T.Quaternion().setFromAxisAngle(v(0, 1, 0), h.spin))
     const at = (s: number) => new T.Matrix4().compose(h.base, turn, v(s, s, s))
@@ -244,10 +244,10 @@ void main(){
   gl_FragColor=vec4(ink,a);
 }`
 
-export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false, paper?: Paper): Act & { bloom(): void; present(): void } {
+export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false, paper?: Paper, mix?: Mix): Act & { bloom(): void; present(): void } {
   const bouquet = wrap || choice === mixed
   const bloom = findBloom(choice) ?? findBloom('rose')!
-  const hue = rgb(choice === mixed ? 0x9a7cf0 : bloom.hue)
+  const hue = rgb(hueOf(choice === mixed ? mixed : bloom.id, mix))
   const seal = findSeal(sealed) ?? seals[0]
   const group = new T.Group()
   let words = ribbon(text, 'withallmylove')
@@ -532,7 +532,7 @@ void main(){
   letter.frustumCulled = false
 
   // ─── Flower ───
-  const { head, green } = bouquet ? bunch(choice, paper) : plant(bloom)
+  const { head, green } = bouquet ? bunch(choice, paper, mix) : plant(bloom)
   let drops: Drop[] = []
   // Intricate flowers get slightly larger type instead of more of it.
   for (let gap = step; ; gap *= 1.12) {

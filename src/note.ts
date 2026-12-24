@@ -1,6 +1,6 @@
 import { type Layer, arrangementId, encodeLayers, decodeLayers } from './arrangement.ts'
 import { validateShape } from './design.ts'
-import { type Keepsake, keepsakeIds, validKeepsake } from './keepsake.ts'
+import { type Keepsake, keepsakeIds, mixText, validKeepsake } from './keepsake.ts'
 import { validPlace } from './backdrops.ts'
 import { previewOf } from './share.ts'
 export type Note = { prefix?: string; to: string; message: string; from: string }
@@ -45,6 +45,8 @@ export function giftLink(gift: Gift, base: string) {
     if (gift.keepsake.seal) params.set('seal', gift.keepsake.seal)
     if (gift.keepsake.wrap) params.set('wrap', '1')
     if (gift.keepsake.paper) params.set('paper', gift.keepsake.paper)
+    if (gift.keepsake.mix) params.set('mix', mixText(gift.keepsake.mix))
+    if (gift.keepsake.opens) params.set('opens', String(gift.keepsake.opens))
   }
   if (gift.shape) params.set('shape', gift.shape.join(','))
   if (gift.prompt) params.set('design', gift.prompt)
@@ -54,6 +56,16 @@ export function giftLink(gift: Gift, base: string) {
   url.hash = 'gift=' + params.toString()
   return url.href
 }
+// The same link without anything that is the default, for a QR code.
+const usual: Record<string, string> = { to: '', from: '', message: '', hue: '0', glow: '69', speed: '100', density: '100', grain: '100', drift: '0', force: '100', glyph: '3', letters: '', x: '0.000', y: '0.000', z: '1.00' }
+export function shortLink(link: string) {
+  const url = new URL(link)
+  if (!url.hash.startsWith('#gift=')) return link
+  const p = new URLSearchParams(url.hash.slice(6))
+  for (const [key, value] of Object.entries(usual)) if (p.get(key) === value) p.delete(key)
+  url.hash = 'gift=' + p.toString()
+  return url.href
+}
 export function parseGift(hash: string, ids: number[], designedId: number): Gift | undefined {
   if (!hash.startsWith('#gift=') || hash.length > 65536) return
   const p = new URLSearchParams(hash.slice(6))
@@ -61,7 +73,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
   const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
   const kind = specimen === keepsakeIds.wrapped ? 'wrapped' : specimen === keepsakeIds.letter ? 'letter' : undefined
-  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1', paper: p.get('paper') })
+  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1', paper: p.get('paper'), mix: p.get('mix'), opens: p.get('opens') })
   if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers && !keepsake)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {

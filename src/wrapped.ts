@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { blooms, findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
-import { wrapLines, type Act, type Paper } from './keepsake'
+import { hueOf, wrapLines, type Act, type Mix, type Paper } from './keepsake'
 import { ribbon, typeface } from './words'
 import type { Stage } from './light'
 import { daylight } from './solid'
@@ -113,7 +113,7 @@ export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
 }
 
 type Head = { bloom: Bloom; base: V; axis: V; size: number; spin: number; shade: number; birth: number; stem: V[] }
-function arrange(choice: string): Head[] {
+function arrange(choice: string, chosen?: Mix): Head[] {
   const single = findBloom(choice)
   const list = single
     ? Array.from({ length: single.heads }, () => single)
@@ -122,11 +122,21 @@ function arrange(choice: string): Head[] {
         'peony', 'iris', 'lily', 'rose', 'sunflower', 'princess', 'hydrangea', 'dahlia', 'tulip', 'daisy', 'lotus', 'poppy', 'calla', 'spider-lily', 'cherry-blossom', 'lavender',
         'rose', 'daisy', 'princess', 'iris', 'lavender', 'peony', 'lily', 'cherry-blossom', 'daisy', 'dahlia', 'lavender', 'tulip', 'poppy', 'daisy', 'lavender', 'rose', 'sego-lily', 'daisy',
       ].map((id) => findBloom(id)!)
+  const own = !single && !!chosen
+  if (own) {
+    // Every kind is spread evenly through the bouquet.
+    const spread = Object.entries(chosen!).flatMap(([id, count], k) => Array.from({ length: count }, (_, i) => ({ id, at: (i + 0.5) / count + k * 0.011 })))
+    list.splice(0, list.length, ...spread.sort((a, b) => a.at - b.at).map((s) => findBloom(s.id)!))
+  }
   const n = list.length
+  // A few flowers stand close together and larger. Many fill the whole dome.
+  const crowd = own ? list.reduce((s, b) => s + 1 / b.heads, 0) : 1
+  const open = Math.min(1, 0.16 + crowd)
+  const grow = own ? Math.max(0.86, Math.min(1.4, crowd ** -0.3)) : 1
   const spiky = (b: Bloom) => (b.id === 'lavender' || b.id === 'cherry-blossom' ? 1.8 * b.scale : 0)
   return list.map((bloom, i) => {
-    const spot = single ? i : (i * 13) % n
-    const rho = Math.sqrt((spot + 0.5) / n),
+    const spot = single || own ? i : (i * 13) % n
+    const rho = Math.sqrt((spot + 0.5) / n) * (0.45 + 0.55 * open),
       a = spot * golden + 0.6
     const tall = spiky(bloom)
     const j = chance(i + 5) - 0.5
@@ -142,7 +152,7 @@ function arrange(choice: string): Head[] {
     } else {
       // Round flowers sit on a dome, each looking out from it, so the posy is
       // full from every side.
-      const y = 1 - 1.42 * ((spot + 0.5) / n)
+      const y = 1 - 1.42 * open * ((spot + 0.5) / n)
       const r = Math.sqrt(1 - y * y)
       const out = v(Math.cos(a) * r, y, Math.sin(a) * r)
       const reach = 2.5 - 0.42 * bloom.scale
@@ -152,7 +162,7 @@ function arrange(choice: string): Head[] {
       axis = lean.lerp(look, sat(0.18 + bloom.tilt / 1.15)).normalize()
       depth = out.z * 0.9 + out.y * 0.7
     }
-    const size = bloom.scale * (single ? 1 : 0.9) * (0.92 + 0.16 * chance(i * 3))
+    const size = bloom.scale * (single ? 1 : 0.9 * grow) * (0.92 + 0.16 * chance(i * 3))
     const knot = v(Math.cos(a) * rho * 0.2, tie, Math.sin(a) * rho * 0.16)
     const end = v(Math.cos(a) * rho * 0.5, foot - 0.16 * chance(i * 7), Math.sin(a) * rho * 0.36)
     const stem: V[] = []
@@ -502,9 +512,9 @@ export function paintTag(canvas: HTMLCanvasElement, text: string, p: ReturnType<
 }
 
 export const finale = 6.4
-export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string, _wrap?: boolean, paper?: Paper): Act & { hit(x: number, y: number): boolean } {
+export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string, _wrap?: boolean, paper?: Paper, chosen?: Mix): Act & { hit(x: number, y: number): boolean } {
   const bloom = findBloom(choice)
-  const hue = bloom?.hue ?? 0x9a7cf0
+  const hue = hueOf(choice, chosen)
   const p = palette(hue)
   const group = new T.Group()
   const clock = { value: 0 }
@@ -546,7 +556,7 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
     return () => {}
   }
 
-  const heads = arrange(bloom ? choice : mixed)
+  const heads = arrange(bloom ? choice : mixed, chosen)
   for (const kind of new Set(heads.map((h) => h.bloom))) {
     const mine = heads.filter((h) => h.bloom === kind)
     const g = new T.InstancedBufferGeometry()
@@ -756,10 +766,10 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   }
 }
 // A wrapped bouquet for the letter, as surfaces that type can be set along.
-export function posy(choice: string, paper?: Paper) {
-  const hue = findBloom(choice)?.hue ?? 0x9a7cf0
+export function posy(choice: string, paper?: Paper, chosen?: Mix) {
+  const hue = hueOf(choice, chosen)
   const p = palette(hue)
-  const heads = arrange(choice)
+  const heads = arrange(choice, chosen)
   const green: Patch[] = heads.map((h, i) => {
     const color = mix(rgb(h.bloom.stem), p.strong, 0.1).multiplyScalar(0.8 + 0.25 * chance(i))
     return tube(h.stem, 0.04, () => color)

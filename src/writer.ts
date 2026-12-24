@@ -1,15 +1,21 @@
 import { blooms, findBloom, mixed } from './blooms'
 import { emptyGeometry } from './assembly'
-import { type Act, type Keepsake, type Kind, keepsakeIds, longest, starters, tidy, validKeepsake } from './keepsake'
+import { type Act, type Keepsake, type Kind, type Mix, hueOf, keepsakeIds, longest, starters, tidy, validKeepsake } from './keepsake'
 import type { Stage } from './light'
 import { drawSeal, findSeal, sealGroups } from './seals'
 import { previewOf } from './share'
+import { occasions, unwritten } from './occasions'
+import { setupMixer } from './mixer'
 import { loadType } from './words'
 
 const el = (id: string) => document.getElementById(id)!
 const label = (id: string, text: string) => (el(id).querySelector('span')!.textContent = text)
 export const kindOf = (id: number) => (Object.keys(keepsakeIds) as Kind[]).find((k) => keepsakeIds[k] === id)
 export const flowerName = (id: string) => (id === mixed ? 'Mixed flowers' : (findBloom(id)?.name ?? ''))
+const mixName = (mix: Mix) => {
+  const names = Object.keys(mix).map(flowerName)
+  return names.length > 3 ? names.length + ' kinds of flowers' : names.join(', ')
+}
 export const keepsakeTitle = (k: Keepsake) =>
   k.kind === 'letter' ? 'Letter' : k.flower === mixed ? 'Mixed bouquet' : flowerName(k.flower) + ' bouquet'
 
@@ -22,6 +28,9 @@ type Host = {
   paused(): boolean
   play(): void
   link(): string
+  // Stand the keepsake somewhere else.
+  backdrop(id: string): void
+  code(link: string, title: string): void
   // The address follows what is open, so a copied one shows the right picture.
   address(path: string): void
 }
@@ -55,6 +64,19 @@ export function setupWriter(host: Host) {
   let job = 0
   const wide = () => innerWidth >= 1180 && innerHeight > 600
   let shown: boolean | undefined
+  // A letter with a date stays closed for the person who received it.
+  const locked = () => received && now?.kind === 'letter' && !!now.opens && now.opens * 60000 > Date.now()
+  const day = (minutes: number) => new Date(minutes * 60000).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  function remaining(ms: number) {
+    const s = Math.ceil(ms / 1000)
+    const parts: [number, string][] = [[Math.floor(s / 86400), 'day'], [Math.floor(s / 3600) % 24, 'hour'], [Math.floor(s / 60) % 60, 'minute'], [s % 60, 'second']]
+    const from = Math.max(0, parts.findIndex(([n]) => n > 0))
+    return parts.slice(from, from + 2).filter(([n]) => n > 0).map(([n, unit]) => n + ' ' + unit + (n === 1 ? '' : 's')).join(' ')
+  }
+  let waited = false
+  setInterval(() => {
+    if (waited || locked()) labels()
+  }, 1000)
 
   function keep() {
     if (!now || received) return
@@ -95,12 +117,93 @@ export function setupWriter(host: Host) {
     label('writer-read', text)
     label('gift-play', sealed ? 'Open letter' : text)
     el('gift-replay').hidden = !received || sealed
-    el('gift-play').hidden = !received
+    const wait = locked()
+    el('gift-play').hidden = !received || wait
+    const note = el('gift-wait')
+    if (wait) {
+      note.querySelector('b')!.textContent = remaining(now.opens! * 60000 - Date.now())
+      note.querySelector('span')!.textContent = 'Opens ' + day(now.opens!)
+    }
+    if (wait !== waited) {
+      waited = wait
+      note.hidden = !wait
+      el('gift-text').textContent = received && !wait ? now.text : ''
+      host.resize()
+    }
   }
   function count() {
     if (!now) return
     const left = longest[now.kind] - field.value.length
     el('writer-count').textContent = left < longest[now.kind] / 4 ? left + ' left' : now.kind === 'letter' ? 'Your words become the petals' : 'Your words weave the bouquet'
+  }
+  const chips = el('occasions')
+  for (const o of occasions) {
+    const b = document.createElement('button')
+    b.textContent = o.name
+    b.dataset.occasion = o.id
+    b.onclick = () => void celebrate(o)
+    chips.append(b)
+  }
+  const mixer = setupMixer((mix) => {
+    if (!now) return
+    now.flower = mixed
+    now.mix = mix
+    delete now.wrap
+    void regrow(false)
+  })
+  el('mix-flowers').onclick = () => {
+    if (now) mixer(now.mix ?? (now.flower === mixed ? { rose: 3, 'sego-lily': 2, lavender: 3 } : { [now.flower]: 3 }))
+  }
+  // Opening on a date.
+  const dated = el('opens-on') as HTMLInputElement
+  const moment = el('opens-at') as HTMLInputElement
+  const local = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+  function dates() {
+    el('opens-row').hidden = now?.kind !== 'letter'
+    dated.checked = !!now?.opens
+    moment.hidden = !now?.opens
+    moment.min = local(Date.now())
+    if (now?.opens) moment.value = local(now.opens * 60000)
+  }
+  dated.onchange = () => {
+    if (!now) return
+    if (dated.checked) {
+      // Tomorrow morning is a fair first guess.
+      const next = new Date()
+      next.setDate(next.getDate() + 1)
+      next.setHours(9, 0, 0, 0)
+      now.opens = Math.floor(next.getTime() / 60000)
+      host.status('It counts down until then. The words are inside the link, so it is a surprise and not a lock.', 6500)
+    } else delete now.opens
+    dates()
+    keep()
+  }
+  moment.onchange = () => {
+    if (!now) return
+    const at = Math.floor(new Date(moment.value).getTime() / 60000)
+    if (at * 60000 > Date.now()) now.opens = at
+    else host.status('Choose a time that is still to come.', 3200)
+    dates()
+    keep()
+  }
+  async function celebrate(o: (typeof occasions)[number]) {
+    if (!now) return
+    const { kind } = now
+    now.flower = o.flower
+    if (o.mix) now.mix = { ...o.mix }
+    if (o.flower === mixed) delete now.wrap
+    if (kind === 'letter') {
+      if (o.seal === 'heart') delete now.seal
+      else now.seal = o.seal
+    }
+    // Never write over someone's own words.
+    if (unwritten(now.text)) {
+      now.text = field.value = o.words[kind]
+      count()
+    } else host.status('Set for ' + o.name.toLowerCase() + '. Your own words stay as they are.', 3600)
+    host.backdrop(o.place)
+    await regrow(false)
+    if (!host.paused()) act?.replay()
   }
   const flowers = el('writer-flowers')
   for (const id of [...blooms.map((b) => b.id), mixed]) {
@@ -154,9 +257,11 @@ export function setupWriter(host: Host) {
     form.hidden = wax.hidden || now?.flower === mixed
     form.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.form === 'wrapped') === !!now?.wrap)))
     paper.hidden = !now || (now.kind === 'letter' && !now.wrap && now.flower !== mixed)
-    paper.style.setProperty('--match', '#' + (findBloom(now?.flower ?? '')?.hue ?? 0x9a7cf0).toString(16).padStart(6, '0'))
+    paper.style.setProperty('--match', '#' + hueOf(now?.flower ?? mixed, now?.mix).toString(16).padStart(6, '0'))
     paper.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.paper === 'kraft') === (now?.paper === 'kraft'))))
-    if (now) el('latin').textContent = flowerName(now.flower)
+    if (now) el('latin').textContent = now.flower === mixed && now.mix ? mixName(now.mix) : flowerName(now.flower)
+    el('mix-flowers').setAttribute('aria-pressed', String(now?.flower === mixed && !!now.mix))
+    chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(occasions.some((o) => o.id === b.dataset.occasion && o.words[now?.kind ?? 'letter'] === now?.text))))
   }
   async function build(k: Keepsake) {
     const mineNow = ++job
@@ -168,7 +273,7 @@ export function setupWriter(host: Host) {
     // Another flower or scene may have been chosen while the type loaded.
     if (mineNow !== job || now?.kind !== k.kind) return false
     stage.replace(emptyGeometry())
-    act = make(now.flower, now.text, stage, now.seal, now.wrap, now.paper) as Tag
+    act = make(now.flower, now.text, stage, now.seal, now.wrap, now.paper, now.flower === mixed ? now.mix : undefined) as Tag
     stage.cloud.add(act.group)
     host.resize()
     return true
@@ -188,8 +293,11 @@ export function setupWriter(host: Host) {
     el('writer-title').textContent = letter ? 'Your letter' : 'Your tag'
     label('write', letter ? 'Write the letter' : 'Write on the tag')
     el('write').hidden = false
-    el('gift-text').textContent = gift ? now.text : ''
+    el('gift-text').textContent = gift && !locked() ? now.text : ''
+    waited = false
+    el('gift-wait').hidden = true
     count()
+    dates()
     address()
     toggle(shown ?? wide())
     mark(false)
@@ -216,7 +324,8 @@ export function setupWriter(host: Host) {
     place()
     el('write').hidden = true
     el('gift-text').textContent = ''
-    el('gift-play').hidden = el('gift-replay').hidden = true
+    el('gift-play').hidden = el('gift-replay').hidden = el('gift-wait').hidden = true
+    waited = false
     stage.dress(0)
   }
   async function choose(flower: string) {
@@ -282,6 +391,7 @@ export function setupWriter(host: Host) {
   // Break the seal. Without motion, the open page is shown at once.
   function unseal() {
     if (!sealed) return
+    if (locked()) return host.status('This letter opens ' + day(now!.opens!) + '.', 3600)
     sealed = false
     if (host.paused()) read(true)
     labels()
@@ -319,6 +429,7 @@ export function setupWriter(host: Host) {
   el('writer-replay').onclick = el('gift-replay').onclick = replay
   el('writer-read').onclick = () => read(!act?.reading())
   el('gift-play').onclick = () => (sealed ? unseal() : read(!act?.reading()))
+  el('writer-code').onclick = () => host.code(host.link(), now?.kind === 'letter' ? 'A letter for you' : 'A bouquet for you')
   el('writer-link').onclick = async () => {
     const url = host.link()
     if (navigator.maxTouchPoints && navigator.share) {
@@ -360,6 +471,37 @@ export function setupWriter(host: Host) {
       else if (act?.hit?.(x, y)) read(true)
     },
     draft: (kind: Kind) => mine[kind],
+    locked,
+    // The same scene for a film: from the start, one step at a time.
+    film() {
+      const mine = act
+      if (!mine || !now) return
+      const tag = now.kind === 'wrapped' && !!now.text.trim()
+      let length = 0
+      // Find the end without drawing anything.
+      mine.replay()
+      while (!mine.finished() && length < 60) (mine.tick(0.1), (length += 0.1))
+      const over = length
+      mine.replay()
+      return {
+        seconds: over + (tag ? 6.4 : 3.5),
+        step(t: number, dt: number) {
+          // Hold the tag up to the camera once everything is tied.
+          if (tag && t > over + 1 && t < over + 4.8) {
+            if (!mine.reading()) mine.read(true)
+          } else if (mine.reading()) mine.read(false)
+          mine.tick(dt)
+        },
+        sway: () => mine.sway(),
+        done() {
+          if (mine === act) {
+            mine.read(false, true)
+            mine.settle()
+            labels()
+          }
+        },
+      }
+    },
     settle() {
       sealed = false
       act?.read(false, true)

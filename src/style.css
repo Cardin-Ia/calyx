@@ -240,19 +240,6 @@ h1 {
   border-color: #ffc4d499;
   color: var(--pink);
 }
-@media (hover: hover) {
-  .tools .round:hover:before {
-    content: attr(aria-label);
-    position: absolute;
-    right: 54px;
-    background: #211922;
-    color: white;
-    white-space: nowrap;
-    padding: 7px 12px;
-    font-size: 12px;
-    border-radius: 8px;
-  }
-}
 footer {
   position: absolute;
   bottom: clamp(22px, 3.8vh, 56px);
@@ -325,7 +312,7 @@ nav:before {
   order: 1;
   margin: 0 4px;
 }
-nav button:last-child {
+nav button.last {
   order: 2;
 }
 #adjust,

@@ -11,7 +11,9 @@ Explore 17 flowers, a mixed bouquet, a wrapped bouquet with a tag and a letter t
 - Use the sliders button to change glow, hue, speed and continuous 360° rotation. The default motion gently turns back and forth. Reduced motion preferences start the scene paused.
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
 - **Particles**, **ASCII** and **Solid** at the top change how everything is drawn: flowers, bouquets, letters, designs, photos and models. Solid shows smooth surfaces with soft shadows, contact shading and fine petal veins.
-- The mountain button opens **Background**: Midnight, Winter wonderland, Christmas, Northern lights, plain colors or a color of your own. It is kept in saved scenes, links and exported pictures.
+- **See all** at the end of the flower row opens the whole collection, which can be sorted by color. Each flower has a line about it under its name.
+- On phones the scene leans as you tilt them. Turn **Tilt to look around** on or off under the sliders. iPhones ask for permission first.
+- The mountain button opens **Background**: Midnight, Sunrise meadow, Rain on glass, Cherry evening, Winter wonderland, Christmas, Northern lights, plain colors or a color of your own. It is kept in saved scenes, links and exported pictures.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to spell the name of what is on screen. The gaps between letters are filled with dimmer letters.
 
 ## Send a wrapped bouquet or a letter
@@ -22,6 +24,13 @@ The first two cards in the collection carry your own words.
 - **Letter** is a sealed envelope. The heart splits, the page rises and types your words, up to 700 characters, and then the letter comes apart and grows into a flower set in those same words. Choose **Read letter** to hold the page open.
 
 Both offer the same 17 flowers as the garden. A mixed bouquet works in both. A letter becomes a **Single stem** or a **Wrapped** bouquet of its flower. Any wrapped bouquet can use **Matching** paper in the color of its flowers or brown **Kraft** paper. There are 21 wax seals: classic ones such as a heart, round seal, leaf, sun, feather, key and wave, and holiday ones such as a snowflake, Christmas tree, bell, gift, candy cane, menorah, diya, Easter egg and pumpkin. Pick a flower under **Change the flower**, just above the collection. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server.
+
+More for wrapped bouquets and letters:
+
+- **Occasions**: Birthday, Thank you, Get well, Anniversary, Congratulations and Sympathy set a matching flower, seal, background and words in one tap. Words you wrote yourself are kept.
+- **Pick a mix** chooses how many of each flower go into the bouquet, up to 30. The paper follows the main flower.
+- **Open on a date** keeps a letter sealed with a countdown until the time you choose. It is a surprise and not a lock, because the words are inside the link.
+- **QR code** makes a card to print that opens the gift when scanned. Longer letters make denser codes, and the window says how large to print them.
 
 Message apps show a picture and title made for each kind of gift. They only see the page address, such as `letter/moon/` or `bouquet/rose/`, never the words after the `#`. The address bar follows the open keepsake, so a copied address shows the right picture too. Anyone with the link can read them.
 
@@ -130,6 +139,8 @@ The gallery uses IndexedDB on the site’s origin in this browser and device. Th
 ![Silent Princess in ASCII mode](gallery/ascii.webp)
 
 
+**Save video** films the envelope opening, the bouquet being tied or a flower turning once around, as a vertical, square or wide MP4 without sound. Every frame is drawn on your device, so slower devices take longer but skip nothing. Nothing is uploaded. Browsers without an H.264 encoder save WebM instead.
+
 ## Import 3D models
 
 Choose **Import**, then **Choose or drop a 3D model**. Calyx reads the file in your browser and rebuilds it from particles, with its own shape, colors and textures, from every side. Nothing is uploaded.
@@ -198,6 +209,8 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 - `src/music.ts` schedules procedural music using the Web Audio API.
 - `src/gallery.ts` and `src/export.ts` manage local persistence and image export.
 - `src/share.ts` lists the share pages, `vite.config.ts` writes them after a build and `scripts/previews.cjs` draws their pictures and the site icons.
+- `src/video.ts` films the scene with [Mediabunny](https://mediabunny.dev) ([MPL-2.0](public/licenses/mediabunny.txt)), `src/qr.ts` draws codes with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). Both load only when used.
+- `src/occasions.ts` and `src/facts.ts` hold the words for occasions and flowers. `src/mixer.ts`, `src/browser.ts` and `src/tilt.ts` are the bouquet mixer, the flower browser and tilting.
 - `src/words.ts` draws the small type that every ASCII view is woven from. By default the letters spell the name of what is on screen.
 
 Typography is Cormorant Garamond, Manrope, Dancing Script, Great Vibes and [JetBrains Mono](public/licenses/JetBrainsMono.txt) via Fontsource. Interface icons are from Lucide.
