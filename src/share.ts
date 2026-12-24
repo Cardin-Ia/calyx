@@ -16,7 +16,7 @@ const letter = (id: string): Preview => {
   const what = a(s.shows ?? s.name.toLowerCase()).replace(/^A/, 'a')
   return {
     path: 'letter/' + id,
-    title: 'A love letter for you',
+    title: 'A letter for you',
     text: 'Sealed with ' + what + '. Tap to open it.',
     alt: 'A sealed envelope with ' + what + ' in wax',
   }
