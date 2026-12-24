@@ -3,15 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Calyx — A digital herbarium</title>
+    <title>Calyx</title>
     <meta
       name="description"
-      content="Turn a garden of luminous 3D flowers in your hands. Send a wrapped bouquet with your words on its tag, or a love letter that turns into a flower, in particles or ASCII."
+      content="A garden of glowing 3D flowers. Send a bouquet or a love letter in your own words."
     />
     <meta name="theme-color" content="#07060c" />
-    <link rel="icon" href="./calyx.svg" />
-    <script type="module" crossorigin src="./assets/index-D5DGdRBM.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-eae_roQX.css">
+    <link rel="icon" type="image/svg+xml" href="./calyx.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Calyx" />
+    <meta property="og:title" content="Calyx" />
+    <meta property="og:description" content="A garden of glowing 3D flowers. Send a bouquet or a love letter in your own words." />
+    <meta property="og:image" content="https://cardin-ia.github.io/calyx/previews/calyx.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A pink lily made of light beside the word Calyx" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" crossorigin src="./assets/index-CKK96xIV.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DKiouIf5.css">
   </head>
   <body>
     <main>
@@ -174,7 +186,10 @@
           ><span id="zoomText">Scroll to zoom</span>
         </div>
         <div id="flower-pick" hidden>
-          <p id="flower-pick-label">Change the flower</p>
+          <div class="pick-head">
+            <p id="flower-pick-label">Change the flower</p>
+            <div id="seals" role="group" aria-label="Choose a seal" hidden><span>Seal</span></div>
+          </div>
           <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
         </div>
         <nav aria-label="Flower collection"></nav>

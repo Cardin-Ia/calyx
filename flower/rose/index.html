@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <base href="../../" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>A rose for you</title>
+    <meta
+      name="description"
+      content="Turn it in your hands. Tap to see it bloom in 3D."
+    />
+    <meta name="theme-color" content="#07060c" />
+    <link rel="icon" type="image/svg+xml" href="./calyx.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Calyx" />
+    <meta property="og:title" content="A rose for you" />
+    <meta property="og:description" content="Turn it in your hands. Tap to see it bloom in 3D." />
+    <meta property="og:image" content="https://cardin-ia.github.io/calyx/previews/flower-rose.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A rose made of light" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" crossorigin src="./assets/index-CKK96xIV.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DKiouIf5.css">
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="garden"
+        aria-label="Interactive 3D flower. Drag to rotate and scroll or pinch to zoom."
+      ></canvas>
+      <div id="hud" aria-hidden="true"></div>
+      <header>
+        <div class="brand">
+          <img src="./calyx.svg" alt="" /><span class="wordmark">Calyx<small>by Cardin Ia</small></span>
+          <button id="sound" aria-label="Mute ambient synth" title="Mute ambient synth" aria-pressed="true">
+            <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span id="soundText">Sound on</span>
+          </button>
+        </div>
+        <div class="modes" role="group" aria-label="Rendering style">
+          <button id="particles" aria-pressed="true">
+            <svg viewBox="0 0 20 20" fill="currentColor" id="dots" aria-hidden="true"></svg>Particles
+          </button>
+          <button id="ascii" aria-pressed="false"><i data-icon="CodeXml"></i>ASCII</button>
+        </div>
+        <div class="actions">
+          <button id="arrange" aria-label="Build a bouquet" title="Build a bouquet">
+            <i data-icon="Flower2"></i><span>Arrange</span>
+          </button>
+          <button id="create" aria-label="Create a scene" title="Create a scene">
+            <i data-icon="Sparkles"></i><span>Create</span>
+          </button>
+          <button id="collection" aria-label="My gallery" title="My gallery">
+            <i data-icon="Images"></i><span>Gallery</span>
+          </button>
+          <button id="import" aria-label="Import image or 3D model" title="Import image or 3D model">
+            <i data-icon="Upload"></i><span>Import</span>
+          </button>
+          <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="Maximize"></i></button>
+        </div>
+        <button
+          class="round"
+          id="gift-clean"
+          aria-label="Hide controls"
+          title="Tap or press Escape to restore"
+        >
+          <i data-icon="EyeOff"></i>
+        </button>
+      </header>
+      <section class="caption" aria-live="polite">
+        <div class="counter"><b id="index">01</b> <span></span> <span id="total">11</span></div>
+        <h1 id="name">Stargazer <br />Lily</h1>
+        <div id="latin">Lilium orientalis</div>
+        <button id="write" class="caption-action" aria-expanded="false" aria-controls="writer" hidden>
+          <i data-icon="PenLine"></i><span>Write on the tag</span>
+        </button>
+        <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
+          <i data-icon="Moon"></i>Moonlight
+        </button>
+        <button id="rearrange" class="caption-action" hidden><i data-icon="Flower2"></i>Edit bouquet</button>
+        <button id="revise" class="caption-action" hidden>
+          <i data-icon="Sparkles"></i>Edit description
+        </button>
+        <button id="refine" class="caption-action" hidden><i data-icon="Brush"></i>Edit cutout</button>
+        <div id="stand" role="group" aria-label="Model direction" hidden>
+          <button id="tip" class="caption-action" title="Stand up a model that is lying down. Tap again for each quarter turn"><i data-icon="RotateCw"></i>Tip upright</button>
+          <button id="face-front" class="caption-action" title="Turn the front a quarter turn"><i data-icon="Rotate3d"></i>Turn front</button>
+        </div>
+        <div class="arrows">
+          <button class="round" id="prev" title="Previous flower" aria-label="Previous flower">
+            <i data-icon="ArrowLeft"></i>
+          </button>
+          <button class="round" id="next" title="Next flower" aria-label="Next flower">
+            <i data-icon="ArrowRight"></i>
+          </button>
+        </div>
+      </section>
+      <div class="tools">
+        <button id="pause" class="round" aria-label="Pause motion"><i data-icon="Pause"></i></button>
+        <button
+          id="tune"
+          class="round"
+          aria-expanded="false"
+          aria-controls="adjust"
+          aria-label="Adjust scene"
+        >
+          <i data-icon="SlidersHorizontal"></i>
+        </button>
+        <button id="tour" class="round" aria-label="Start garden tour" aria-pressed="false">
+          <i data-icon="GalleryHorizontalEnd"></i>
+        </button>
+        <button id="reset" class="round" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
+        <button id="trackers" class="round" aria-label="Show piece labels" title="Piece labels" aria-pressed="false" hidden>
+          <i data-icon="Crosshair"></i>
+        </button>
+        <button
+          id="clean"
+          class="round"
+          aria-label="Hide controls (H)"
+          title="Tap or press Escape to restore"
+        >
+          <i data-icon="EyeOff"></i>
+        </button>
+        <button id="send" class="round" aria-label="Send a flower"><i data-icon="Mail"></i></button>
+        <button id="save" class="round" aria-label="Save artwork"><i data-icon="Download"></i></button>
+        <section id="adjust" hidden>
+          <div class="panelHead">
+            Scene<button aria-label="Close settings" id="close"><i data-icon="X"></i></button>
+          </div>
+          <label>Glow<input id="glow" type="range" min="0" max="180" value="69" /></label>
+          <label>Hue<input id="hue" type="range" min="-180" max="180" value="0" /></label>
+          <label>Speed<input id="speed" type="range" min="10" max="250" value="100" /></label>
+          <label>Density<input id="density" type="range" min="3" max="100" value="100" /></label>
+          <label>Point size<input id="grain" type="range" min="40" max="220" value="100" /></label>
+          <label>Drift<input id="drift" type="range" min="0" max="100" value="0" /></label>
+          <label>Attract / repel<input id="force" type="range" min="-400" max="400" value="100" /></label>
+          <div id="type-row" hidden>
+            <label>Letter size<input id="glyph" type="range" min="1" max="5" step="1" value="3" /></label>
+            <label
+              >Characters<input
+                id="letters"
+                type="text"
+                maxlength="48"
+                placeholder="Auto · Aa#&amp;%"
+                spellcheck="false"
+                autocomplete="off"
+            /></label>
+          </div>
+          <label>Full rotation<input id="spin" type="checkbox" /></label>
+          <label hidden id="depth-row"
+            >Depth<input id="depth" type="range" min="10" max="220" value="100"
+          /></label>
+          <section id="mix" hidden>
+            <label>Volume<input id="volume" type="range" min="0" max="100" value="40" /></label>
+            <div class="now-playing">
+              <span id="track">Ambient synth</span
+              ><button id="remix" title="Next track" aria-label="Next track">
+                <i data-icon="SkipForward"></i>Next
+              </button>
+            </div>
+          </section>
+          <button id="defaults">Restore defaults</button>
+        </section>
+      </div>
+      <section id="writer" aria-labelledby="writer-title" hidden>
+        <div class="panelHead">
+          <span id="writer-title">Write on the tag</span
+          ><button id="writer-close" aria-label="Close writing panel"><i data-icon="X"></i></button>
+        </div>
+        <textarea id="writer-text" rows="3" dir="auto" autocomplete="off"></textarea>
+        <div class="writer-line">
+          <span id="writer-count"></span><button id="writer-done">Done</button>
+        </div>
+        <div class="writer-actions">
+          <button id="writer-replay"><i data-icon="RotateCcw"></i>Replay</button>
+          <button id="writer-read"><i data-icon="BookOpen"></i><span>Read tag</span></button>
+          <button id="writer-link" class="primary"><i data-icon="Link"></i><span>Copy link</span></button>
+        </div>
+      </section>
+      <footer>
+        <div class="hint">
+          <i data-icon="Move"></i>Drag to rotate<span></span><i data-icon="ScanSearch"></i
+          ><span id="zoomText">Scroll to zoom</span>
+        </div>
+        <div id="flower-pick" hidden>
+          <div class="pick-head">
+            <p id="flower-pick-label">Change the flower</p>
+            <div id="seals" role="group" aria-label="Choose a seal" hidden><span>Seal</span></div>
+          </div>
+          <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
+        </div>
+        <nav aria-label="Flower collection"></nav>
+      </footer>
+      <section id="gift" hidden aria-label="Your flower">
+        <button id="read-cards" hidden><i data-icon="Mail"></i>Read card</button>
+        <div id="letter" tabindex="0">
+          <div id="dedication" dir="auto"></div>
+          <div id="words" dir="auto"></div>
+          <div id="signature" dir="auto"></div>
+        </div>
+        <p id="gift-text" class="sr-only" dir="auto"></p>
+        <div class="gift-actions">
+          <button id="gift-play" class="primary" hidden><i data-icon="BookOpen"></i><span>Open letter</span></button>
+          <button id="gift-replay" class="secondary" hidden><i data-icon="RotateCcw"></i>Replay</button>
+          <button id="gift-save" class="secondary"><i data-icon="BookmarkPlus"></i>Save gift</button>
+          <button id="gift-exit" class="secondary">Explore Calyx<i data-icon="ArrowRight"></i></button>
+        </div>
+      </section>
+      <div id="status" role="status" hidden></div>
+    </main>
+    <dialog id="card-reader" aria-labelledby="reader-title">
+      <div class="panelHead" id="reader-title">
+        Enclosed cards<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div id="read-pages"></div>
+    </dialog>
+    <dialog id="studio" aria-labelledby="arrange-title">
+      <div class="panelHead" id="arrange-title">
+        Arrange a bouquet<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="studio-layout">
+        <section class="stage-wrap">
+          <div class="worktop">
+            <canvas id="work" aria-label="Select and drag items. Drag corners to resize."></canvas>
+            <div id="selection" hidden>
+              <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i
+              ><b id="selection-label"></b>
+            </div>
+            <button id="turn" aria-pressed="false"><i data-icon="RotateCcw"></i> Turn view</button>
+            <button id="clear-items">Clear</button>
+            <div id="studio-status" role="status"></div>
+          </div>
+          <div id="layer-strip" aria-label="Select an item"></div>
+        </section>
+        <section id="supplies">
+          <div class="studio-tabs">
+            <button data-tab="flowers">Flowers</button><button data-tab="decor">Decor</button
+            ><button data-tab="card">Cards</button><button data-tab="gallery">Gallery</button>
+          </div>
+          <div id="tray"></div>
+          <div id="inspector" hidden>
+            <div class="selected-row">
+              <strong id="selected-title"></strong>
+              <button id="clone-layer" aria-label="Duplicate item" title="Duplicate">
+                <i data-icon="Copy"></i>
+              </button>
+              <button id="remove-layer" aria-label="Remove item" title="Remove">
+                <i data-icon="Trash2"></i>
+              </button>
+            </div>
+            <div class="stack-actions">
+              <button id="front-layer">Bring to front</button><button id="back-layer">Send to back</button>
+            </div>
+            <div class="studio-row" id="material">
+              <label>Style<select id="style-layer"></select></label>
+              <label><span id="paint-name">Color</span><input id="dye" type="color" /></label>
+            </div>
+            <div id="paper">
+              <textarea
+                id="inscription"
+                rows="2"
+                maxlength="300"
+                aria-label="Card message"
+                placeholder="Write your message"
+              ></textarea>
+              <div class="studio-row">
+                <label>Font<select id="card-font"></select></label>
+                <label>Ink<input id="ink" type="color" /></label
+                ><label>Trim<input id="trim" type="color" /></label>
+              </div>
+              <label>Font size <output id="font-size-value"></output><input id="font-size" type="range" min="24" max="300" step="2" /></label>
+            </div>
+            <label>Size<input id="piece-size" type="range" min="0.12" max="2" step="0.01" /></label>
+            <label>Angle<input id="piece-angle" type="range" min="-180" max="180" /></label>
+            <label>Depth<input id="piece-depth" type="range" min="-3" max="3" step="0.05" /></label>
+            <details>
+              <summary>Fine position</summary>
+              <label>Left / right<input id="piece-x" type="range" min="-4" max="4" step="0.02" /></label>
+              <label>Down / up<input id="piece-y" type="range" min="-4" max="4" step="0.02" /></label>
+              <label>Tilt<input id="piece-pitch" type="range" min="-1.57" max="1.57" step="0.01" /></label>
+            </details>
+          </div>
+        </section>
+      </div>
+      <div class="studio-bottom">
+        <small id="studio-help">Drag the selected item to place it.</small>
+        <button id="undo-layer" aria-label="Undo edit" title="Undo"><i data-icon="Undo2"></i></button>
+        <button id="apply-studio" class="secondary">View in 3D</button>
+        <button id="send-studio" class="primary"><i data-icon="Mail"></i>Send</button>
+      </div>
+    </dialog>
+    <dialog id="designer" aria-labelledby="design-title">
+      <div class="panelHead" id="design-title">
+        Create<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <p>Describe anything. Flowers, plants and arrangements grow on your device. For everything else, free AI models draw a reference picture and build a real 3D model from it.</p>
+      <input type="file" accept="image/*" id="reference" hidden />
+      <textarea
+        id="description"
+        aria-label="Flower description"
+        rows="4"
+        maxlength="1500"
+        placeholder="A red fox sleeping on a mossy log"
+      ></textarea>
+      <label class="ai-option" id="continue-row" hidden>Continue this scene<input type="checkbox" id="continue" checked /></label>
+      <small id="recipe" aria-live="polite"></small>
+      <div class="create-actions">
+        <button class="primary" id="generate"><i data-icon="Sparkles"></i>Create</button>
+        <button class="secondary" id="make-model" type="button" title="Use the AI 3D models for any description, flowers included"><i data-icon="Box"></i>AI 3D model</button>
+      </div>
+      <section id="maker" hidden aria-label="AI 3D model">
+        <strong id="maker-title"></strong>
+        <img id="maker-picture" alt="Reference picture for your 3D model" hidden />
+        <div class="maker-line"><p id="maker-state" role="status"></p><span id="maker-time" hidden></span></div>
+        <progress id="maker-bar" max="1" hidden></progress>
+        <div class="create-actions">
+          <button type="button" class="primary" id="maker-accept" hidden>Build this in 3D</button>
+          <button type="button" class="secondary" id="maker-redraw" hidden>Draw another</button>
+          <button type="button" class="primary" id="maker-retry" hidden>Try again</button>
+          <button type="button" class="primary" id="maker-open" hidden>Open 3D model</button>
+          <button type="button" class="secondary" id="maker-cancel" hidden>Cancel</button>
+        </div>
+      </section>
+      <div id="maker-account"><small id="maker-who"></small><button type="button" id="maker-sign"></button></div>
+      <section id="maker-history" hidden>
+        <small>Your 3D models · opening one uses no quota</small>
+        <div id="maker-recent"></div>
+      </section>
+      <details id="gemini">
+        <summary>Build a scene from shapes with your own Gemini key</summary>
+        <small>Use a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">free Google AI Studio key</a> from a project without billing. Restrict it to the Gemini API. Calyx keeps it in memory until you disconnect or reload.</small>
+        <input id="gem-key" type="password" autocomplete="off" aria-label="Gemini key" placeholder="Personal Gemini key" />
+        <button type="button" id="gem-forget" hidden>Disconnect Gemini</button>
+        <label class="gem-attach">Optional reference image<input id="gem-file" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <label class="ai-option">Review rendered draft<input type="checkbox" id="gem-review" checked /></label>
+        <small>Google receives the description, any file attached here, the scene recipe including card text when continuing, and a preview if review is on. Free-tier data may be used for training. Review and repairs use additional free quota.</small>
+        <button type="button" class="secondary" id="gem-start">Create with Gemini</button>
+        <small role="status" id="gem-report"></small>
+      </details>
+      <div id="ideas">
+        <button id="stardust">A floating translucent golden lotus containing a miniature galaxy, with shooting stars orbiting its petals and glowing butterflies that follow my cursor</button>
+        <button>A red fox sleeping on a mossy log</button>
+        <button>An animated luminous blue jellyfish with long violet tentacles</button>
+        <button>A golden flower with orbiting stars, shooting comets and a fiery glow</button>
+        <button>A reed and a cattail beside a pond with fireflies</button>
+        <button>A translucent obsidian rose with molten gold veins, falling embers and a crescent crystal vase</button>
+        <button>A glass terrarium containing a miniature fern, mushrooms and a tiny brass lantern</button>
+        <button>Wrap three pink tulips and two lavender sprigs in brown kraft paper, tie a velvet bow and add a handwritten card</button>
+      </div>
+      <div class="reference-row">
+        <canvas id="preview-plant" width="224" height="224" hidden></canvas
+        ><button id="choose-plant"><i data-icon="Images"></i>Use a plant photo</button
+        ><button id="paste-plant"><i data-icon="ClipboardPaste"></i>Paste image</button>
+      </div>
+      <small id="plant-help" role="status"
+        >Photos stay on your device. First use downloads the 89 MB vision model.</small
+      >
+      <div id="suggestions"></div>
+      <div id="swatches"></div>
+      <label class="ai-option">AI plant design<input type="checkbox" id="ai" checked /></label>
+      <label class="ai-option">Online scene edits (free, optional)<input type="checkbox" id="online" /></label>
+
+      <small id="ai-notes" hidden></small>
+      <small id="online-help"
+        >Lets a free language model help change a scene made of separate pieces. Your prompt and the scene description, including
+        card text, go to Calyx’s planner, which may forward them to the free tiers of Google Gemini, Groq or Cloudflare
+        Workers AI. Free tiers may use inputs to improve their products. Original images stay on your device.</small
+      >
+      <small
+        >AI 3D models: your description goes to Calyx’s picture service on Cloudflare or to a public Hugging Face Space, and the
+        generated picture goes to public Hugging Face Spaces run by their authors. Avoid private details. Flowers and photo imports never leave your device.</small
+      >
+      <small>MiniLM runs on this device. First use downloads about 23 MB plus the shared runtime.</small>
+    </dialog>
+    <dialog id="compose" aria-labelledby="compose-title">
+      <div class="panelHead" id="compose-title">
+        Send a flower<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="stationery">
+        <canvas id="card" aria-label="Flower card preview"></canvas>
+        <div id="note-fields">
+          <div class="greeting-row">
+            <label
+              >Greeting<input id="prefix" maxlength="64" dir="auto" value="For" placeholder="Optional"
+            /></label>
+            <label
+              >Name<input id="recipient" maxlength="40" dir="auto" placeholder="Someone special"
+            /></label>
+          </div>
+          <label
+            >Message<textarea
+              id="message"
+              rows="3"
+              maxlength="300"
+              dir="auto"
+              placeholder="I saw this and thought of you…"
+            ></textarea>
+          </label>
+          <label
+            >From<input id="sender" maxlength="40" dir="auto" placeholder="Your name (optional)"
+          /></label>
+          <small id="privacy"></small>
+          <div class="gift-actions">
+            <button id="send-link" class="primary"><i data-icon="Share"></i>Share</button>
+            <button id="copy-link" class="primary">Copy link</button>
+          </div>
+          <input id="manual-copy" readonly aria-label="Flower link" hidden />
+          <div class="gift-actions">
+            <button id="keep-note" class="secondary"><i data-icon="BookmarkPlus"></i>Save to gallery</button>
+            <button id="card-png" class="secondary"><i data-icon="ImageDown"></i>Save PNG</button>
+          </div>
+          <small id="note-status" role="status"></small>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="upload" aria-labelledby="uploadTitle">
+      <form method="dialog">
+        <div class="panelHead" id="uploadTitle">
+          Import<button aria-label="Close"><i data-icon="X"></i></button>
+        </div>
+        <p>
+          Bring in a photo or a finished 3D model. Files stay on this device.
+        </p>
+        <p id="error" role="alert"></p>
+        <label class="drop" id="drop-model"
+          ><input type="file" id="model-file" multiple /><i data-icon="Box"></i
+          ><strong>Choose or drop a 3D model</strong><small>GLB, glTF, FBX, OBJ, USDZ, STL, 3MF, STEP and more</small
+          ><small>Add textures and .mtl or .bin files together, or use a ZIP</small></label
+        >
+        <label class="drop" id="drop"
+          ><input type="file" id="file" accept="image/*" /><i data-icon="ImagePlus"></i
+          ><strong>Choose, drop or paste an image</strong><small>AI estimates its depth and approximates the back · Ctrl/⌘+V</small></label
+        >
+        <button type="button" id="paste-import" class="secondary"><i data-icon="ClipboardPaste"></i>Paste image</button>
+        <label>AI depth · 26 MB on first use<input id="neural-depth" type="checkbox" checked /></label>
+        <label>Remove background<input id="cut" type="checkbox" checked /></label>
+      </form>
+    </dialog>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <div class="panelHead" id="editor-title">
+        Edit cutout<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="switches" role="group" aria-label="Background removal">
+        <button data-method="Subject">Subject</button>
+        <button data-method="Edges">Edges</button>
+        <button data-method="Original">Original</button>
+      </div>
+      <div class="preview-area">
+        <canvas id="preview" aria-label="Paint on this cutout to erase or restore areas"></canvas>
+      </div>
+      <p id="editor-note" role="status"></p>
+      <div class="paint-controls">
+        <div class="switches" role="group" aria-label="Brush mode">
+          <button data-paint="0"><i data-icon="Eraser"></i>Erase</button>
+          <button data-paint="1"><i data-icon="Brush"></i>Restore</button>
+        </div>
+        <button id="undo" aria-label="Undo change" title="Undo change"><i data-icon="Undo2"></i></button>
+      </div>
+      <label>Brush size<input type="range" min="3" max="72" value="22" id="brush" /></label>
+      <button class="primary" id="apply">Apply cutout</button>
+    </dialog>
+    <dialog id="save-panel" aria-labelledby="saveTitle">
+      <div class="panelHead" id="saveTitle">
+        Save artwork<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="sample">
+        <img id="poster" alt="Current scene" /><label
+          >Artwork name<input type="text" id="art-name" maxlength="64" autocomplete="off"
+        /></label>
+      </div>
+      <button id="keep" class="primary"><i data-icon="BookmarkPlus"></i>Save to gallery</button>
+      <small>Reopen this 3D view in this browser on this device. Your original upload stays here too.</small>
+      <div class="export-row">
+        <select id="resolution" aria-label="Image resolution">
+          <option value="3840">4K PNG</option>
+          <option value="7680">8K PNG</option>
+        </select>
+        <button id="download" class="secondary"><i data-icon="Download"></i>Download</button>
+      </div>
+      <button class="secondary" id="share" hidden><i data-icon="Share"></i>Share or save to Photos</button>
+      <button class="secondary" id="original" hidden><i data-icon="ImageDown"></i><span>Download original</span></button>
+      <p role="status" class="feedback" id="saving"></p>
+    </dialog>
+    <dialog id="library" aria-labelledby="galleryTitle">
+      <div class="panelHead" id="galleryTitle">
+        My gallery<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <p>Saved in this browser. Clearing site data removes these artworks. Download a copy to keep it.</p>
+      <div id="entries"></div>
+      <p role="status" class="feedback" id="library-status"></p>
+    </dialog>
+  </body>
+</html>
