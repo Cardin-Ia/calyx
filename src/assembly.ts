@@ -83,6 +83,19 @@ function sample(source: T.BufferGeometry, l: Layer, count: number) {
   g.setAttribute('info', new T.InterleavedBufferAttribute(buffer, 2, 6))
   g.setAttribute('pigment', new T.BufferAttribute(pigment, 1))
   source.dispose()
+  const cast = source.userData.cast
+  if (cast)
+    g.userData.cast = (detail = 1) => {
+      // A bouquet holds many flowers, so each one is a little coarser.
+      const solid: T.BufferGeometry = cast(detail * 0.6)
+      const tint = solid.getAttribute('tint') as T.BufferAttribute
+      if (angle)
+        for (let i = 0; i < tint.count; i++) {
+          color.fromBufferAttribute(tint, i).applyAxisAngle(axis, angle).clampScalar(0, 1)
+          tint.setXYZ(i, color.x, color.y, color.z)
+        }
+      return solid
+    }
   return g
 }
 function hash(text = '') {
@@ -124,6 +137,7 @@ function partObject(l: Layer, stage: Stage) {
     }
     p.y+=.098*sin(2.1*time);`
     shader.vertexShader = original.vertexShader.replace('vec3 p = position;', 'vec3 p = position;' + motion)
+    object.userData.motion = { code: motion }
     object.material = shader
   }
   if (spec.shape === 'jellyfish') {
@@ -131,9 +145,7 @@ function partObject(l: Layer, stage: Stage) {
     const original = stage.cloud.material as T.ShaderMaterial
     const shader = original.clone()
     shader.uniforms = original.uniforms
-    shader.vertexShader = original.vertexShader.replace(
-      'vec3 p = position;',
-      `vec3 p = position;
+    const swim = `
       float d=max(0.,1.5-position.y);
       float phase=time*1.82-d*.72;
       float pulse=sin(phase)*.074+.019*sin(2.*phase);
@@ -141,8 +153,9 @@ function partObject(l: Layer, stage: Stage) {
       p.y+=.12*sin(time*1.82-.9)-.74*pulse*max(0.,position.y-1.45);
       p.x+=.093*d*sin(phase*.68+position.z*.51);
       p.z+=.069*d*cos(phase*.61+position.x*.45);
-    `,
-    )
+    `
+    shader.vertexShader = original.vertexShader.replace('vec3 p = position;', 'vec3 p = position;' + swim)
+    object.userData.motion = { code: swim, clear: true }
     shader.depthWrite = false
     shader.blending = T.AdditiveBlending
     shader.fragmentShader = shader.fragmentShader.replace('vec4(col,intensity)', 'vec4(col,intensity*.48)')
@@ -210,6 +223,7 @@ function partObject(l: Layer, stage: Stage) {
   if (spec.motion === 'wave') {
     // Mesh surfaces have already been sampled into the particle skin.
     for (const child of object.children) if (child instanceof T.Mesh) child.visible = false
+    const swing = 'p.z+=travel*sin(tempo*time+p.y*2.+p.x);'
     const original = stage.cloud.material as T.ShaderMaterial
     const shader = object.material === original ? original.clone() : (object.material as T.ShaderMaterial)
     shader.uniforms = {
@@ -221,8 +235,13 @@ function partObject(l: Layer, stage: Stage) {
       'uniform float tempo, travel;\n' +
       shader.vertexShader.replace(
         'vec3 p = position;',
-        'vec3 p = position; p.z+=travel*sin(tempo*time+p.y*2.+p.x);',
+        'vec3 p = position;' + swing,
       )
+    object.userData.motion = {
+      ...object.userData.motion,
+      code: swing + (object.userData.motion?.code ?? ''),
+      uniforms: { tempo: shader.uniforms.tempo, travel: shader.uniforms.travel },
+    }
     object.material = shader
     object.frustumCulled = false
   }

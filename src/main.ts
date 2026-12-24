@@ -20,15 +20,21 @@ import { setupWriter, kindOf, keepsakeTitle } from './writer'
 import { keepsakeIds, validKeepsake, type Keepsake, type Kind } from './keepsake'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
 import { giftLink, parseGift, greeting, drawCard, type Note, type Gift } from './note'
+import { kindAt, previewOf } from './share'
 import { capture, exportPNG, download, thumbnail } from './export'
 import './style.css'
 import './writer.css'
 import './type-face.css'
+import './places.css'
 import { loadType } from './words'
+import { looks, lookOf, type Look } from './light'
+import { backdrops, cssOf, validPlace, type Place } from './backdrops'
 import {
   createElement,
   Trash2,
   Mail,
+  Flower,
+  Mountain,
   Copy,
   EyeOff,
   Sparkles,
@@ -82,6 +88,8 @@ import { sat } from './particles'
 const icons = {
   Trash2,
   Mail,
+  Flower,
+  Mountain,
   Copy,
   EyeOff,
   Sparkles,
@@ -184,8 +192,6 @@ if (!canvas.getContext('webgl2', { alpha: true, powerPreference: 'high-performan
 }
 const stage = new Stage(canvas, grow(0))
 const { uniforms: u, composite: c, cloud } = stage
-// The style used before a keepsake opened, which brings its own.
-let modeBefore: boolean | undefined
 let writer: ReturnType<typeof setupWriter> | undefined
 let touring = false
 let tourTime = 0
@@ -292,8 +298,6 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   tourTime = 0
   fillNote()
   writer?.close()
-  if (modeBefore !== undefined) mode(modeBefore)
-  modeBefore = undefined
   activePhoto = undefined
   activeCutout = undefined
   activeMade = undefined
@@ -360,15 +364,13 @@ el('tour').onclick = () => tour(!touring)
 el('prev').onclick = () => next(-1)
 el('next').onclick = () => next(1)
 el('reset').onclick = reset
-function mode(ascii: boolean) {
-  if (ascii) void loadType().then(() => stage.refreshType())
-  c.ascii.value = +ascii
-  el('type-row').hidden = !ascii
-  el('particles').setAttribute('aria-pressed', String(!ascii))
-  el('ascii').setAttribute('aria-pressed', String(ascii))
+function mode(look: Look) {
+  if (look === 'ascii') void loadType().then(() => stage.refreshType())
+  stage.setLook(look)
+  el('type-row').hidden = look !== 'ascii'
+  for (const id of looks) el(id).setAttribute('aria-pressed', String(id === look))
 }
-el('particles').onclick = () => mode(false)
-el('ascii').onclick = () => mode(true)
+for (const id of looks) el(id).onclick = () => mode(id)
 function pause(value: boolean) {
   paused = value
   el('pause').replaceChildren(createElement(paused ? Play : Pause))
@@ -392,6 +394,44 @@ document.onfullscreenchange = () => {
   )
 }
 if (!document.fullscreenEnabled) el('full').hidden = true
+// Where the flowers stand. The visitor's own choice is remembered here.
+let shade = '#7a2f5a'
+function setPlace(place: Place, mine = false) {
+  stage.setPlace(place)
+  if (place.shade) shade = place.shade
+  for (const b of el('place-list').querySelectorAll<HTMLElement>('[data-place]'))
+    b.setAttribute('aria-pressed', String(b.dataset.place === (place.backdrop ?? 'midnight')))
+  el('place-custom').hidden = place.backdrop !== 'custom'
+  input('place-color').value = shade
+  if (mine) localStorage.setItem('calyx-place', JSON.stringify(place))
+}
+for (const b of backdrops) {
+  const button = document.createElement('button')
+  button.dataset.place = b.id
+  const face = document.createElement('span')
+  if (b.kind > 2) face.style.background = `center/cover url(./places/${b.id}.webp)`
+  else face.style.background = b.id === 'custom' ? 'conic-gradient(#d8456f,#c9812f,#3f9a5a,#2f7fae,#7a55c4,#d8456f)' : cssOf(b)
+  button.append(face, b.name)
+  button.onclick = () => setPlace(validPlace(b.id, shade), true)
+  el('place-list').append(button)
+}
+input('place-color').oninput = () => setPlace({ backdrop: 'custom', shade: input('place-color').value }, true)
+try {
+  const kept = JSON.parse(localStorage.getItem('calyx-place') ?? '{}')
+  setPlace(validPlace(kept.backdrop, kept.shade))
+} catch {
+  setPlace({})
+}
+function places(open: boolean) {
+  el('places').hidden = !open
+  el('place').setAttribute('aria-expanded', String(open))
+  if (open) settings(false)
+}
+el('place').onclick = () => places(!!el('places').hidden)
+el('places-close').onclick = () => places(false)
+document.addEventListener('pointerdown', (e) => {
+  if (!(e.target as Element).closest('#places,#place')) places(false)
+})
 function settings(open: boolean) {
   el('adjust').hidden = !open
   el('tune').setAttribute('aria-expanded', String(open))
@@ -488,19 +528,23 @@ el('remix').onclick = () => {
 void sound(true)
 input('volume').oninput = () => music.setVolume(+input('volume').value)
 
+// The page keeps finding its own files when the address changes.
+const root = site()
+{
+  const base = document.querySelector('base') ?? document.createElement('base')
+  base.href = root
+  document.head.prepend(base)
+}
 // Opens a keepsake with the visitor's own words, or a given one.
 const openKeepsake = (kind: Kind, k?: Keepsake, gift = false) => writer!.open(k, kind, gift)
 writer = setupWriter({
   stage,
   clear(id) {
-    // Leaving one keepsake for another keeps the style from before the first.
-    const before = modeBefore ?? !!c.ascii.value
     select(id, emptyGeometry())
-    modeBefore = before
-    mode(true)
   },
   resize,
   status,
+  address,
   paused: () => paused,
   play: () => pause(false),
   link: () =>
@@ -578,7 +622,9 @@ function view(): Omit<Gift, 'note'> {
     zoom: stage.zoom,
     rotation: [cloud.rotation.x, cloud.rotation.y],
 
-    ascii: !!c.ascii.value,
+    ascii: stage.look === 'ascii',
+    ...(stage.look === 'solid' ? { look: 'solid' as const } : {}),
+    ...stage.placed,
     spin: fullRotation,
     settings: Object.fromEntries(rangeIds.map((id) => [id, input(id).value])),
   }
@@ -620,7 +666,7 @@ el('download').onclick = async () => {
   clearExport()
   const side = Number(resolution.value)
   const name =
-    'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (c.ascii.value ? '-ASCII' : '') + '.png'
+    'Calyx-' + title().replace(/[^\p{L}\p{N}._ -]/gu, '_') + (stage.look === 'ascii' ? '-ASCII' : stage.look === 'solid' ? '-Solid' : '') + '.png'
   el('saving').textContent = 'Rendering ' + (side === 7680 ? '8K' : '4K') + ' artwork…'
   try {
     await new Promise((r) => setTimeout(r, 50))
@@ -654,7 +700,8 @@ function applyView(scene: Scene | Gift) {
   for (const id of rangeIds) input(id).value = scene.settings[id] ?? input(id).defaultValue
   input('spin').checked = scene.spin
   adjust()
-  mode(scene.ascii)
+  mode(lookOf(scene))
+  setPlace(validPlace(scene.backdrop, scene.shade))
   yaw = scene.rotation[1]
   pitch = scene.rotation[0]
   cloud.rotation.set(pitch, yaw, 0)
@@ -688,7 +735,6 @@ el('arrange').onclick = el('rearrange').onclick = () => {
     fillNote(draft)
     input('hue').value = '0'
     input('glow').value = '69'
-    mode(false)
     adjust()
   }).catch(() => {
     studioDialog.close()
@@ -763,7 +809,6 @@ async function showModel(made: Sculpture, test = () => true) {
   for (const id of rangeIds) input(id).value = input(id).defaultValue
   // Low glow keeps surface color and edges readable.
   input('glow').value = '24'
-  mode(false)
   adjust()
   // Open on a three-quarter view, where depth reads best.
   yaw = 0.55
@@ -851,7 +896,7 @@ async function showGallery() {
       label.textContent = oldName ? exhibits[10][1] : scene.title
       const details = document.createElement('small')
       details.textContent =
-        (scene.note ? 'Flower note' : scene.ascii ? 'ASCII' : 'Particles') +
+        (scene.note ? 'Flower note' : { particles: 'Particles', ascii: 'ASCII', solid: 'Solid' }[lookOf(scene)]) +
         ' · ' +
         new Date(scene.saved).toLocaleDateString()
       const img = document.createElement('img')
@@ -1949,6 +1994,20 @@ async function keepNote(received: boolean) {
 }
 el('keep-note').onclick = () => keepNote(false)
 el('gift-save').onclick = () => keepNote(true)
+// Message apps read the address and nothing after the #, so the address names
+// the keepsake that is open. The words stay out of it.
+function address(path: string) {
+  if (location.hash.startsWith('#gift=')) return
+  const next = root + (path && path + '/')
+  if (location.href.split('#')[0] !== next) history.replaceState(null, '', next)
+}
+// The address of a keepsake, opened without a message in it.
+function openAddress() {
+  const here = location.hash ? undefined : kindAt(location.pathname)
+  if (!here) return
+  const same = previewOf({ keepsake: writer!.draft(here.kind), specimen: 0 }).path === previewOf({ keepsake: here, specimen: 0 }).path
+  void openKeepsake(here.kind, same ? undefined : here)
+}
 async function openLink() {
   if (location.hash === '#stardust') {
     const recipe = planScene(el('stardust').textContent!).recipe!
@@ -2004,6 +2063,7 @@ new ResizeObserver(() => {
   if (!gift.hidden) resize()
 }).observe(gift)
 openLink()
+openAddress()
 
 window.addEventListener('resize', resize)
 resize()

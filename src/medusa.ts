@@ -25,7 +25,7 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
     )
   }
   // Transparent dome with luminous radial canals and a double, pleated lip.
-  for (let i = 0; i < 65000; i++) {
+  c.sheet(65000, () => {
     const a = tau * rand(),
       t = Math.sqrt(rand())
     const p = bell(a, t)
@@ -36,18 +36,18 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
       .lerp(body, 0.28 + 0.35 * cos(a * 8) * t + 0.35 * rand())
       .lerp(rim, 0.37 * seam + 0.41 * t ** 8 + 0.66 * spec)
     c.put(p, color, 0.45 + 0.5 * rand(), 0.42 + 0.49 * rand() + 0.12 * cos(36 * a))
-  }
+  })
   for (let j = 0; j < 32; j++) {
     const phase = (j * tau) / 32
-    for (let i = 0; i < 415; i++) {
+    c.sheet(415, (i) => {
       const t = rand(),
         a = phase + 0.019 * sin(t * 14 + j) + jitter() * 0.006
       const p = bell(a, t)
       c.put(p, rim, 0.42 + 0.38 * rand(), (0.55 + 0.44 * rand()) * (j % 2 ? 0.66 : 1))
       if (i % 2 === 0) c.put(bell(a + 0.075 * sin(PI * t), t), body, 0.59, 0.81)
-    }
+    })
   }
-  for (let i = 0; i < 16000; i++) {
+  c.sheet(16000, () => {
     const a = rand() * tau,
       t = rand()
     const p = bell(a, 1)
@@ -56,9 +56,9 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
     p.x *= k
     p.z *= k
     c.put(p, t < 0.1 || t > 0.94 ? ice : rim, 0.61 + rand() * 0.39, 0.53 + 0.62 * rand())
-  }
+  })
   // Bioluminescent clover under the bell.
-  for (let i = 0; i < 8500; i++) {
+  c.sheet(8500, () => {
     const a = tau * rand(),
       r = (0.36 + 0.24 * cos(4 * a) + 0.05 * jitter()) * R
     c.put(
@@ -67,11 +67,11 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
       0.8,
       0.55 + 0.46 * rand(),
     )
-  }
+  })
   // Voluminous, folded oral arms. The ruffle wavelength decreases toward the tips.
   for (let j = 0; j < 4; j++) {
     const a = (j * PI) / 2 + 0.45
-    for (let i = 0; i < 7350; i++) {
+    c.sheet(7350, () => {
       const t = rand(),
         u = jitter(),
         b = a + 3 * t + 0.56 * sin(10 * t + a)
@@ -89,7 +89,7 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
         0.72 + rand() * 0.36,
         0.54 + 0.42 * rand(),
       )
-    }
+    })
   }
   const count = s.count ?? 34
   for (let j = 0; j < count; j++) {
@@ -98,7 +98,7 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
     const len = L * (2.5 + 2.63 * rand()),
       phase = tau * rand(),
       freq = 6 + rand() * 9
-    for (let i = 0; i < Math.floor(25100 / count); i++) {
+    c.sheet(Math.floor(25100 / count), () => {
       const t = rand(),
         w = 0.012 * (1 - t) + 0.003
       const p = start.clone().multiplyScalar(1 - 0.44 * t + 0.13 * sin(t * 7) * t)
@@ -107,6 +107,6 @@ export function medusa(c: Cloud, s: PartSpec, body: V) {
       p.y = start.y - len * t
       const bead = pow(0.5 + 0.5 * cos(85 * t + phase), 12)
       c.put(p, filament.clone().lerp(ice, 0.14 + 0.51 * bead), 0.66 + 0.42 * bead, 0.6 + 0.46 * rand())
-    }
+    })
   }
 }

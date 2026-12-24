@@ -4,6 +4,8 @@ import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
 import { wrapLines, type Act } from './keepsake'
 import { ribbon, typeface } from './words'
 import type { Stage } from './light'
+import { daylight } from './solid'
+import { finer, glowDot, glowing, small, sprinkle } from './sprinkle'
 
 const tie = -1.95,
   foot = -4.05
@@ -45,7 +47,8 @@ vec3 shade(vec3 tint,vec3 n,vec3 eye){
 }`
 // Merge surface patches into one mesh. Each vertex remembers the middle of its
 // own petal, so petals can fly in whole.
-function solid(patches: Patch[], open: 0 | 1 = 1) {
+export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
+  const patches = from.map((p) => ({ ...p, grid: p.grid.map((n) => Math.round(n * fine)) as [number, number] }))
   let points = 0,
     cells = 0
   for (const { grid } of patches) {
@@ -56,6 +59,7 @@ function solid(patches: Patch[], open: 0 | 1 = 1) {
     normal = new Float32Array(points * 3),
     tint = new Float32Array(points * 3),
     piece = new Float32Array(points * 4),
+    st = new Float32Array(points * 2),
     turn = new Float32Array(points)
   const index = new Uint32Array(cells * 6)
   let n = 0,
@@ -85,6 +89,8 @@ function solid(patches: Patch[], open: 0 | 1 = 1) {
         tint.set([color.x, color.y, color.z], n * 3)
         piece.set([middle.x, middle.y, middle.z, chance(id * 1.37)], n * 4)
         turn[n] = patch.order
+        // Along and across, the way veins run.
+        st.set([j / nv, i / nu], n * 2)
         n++
       }
     for (let j = 0; j < nv; j++)
@@ -101,6 +107,7 @@ function solid(patches: Patch[], open: 0 | 1 = 1) {
   g.setAttribute('tint', new T.BufferAttribute(tint, 3))
   g.setAttribute('piece', new T.BufferAttribute(piece, 4))
   g.setAttribute('turn', new T.BufferAttribute(turn, 1))
+  g.setAttribute('st', new T.BufferAttribute(st, 2))
   g.setIndex(new T.BufferAttribute(index, 1))
   return g
 }
@@ -160,7 +167,7 @@ function arrange(choice: string): Head[] {
 }
 function tube(path: V[], radius: number, tone: (t: number) => V, sides = 5) {
   const curve = new T.CatmullRomCurve3(path)
-  const steps = Math.max(8, path.length * 2)
+  const steps = Math.max(8, path.length * 3)
   const frames = curve.computeFrenetFrames(steps, false)
   const at = Array.from({ length: steps + 1 }, (_, i) => curve.getPointAt(i / steps))
   const patch: Patch = {
@@ -168,11 +175,12 @@ function tube(path: V[], radius: number, tone: (t: number) => V, sides = 5) {
     order: 0,
     tone: (_, t) => tone(t),
     at(u, t) {
-      const i = Math.round(t * steps)
-      return at[i]
-        .clone()
-        .addScaledVector(frames.normals[i], Math.cos(u * tau) * radius)
-        .addScaledVector(frames.binormals[i], Math.sin(u * tau) * radius)
+      const i = Math.min(steps - 1, Math.floor(t * steps)),
+        f = t * steps - i
+      const mid = (list: V[]) => list[i].clone().lerp(list[i + 1], f)
+      return mid(at)
+        .addScaledVector(mid(frames.normals), Math.cos(u * tau) * radius)
+        .addScaledVector(mid(frames.binormals), Math.sin(u * tau) * radius)
     },
   }
   return patch
@@ -262,9 +270,15 @@ function knot(p: ReturnType<typeof palette>): Patch[] {
 }
 
 const common = /* glsl */ `
-uniform float clock,time,breeze;
+uniform float clock,time,breeze,firm;
 varying vec3 tone,facingN,eyeAt;
+varying vec2 along;attribute vec2 st;
 varying float glint;
+#ifdef GRAIN
+uniform float pixels,grainSize,density,touch,aspect,force;uniform vec2 pointer;
+attribute vec3 mote;varying float spark;
+${glowing}
+#endif
 vec3 swing(vec3 p){
   float high=smoothstep(-1.9,3.6,p.y);
   p.x+=.05*breeze*high*sin(time*1.1+p.y*.7+p.z*.4);
@@ -279,15 +293,37 @@ float sweep(vec3 p){
 }
 void finish(vec3 p,vec3 n,vec3 color){
   vec4 e=modelViewMatrix*vec4(p,1.);
-  eyeAt=e.xyz;facingN=normalMatrix*n;tone=color;glint=sweep(p);
+  eyeAt=e.xyz;facingN=normalMatrix*n;tone=color;glint=sweep(p);along=st;
   gl_Position=projectionMatrix*e;
+#ifdef GRAIN
+  if(mote.z>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+  // Points step aside for the pointer, as they do in the garden.
+  vec2 delta=(gl_Position.xy/gl_Position.w-pointer)*vec2(aspect,1.);
+  float near=exp(-dot(delta,delta)*27.)*touch;
+  e.xy+=(delta*1.22+.1*vec2(sin(mote.z*135.),cos(mote.z*910.)))*near*force;e.z+=near*.23;
+  gl_Position=projectionMatrix*e;
+  tone*=mote.y;
+  float size;glowPoint(mote,pixels,grainSize,time,-e.z,spark,size);
+  gl_PointSize=size;
+#endif
 }`
-const surface = lightGLSL + `
+const surface = lightGLSL + daylight + glowDot + `
 varying vec3 tone,facingN,eyeAt;
+varying vec2 along;
 varying float glint;
-uniform float clear;
+uniform float clear,firm,silk;
+#ifdef GRAIN
+varying float spark;
+#endif
 void main(){
-  vec3 c=shade(tone,facingN,eyeAt);
+#ifdef GRAIN
+  vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
+  float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
+  vec3 g=tone*(.62+.62*key)+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
+  gl_FragColor=vec4(g,glowDot(spark));
+  return;
+#endif
+  vec3 c=firm>.5?daylit(tone,facingN,eyeAt,along,silk):shade(tone,facingN,eyeAt);
   c+=glint*(.34*tone+.14);
   gl_FragColor=vec4(c,clear);
 }`
@@ -327,10 +363,10 @@ void main(){
   up=turn-(1.35*smoothstep(0.,1.25,clock));
   finish(swing(position),normal,tint+vec3(.5,.48,.62)*exp(-up*up*900.)*(1.-smoothstep(1.2,1.7,clock)));
 }`
-const stemFragment = surface.replace('void main(){', 'varying float up;\nvoid main(){\n  if(up>0.)discard;')
+const stemFragment = surface.replace(/void main\(\)\{(?![\s\S]*void main)/, 'varying float up;\nvoid main(){\n  if(up>0.)discard;')
 const paperVertex = common + `
 attribute vec3 tint;attribute vec4 piece;attribute float turn;
-uniform float begin,along;
+uniform float begin,run;
 void main(){
   // The sheet climbs out of the knot, its edge still curled over.
   float g=smoothstep(0.,1.,(clock-begin)/1.05);
@@ -450,15 +486,52 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   const p = palette(hue)
   const group = new T.Group()
   const clock = { value: 0 }
-  const shared = { clock, time: stage.uniforms.time, breeze: stage.uniforms.breeze }
+  const u = stage.uniforms
+  const shared = { clock, time: u.time, breeze: u.breeze, firm: stage.composite.firm, ...stage.sun }
+  const light = { ...shared, pixels: u.pixels, grainSize: u.grainSize, density: u.density, touch: u.touch, aspect: u.aspect, force: u.force, pointer: u.pointer }
   const material = (vertexShader: string, extra: Record<string, T.IUniform> = {}, fragmentShader = surface) =>
-    new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms: { ...shared, clear: { value: 1 }, ...extra } })
+    new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms: { ...shared, clear: { value: 1 }, silk: { value: 0.12 }, ...extra } })
+  // Each surface also has a version made of light, made when first seen.
+  const surfaces: { mesh: T.Mesh; count: number; points?: T.Points }[] = []
+  const keep = (mesh: T.Mesh, count: number) => {
+    surfaces.push({ mesh, count: Math.round(count * (small() ? 0.6 : 1)) })
+    return mesh
+  }
+  function scatter() {
+    for (const s of surfaces) {
+      if (s.points) continue
+      const from = s.mesh.geometry
+      let g: T.BufferGeometry = sprinkle(from, s.count)
+      if (from instanceof T.InstancedBufferGeometry) {
+        const many = new T.InstancedBufferGeometry()
+        for (const [name, a] of Object.entries(g.attributes)) many.setAttribute(name, a)
+        for (const name of ['spot', 'pose', 'fate']) many.setAttribute(name, from.getAttribute(name))
+        many.instanceCount = from.instanceCount
+        g = many
+      }
+      const m = s.mesh.material as T.ShaderMaterial
+      s.points = new T.Points(g, new T.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, transparent: true, defines: { GRAIN: 1 }, uniforms: { ...m.uniforms, ...light } }))
+      s.points.frustumCulled = false
+      s.points.renderOrder = s.mesh.renderOrder
+      group.add(s.points)
+    }
+  }
+  group.userData.animate = () => {
+    const loose = stage.look === 'particles'
+    if (loose) scatter()
+    for (const s of surfaces) {
+      s.mesh.visible = !loose
+      if (s.points) s.points.visible = loose
+    }
+    return () => {}
+  }
 
   const heads = arrange(bloom ? choice : mixed)
   for (const kind of new Set(heads.map((h) => h.bloom))) {
     const mine = heads.filter((h) => h.bloom === kind)
     const g = new T.InstancedBufferGeometry()
-    const base = solid(kind.head())
+    const patches = kind.head()
+    const base = solid(patches, 1, finer(patches, (900000 * mine.length) / heads.length, mine.length))
     for (const [name, a] of Object.entries(base.attributes)) g.setAttribute(name, a)
     g.setIndex(base.index)
     const spot = new Float32Array(mine.length * 4),
@@ -475,9 +548,9 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
     g.setAttribute('pose', new T.InstancedBufferAttribute(pose, 4))
     g.setAttribute('fate', new T.InstancedBufferAttribute(fate, 3))
     g.instanceCount = mine.length
-    const mesh = new T.Mesh(g, material(headVertex))
+    const mesh = new T.Mesh(g, material(headVertex, { silk: { value: 1 } }))
     mesh.frustumCulled = false
-    group.add(mesh)
+    group.add(keep(mesh, Math.min(70000, 620000 / heads.length)))
   }
 
   // Stems, with a few leaves tucked under large flowers.
@@ -504,41 +577,42 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
       })
     }
   })
-  const stems = solid(greens)
+  const stems = solid(greens, 1, finer(greens, 160000))
   // Height along the bouquet drives the growth.
   const height = stems.getAttribute('position'),
     turns = stems.getAttribute('turn')
   for (let i = 0; i < turns.count; i++) turns.setX(i, (height.getY(i) - foot + 0.2) / (3.4 - foot))
   const stalks = new T.Mesh(stems, material(stemVertex, {}, stemFragment))
   stalks.frustumCulled = false
-  group.add(stalks)
+  group.add(keep(stalks, 90000))
 
   // Paper. Vertices keep their place along the sheet for the unrolling.
   const wraps = [...wrapping(p), skirt(p)]
   wraps.forEach((patch, i) => {
-    const g = solid([patch])
-    const t = g.getAttribute('turn')
-    const [nu, nv] = patch.grid
-    for (let k = 0; k < t.count; k++) t.setX(k, Math.floor(k / (nu + 1)) / nv)
+    const g = solid([patch], 1, small() ? 1.6 : 2.6)
+    const t = g.getAttribute('turn'),
+      st = g.getAttribute('st')
+    for (let k = 0; k < t.count; k++) t.setX(k, st.getX(k))
     const clear = [1, 0.8, 0.8, 0.6, 1][i]
     const m = material(paperVertex, { begin: { value: 2.75 + [0.1, 0.2, 0.3, 0.42, 0][i] }, clear: { value: clear } })
     if (clear < 1) m.transparent = true
     const mesh = new T.Mesh(g, m)
     mesh.frustumCulled = false
     mesh.renderOrder = 1 + i * 0.1
-    group.add(mesh)
+    // Front sheets are thinner, so the flowers glow through them.
+    group.add(keep(mesh, [120000, 60000, 60000, 26000, 16000][i]))
   })
-  const bow = new T.Mesh(solid(knot(p)), material(plainVertex, { begin: { value: 3.75 } }))
+  const bow = new T.Mesh(solid(knot(p), 1, 2.4), material(plainVertex, { begin: { value: 3.75 } }))
   bow.renderOrder = 2
   bow.frustumCulled = false
   // One long loose end trails away from the knot.
   const trail = new T.Mesh(
-    solid([tube([v(0.12, tie - 0.05, 0.3), v(0.7, tie - 0.75, 0.62), v(1.5, tie - 1.55, 0.6), v(2.5, tie - 2.02, 0.3), v(3.5, tie - 2.2, 0)], 0.026, (t) => mix(p.pale, p.ribbon, 0.35 + 0.65 * t), 4)]),
+    solid([tube([v(0.12, tie - 0.05, 0.3), v(0.7, tie - 0.75, 0.62), v(1.5, tie - 1.55, 0.6), v(2.5, tie - 2.02, 0.3), v(3.5, tie - 2.2, 0)], 0.026, (t) => mix(p.pale, p.ribbon, 0.35 + 0.65 * t), 4)], 1, 2.4),
     material(plainVertex, { begin: { value: 4 } }),
   )
   trail.renderOrder = 2
   trail.frustumCulled = false
-  group.add(bow, trail)
+  group.add(keep(bow, 14000), keep(trail, 6000))
 
   // The tag hangs from its own short thread and can be lifted to be read.
   const face = document.createElement('canvas')
@@ -565,7 +639,7 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   tag.frustumCulled = false
   const line = new T.Mesh(solid([tube([v(0.08, tie, 0.34), v(0.3, tie - 0.12, 0.62), v(0.46, tie - 0.32, 0.72)], 0.02, () => p.pale, 4)]), material(plainVertex, { begin: { value: 4 } }))
   line.frustumCulled = false
-  group.add(line, tag)
+  group.add(keep(line, 1500), tag)
   let near = 0,
     reading = false
   const home = v(0.46, tie - 0.3, 0.74),
@@ -661,14 +735,15 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
     },
   }
 }
-// The mixed bouquet for the letter, as surfaces that type can be set along.
-export function posy() {
-  const p = palette(0x9a7cf0)
-  const heads = arrange(mixed)
+// A wrapped bouquet for the letter, as surfaces that type can be set along.
+export function posy(choice: string) {
+  const hue = findBloom(choice)?.hue ?? 0x9a7cf0
+  const p = palette(hue)
+  const heads = arrange(choice)
   const green: Patch[] = heads.map((h, i) => {
     const color = mix(rgb(h.bloom.stem), p.strong, 0.1).multiplyScalar(0.8 + 0.25 * chance(i))
     return tube(h.stem, 0.04, () => color)
   })
-  return { hue: 0x9a7cf0, heads, green: [...green, ...wrapping(p), skirt(p), ...knot(p)] }
+  return { hue, heads, green: [...green, ...wrapping(p), skirt(p), ...knot(p)] }
 }
 export const wrappedChoices = [...blooms.map((b) => b.id), mixed]

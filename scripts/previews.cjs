@@ -1,8 +1,8 @@
 // Draws the pictures that message apps show for a link, and the site's icons.
-// Start `npm run dev -- --port 5199`, then: node scripts/previews.cjs [words in the path]
+// Start `npm run dev -- --port 5199`, then: node scripts/previews.cjs [words in the path, or places]
 // Needs Playwright with Chromium.
 const { chromium } = require('playwright')
-const { mkdirSync } = require('node:fs')
+const { mkdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const site = process.env.SITE || 'http://localhost:5199/'
 const out = join(__dirname, '../public')
@@ -43,8 +43,10 @@ const [part = 0, parts = 1] = (process.env.PART || '0/1').split('/').map(Number)
       document.getElementById('e').hidden = kind !== 'made'
       stage.dress(0)
       stage.cloud.rotation.set(0, 0, 0)
-      stage.composite.ascii.value = 1
-      stage.composite.cell.value.set(6, 9)
+      // Paper, wax and petals read best at the size of a thumbnail.
+      stage.setLook(kind === 'letter' || kind === 'bouquet' || kind === 'arranged' ? 'solid' : 'particles')
+      const festive = { snowflake: 'winter', tree: 'christmas', bell: 'christmas', gift: 'christmas', 'candy-cane': 'christmas' }
+      stage.setPlace(kind === 'letter' && festive[id] ? { backdrop: festive[id] } : {})
       const add = (act, seconds) => {
         stage.replace(A.emptyGeometry())
         stage.cloud.add(act.group)
@@ -84,6 +86,26 @@ const [part = 0, parts = 1] = (process.env.PART || '0/1').split('/').map(Number)
       await icon.goto(site + 'blank')
       await icon.waitForTimeout(200)
       await icon.screenshot({ path: join(out, name + '.png') })
+    }
+  }
+  if (!part && (!process.argv[2] || process.argv[2] === 'places')) {
+    // Small pictures of the painted backgrounds, for their buttons.
+    mkdirSync(join(out, 'places'), { recursive: true })
+    for (const id of ['winter', 'christmas']) {
+      const data = await page.evaluate(async (id) => {
+        stage.dress(0)
+        stage.replace(kit.A.emptyGeometry())
+        stage.setLook('particles')
+        stage.setPlace({ backdrop: id })
+        stage.resize(520, 300, 1, 9, 0, 0)
+        stage.render()
+        const small = document.createElement('canvas')
+        small.width = 260
+        small.height = 150
+        small.getContext('2d').drawImage(document.getElementById('c'), 0, 0, 260, 150)
+        return small.toDataURL('image/webp', 0.82)
+      }, id)
+      writeFileSync(join(out, 'places', id + '.webp'), Buffer.from(data.split(',')[1], 'base64'))
     }
   }
   console.log(wanted.length, 'pictures')

@@ -40,7 +40,7 @@ export function loft(c: Cloud, s: PartSpec, base: V, accent: V) {
     flutes = s.petals ?? 6
   const light = v(-0.54, 0.65, 0.62).normalize()
   const count = Math.min(120000, Math.max(1200, Math.ceil(length * (940 + 36500 * R))))
-  for (let i = 0; i < count; i++) {
+  c.sheet(count, () => {
     const t = c.rand(),
       u = t * steps,
       j = Math.floor(u),
@@ -69,7 +69,7 @@ export function loft(c: Cloud, s: PartSpec, base: V, accent: V) {
     const shade =
       0.52 + 0.28 * normal.dot(light) + 0.18 * c.rand() + 0.055 * rib + 0.17 * pow(1 - abs(normal.z), 3)
     c.put(p, color, 0.55 + 0.56 * c.rand(), shade * (s.material === 'glow' ? 1.31 : 1))
-  }
+  })
 }
 
 // A ruled surface between two independent cubic Bézier edges. The two
@@ -112,7 +112,7 @@ export function membrane(c: Cloud, s: PartSpec, base: V, accent: V) {
     0,
   )
   const count = Math.max(3800, Math.min(70000, Math.round(total * 7800)))
-  for (let i = 0; i < count; i++) {
+  c.sheet(count, () => {
     const t = c.rand() * segments,
       j = Math.floor(t),
       u = c.rand(),
@@ -141,5 +141,5 @@ export function membrane(c: Cloud, s: PartSpec, base: V, accent: V) {
       0.71 + c.rand() * 0.47,
       (0.66 + 0.33 * c.rand() + 0.12 * vein) * (s.material === 'glow' ? 1.4 : 1),
     )
-  }
+  })
 }

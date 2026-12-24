@@ -1,5 +1,5 @@
 import { blooms, mixed } from './blooms.ts'
-import { type Keepsake } from './keepsake.ts'
+import { starters, validKeepsake, type Keepsake } from './keepsake.ts'
 import { findSeal, seals } from './seals.ts'
 
 // Message apps build a preview from a page's address alone and never see what
@@ -11,12 +11,16 @@ const flowers = ['lily', 'rose', 'spider-lily', 'sunflower', 'lavender', 'hydran
 const names = ['lily', 'rose', 'spider lily', 'sunflower', 'sprig of lavender', 'hydrangea', 'bouquet', 'blue lotus', 'poppy', 'tulip', 'Silent Princess']
 const a = (noun: string) => (/^[aeiou]/i.test(noun) ? 'An ' : 'A ') + noun
 
-const letter = (seal: string): Preview => ({
-  path: 'letter/' + seal,
-  title: 'A love letter for you',
-  text: 'Sealed with a ' + seal + '. Tap to open it.',
-  alt: 'A sealed envelope with a ' + seal + ' in wax',
-})
+const letter = (id: string): Preview => {
+  const s = findSeal(id)!
+  const what = a(s.shows ?? s.name.toLowerCase()).replace(/^A/, 'a')
+  return {
+    path: 'letter/' + id,
+    title: 'A love letter for you',
+    text: 'Sealed with ' + what + '. Tap to open it.',
+    alt: 'A sealed envelope with ' + what + ' in wax',
+  }
+}
 const wrapped = (id: string): Preview => {
   const name = id === mixed ? 'mixed' : blooms.find((b) => b.id === id)!.name.replace(/^(?!Silent)./, (c) => c.toLowerCase()).replace('Lily', 'lily').replace('Blossom', 'blossom')
   return {
@@ -52,6 +56,12 @@ export function previewOf(gift: { keepsake?: Keepsake; layers?: unknown; specime
   if (k) return k.kind === 'letter' ? letter(findSeal(k.seal)?.id ?? 'heart') : wrapped(k.flower)
   if (gift.layers) return arranged
   return flowers[gift.specimen] ? flower(gift.specimen) : made
+}
+// What an address of our own opens when it carries no words.
+export function kindAt(path: string): Keepsake | undefined {
+  const [, kind, id] = /(?:^|\/)(letter|bouquet)\/([a-z-]+)\/?(?:index\.html)?$/.exec(path) ?? []
+  if (kind === 'letter' && findSeal(id)) return validKeepsake({ ...starters.letter, seal: id })
+  if (kind === 'bouquet' && (id === mixed || blooms.some((b) => b.id === id))) return { ...starters.wrapped, flower: id }
 }
 export const pictureOf = (p: Preview) => 'previews/' + (p.path || 'calyx').replaceAll('/', '-') + '.jpg'
 

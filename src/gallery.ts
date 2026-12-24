@@ -22,6 +22,9 @@ export type Scene = {
   rotation: [number, number]
   time: number
   ascii: boolean
+  look?: 'solid'
+  backdrop?: string
+  shade?: string
   settings: Record<string, string>
   spin: boolean
 }

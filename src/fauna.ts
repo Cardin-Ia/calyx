@@ -19,7 +19,7 @@ function bird(c: Cloud, s: PartSpec, base: V, accent: V) {
   const axis = v(0.84, 0.54, 0),
     { ray } = frame(axis)
   // Tapered breast, iridescent mantle and a scalloped gorget
-  for (let i = 0; i < 33900; i++) {
+  c.sheet(33900, () => {
     const u = c.jitter(),
       a = c.rand() * tau
     const n = ray(a),
@@ -34,9 +34,9 @@ function bird(c: Cloud, s: PartSpec, base: V, accent: V) {
       .lerp(back, sat(0.12 - u) * 0.44)
     if (n.y < -0.17 + t && u > 0.44 + t + 0.14 * Math.abs(n.z)) col.copy(throat)
     c.put(p, col, 0.82 + c.rand() * 0.41, 0.73 + 0.21 * n.y + 0.31 * c.rand() + t * 4)
-  }
+  })
   const head = v(0.83, 0.54, 0)
-  for (let i = 0; i < 14200; i++) {
+  c.sheet(14200, () => {
     const a = c.rand() * tau,
       y = c.jitter(),
       r = Math.sqrt(1 - y * y),
@@ -44,15 +44,15 @@ function bird(c: Cloud, s: PartSpec, base: V, accent: V) {
     const p = head.clone().addScaledVector(n, 0.528)
     const col = y < -0.27 && n.x > -0.58 ? throat : y < -0.07 && y > -0.23 && n.x < -0.08 ? pearl : base
     c.put(p, col, 0.94, 0.64 + 0.32 * y + 0.45 * c.rand() + 0.23 * Math.max(0, n.x))
-  }
+  })
   for (const sign of [-1, 1]) eye(c, v(0.94, 0.616, 0.494 * sign), sign, 0.101)
-  for (let i = 0; i < 6000; i++) {
+  c.sheet(6000, () => {
     const t = c.rand(),
       a = c.rand() * tau,
       r = (0.114 + 0.095 * Number(!humming)) * (1 - t) ** 0.78
     const p = v(1.23 + t * beak, 0.51 + t * 0.12 - 0.18 * t * t + r * cos(a), r * sin(a))
     c.put(p, night.clone().lerp(pearl, 0.15 + 0.27 * Math.max(0, cos(a))), 0.9, 0.75 + c.rand() * 0.42)
-  }
+  })
   for (const sign of [-1, 1]) {
     for (let j = 0; j < 5; j++) {
       const f = j / 4
@@ -76,7 +76,7 @@ function bird(c: Cloud, s: PartSpec, base: V, accent: V) {
       }
       const along = tip.sub(root).multiplyScalar(s.width ?? 1)
       const normal = v(-along.y, along.x, 0).normalize()
-      for (let i = 0; i < 2270; i++) {
+      c.sheet(2270, () => {
         const t = c.rand(),
           cross = c.jitter()
         const p = root
@@ -99,7 +99,7 @@ function bird(c: Cloud, s: PartSpec, base: V, accent: V) {
           0.86 + rib + 0.17 * cross + 0.29 * c.rand() - (sign < 0 ? 0.25 : 0),
           'wing',
         )
-      }
+      })
     }
   }
 }
@@ -109,7 +109,7 @@ function butterfly(c: Cloud, s: PartSpec, base: V, accent: V) {
   c.oval(v(0, 0.42, 0.05), v(0, 1, 0), 0.51, 0.207, base.clone().lerp(ink, 0.65), 3200)
   c.oval(v(0, 0.93, 0.06), v(0, 1, 0), 0.21, 0.197, ink, 1400)
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 1180; i++) {
+    c.sheet(1180, () => {
       const t = c.rand(),
         r = (moth ? 0.093 : 0.014) * sin(Math.PI * t) + 0.014
       c.put(
@@ -121,9 +121,9 @@ function butterfly(c: Cloud, s: PartSpec, base: V, accent: V) {
         t > 0.94 ? pearl : accent,
         0.86,
       )
-    }
+    })
     for (const upper of [false, true])
-      for (let i = 0; i < 33000; i++) {
+      c.sheet(33000, () => {
         const u = c.rand(),
           t = Math.sqrt(c.rand())
         const a = upper ? -0.17 + 1.1 * u : -1.41 + 1.55 * u
@@ -155,12 +155,12 @@ function butterfly(c: Cloud, s: PartSpec, base: V, accent: V) {
           0.78 + 0.31 * c.rand() + 0.13 * vein + 0.08 * sin(36 * u + t * 23),
           'wing',
         )
-      }
+      })
   }
 }
 function fish(c: Cloud, s: PartSpec, base: V, accent: V) {
   const koi = s.shape === 'koi'
-  for (let i = 0; i < 56500; i++) {
+  c.sheet(56500, () => {
     const u = c.jitter(),
       a = tau * c.rand(),
       r = Math.sqrt(1 - u * u) * (0.85 + 0.39 * u)
@@ -169,11 +169,11 @@ function fish(c: Cloud, s: PartSpec, base: V, accent: V) {
     const col = base.clone().lerp(accent, koi ? sat((pattern - 0.5) * 6) : sat(0.5 - u + 0.2 * sin(a * 4)))
     const glitter = 0.15 * Math.sin(a * 28 + 3 * cos(63 * u))
     c.put(p, col, 1, 0.84 + 0.16 * cos(a) + glitter + 0.24 * c.rand())
-  }
+  })
   for (const side of [-1, 1]) {
     eye(c, v(2.14, 0.19, 0.504 * side), side, 0.136)
     for (let fin = 0; fin < 3; fin++)
-      for (let i = 0; i < 11500; i++) {
+      c.sheet(11500, () => {
         const u = c.rand(),
           t = c.rand(),
           rib = sin(u * 84)
@@ -201,7 +201,7 @@ function fish(c: Cloud, s: PartSpec, base: V, accent: V) {
           0.95,
           0.76 + 0.25 * rib + 0.23 * c.rand(),
         )
-      }
+      })
   }
 }
 export function fauna(c: Cloud, s: PartSpec, base: V, accent: V) {

@@ -2,7 +2,7 @@ import { blooms, findBloom, mixed } from './blooms'
 import { emptyGeometry } from './assembly'
 import { type Act, type Keepsake, type Kind, keepsakeIds, longest, starters, tidy, validKeepsake } from './keepsake'
 import type { Stage } from './light'
-import { drawSeal, findSeal, seals } from './seals'
+import { drawSeal, findSeal, sealGroups } from './seals'
 import { previewOf } from './share'
 import { loadType } from './words'
 
@@ -22,6 +22,8 @@ type Host = {
   paused(): boolean
   play(): void
   link(): string
+  // The address follows what is open, so a copied one shows the right picture.
+  address(path: string): void
 }
 type Tag = Act & { hit?(x: number, y: number): boolean; bloom?(): void; present?(): void }
 
@@ -114,7 +116,7 @@ export function setupWriter(host: Host) {
     flowers.append(b)
   }
   const wax = el('seals')
-  for (const s of seals) {
+  for (const s of Object.values(sealGroups).flat().map((id) => findSeal(id)!)) {
     const b = document.createElement('button')
     const face = document.createElement('canvas')
     b.dataset.seal = s.id
@@ -124,6 +126,12 @@ export function setupWriter(host: Host) {
     b.append(face)
     b.onclick = () => stamp(s.id)
     wax.append(b)
+  }
+  // One stem, or a wrapped bouquet of the same flower.
+  const form = el('letter-form')
+  for (const b of form.querySelectorAll('button')) b.onclick = () => void shape(b.dataset.form === 'wrapped')
+  function address() {
+    host.address(now && !received ? previewOf({ keepsake: now, specimen: 0 }).path : '')
   }
   function mark(smoothly = true) {
     flowers.querySelectorAll('button').forEach((b) => {
@@ -136,7 +144,13 @@ export function setupWriter(host: Host) {
     })
     wax.hidden = now?.kind !== 'letter'
     el('flower-pick-label').textContent = wax.hidden ? 'Change the flower' : 'Flower'
-    wax.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.seal === (now?.seal ?? 'heart'))))
+    wax.querySelectorAll('button').forEach((b) => {
+      const on = b.dataset.seal === (now?.seal ?? 'heart')
+      b.setAttribute('aria-pressed', String(on))
+      if (on && !wax.hidden) wax.scrollTo({ left: b.offsetLeft - (wax.clientWidth - b.clientWidth) / 2, behavior: smoothly && !host.paused() ? 'smooth' : 'instant' })
+    })
+    form.hidden = wax.hidden || now?.flower === mixed
+    form.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.form === 'wrapped') === !!now?.wrap)))
     if (now) el('latin').textContent = flowerName(now.flower)
   }
   async function build(k: Keepsake) {
@@ -149,7 +163,7 @@ export function setupWriter(host: Host) {
     // Another flower or scene may have been chosen while the type loaded.
     if (mineNow !== job || now?.kind !== k.kind) return false
     stage.replace(emptyGeometry())
-    act = make(now.flower, now.text, stage, now.seal) as Tag
+    act = make(now.flower, now.text, stage, now.seal, now.wrap) as Tag
     stage.cloud.add(act.group)
     host.resize()
     return true
@@ -171,6 +185,7 @@ export function setupWriter(host: Host) {
     el('write').hidden = false
     el('gift-text').textContent = gift ? now.text : ''
     count()
+    address()
     toggle(shown ?? wide())
     mark(false)
     labels()
@@ -191,6 +206,7 @@ export function setupWriter(host: Host) {
     if (!now) return
     now = undefined
     sealed = received = false
+    address()
     panel.hidden = true
     place()
     el('write').hidden = true
@@ -202,8 +218,21 @@ export function setupWriter(host: Host) {
     if (!now) return
     const again = flower === now.flower
     now.flower = flower
+    if (flower === mixed) delete now.wrap
+    await regrow(again)
+  }
+  async function shape(wrapped: boolean) {
+    if (now?.kind !== 'letter' || now.flower === mixed) return
+    const again = wrapped === !!now.wrap
+    if (wrapped) now.wrap = true
+    else delete now.wrap
+    await regrow(again)
+  }
+  async function regrow(again: boolean) {
+    if (!now) return
     mark()
     keep()
+    address()
     if (!again && !(await build(now).catch(() => false))) return
     if (!act) return
     if (host.paused()) act.settle()
@@ -220,6 +249,7 @@ export function setupWriter(host: Host) {
     else now.seal = id
     mark()
     keep()
+    address()
     if (!(await build(now).catch(() => false)) || !act) return
     act.present?.()
     labels()
@@ -317,6 +347,7 @@ export function setupWriter(host: Host) {
       else if (act?.reading()) read(false)
       else if (act?.hit?.(x, y)) read(true)
     },
+    draft: (kind: Kind) => mine[kind],
     settle() {
       sealed = false
       act?.read(false, true)

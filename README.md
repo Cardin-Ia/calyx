@@ -10,18 +10,20 @@ Explore ten flowers, a mixed bouquet, a wrapped bouquet with a tag and a love le
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
 - Use the sliders button to change glow, hue, speed and continuous 360° rotation. The default motion gently turns back and forth. Reduced motion preferences start the scene paused.
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
-- In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to spell the name of what is on screen. Every ASCII view uses the same small woven type as the wrapped bouquet.
+- **Particles**, **ASCII** and **Solid** at the top change how everything is drawn: flowers, bouquets, letters, designs, photos and models. Solid shows smooth surfaces with soft shadows, contact shading and fine petal veins.
+- The mountain button opens **Background**: Midnight, Winter wonderland, Christmas, Northern lights, plain colors or a color of your own. It is kept in saved scenes, links and exported pictures.
+- In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to spell the name of what is on screen. The gaps between letters are filled with dimmer letters.
 
 ## Send a wrapped bouquet or a love letter
 
-The first two cards in the collection carry your own words and open in ASCII.
+The first two cards in the collection carry your own words.
 
 - **Wrapped** ties a bouquet while you watch. Stems grow, petals swirl in and settle, and the paper, ribbon and tag follow. The letters it is drawn with spell your tag, up to 120 characters. Tap the tag or choose **Read tag** to bring it closer.
 - **Love letter** is a sealed envelope. The heart splits, the page rises and types your words, up to 700 characters, and then the letter comes apart and grows into a flower set in those same words. Choose **Read letter** to hold the page open.
 
-Both offer 16 flowers: the ten in the garden, plus peony, daisy, iris, cherry blossom, dahlia and calla lily. A mixed bouquet works in both. A letter can be sealed with a heart, blossom, star, moon, butterfly or clover. Pick a flower under **Change the flower**, just above the collection. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server.
+Both offer 16 flowers: the ten in the garden, plus peony, daisy, iris, cherry blossom, dahlia and calla lily. A mixed bouquet works in both. A letter becomes a **Single stem** or a **Wrapped** bouquet of its flower. There are 21 wax seals: classic ones such as a heart, round seal, leaf, sun, feather, key and wave, and holiday ones such as a snowflake, Christmas tree, bell, gift, candy cane, menorah, diya, Easter egg and pumpkin. Pick a flower under **Change the flower**, just above the collection. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server.
 
-Message apps show a picture and title made for each kind of gift. They only see the page address, such as `letter/moon/` or `bouquet/rose/`, never the words after the `#`. Anyone with the link can read them.
+Message apps show a picture and title made for each kind of gift. They only see the page address, such as `letter/moon/` or `bouquet/rose/`, never the words after the `#`. The address bar follows the open keepsake, so a copied address shows the right picture too. Anyone with the link can read them.
 
 ## Turn any description into a 3D model
 
@@ -188,7 +190,9 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 - `worker/` is the optional Cloudflare Worker planner. See [worker/README.md](worker/README.md).
 - `src/design.ts` interprets flower descriptions. `src/note.ts` draws cards and encodes gift links.
 - `src/garden.ts` and `src/particles.ts` generate geometry and bake lighting.
-- `src/light.ts` handles GPU animation, bloom and the ASCII atlas.
+- `src/light.ts` handles GPU animation, bloom, the three looks and the ASCII atlas.
+- `src/solid.ts` lights the Solid look. `Caster` in `src/particles.ts` replays a flower's own recipe as a fine mesh, so both looks share one shape.
+- `src/sprinkle.ts` turns the keepsakes' surfaces into grains. `src/backdrops.ts` paints the backgrounds. `src/seals.ts` models the wax seals.
 - `src/photo.ts` handles local image reconstruction. `src/cutout.ts`, `src/subject.worker.ts` and `src/editor.ts` handle segmentation and brush edits.
 - `src/main.ts` coordinates controls, gestures and the gallery.
 - `src/music.ts` schedules procedural music using the Web Audio API.

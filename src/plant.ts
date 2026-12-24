@@ -72,7 +72,7 @@ export function growPlant(g: Plant, d: Design) {
     if (form === 10) {
       const spine = (p: V, h: number, r: number) => {
         const c = color(d.leaf ?? 0x48c890)
-        for (let j = 0; j < r * h * 47000 * g.density; j++) {
+        g.sheet(r * h * 47000 * g.density, () => {
           const a = tau * rand(),
             t = rand(),
             ridge = pow((cos(12 * a) + 1) * 0.5, 0.6)
@@ -80,7 +80,7 @@ export function growPlant(g: Plant, d: Design) {
           const q = p.clone().add(v(width * cos(a), t * h, width * sin(a)))
           g.put(q, c, 1, 0.37 + 0.35 * ridge + 0.28 * sin(a) + 0.29 * rand(), 'stem')
           if (ridge > 0.99 && sin(t * h * 23) > 0.94) g.dust(q, rgb(0xffe4ad), 0.15)
-        }
+        })
       }
       const w = heads > 1 ? 0.34 : 0.58
       spine(root, top + 3.7, w)
@@ -115,7 +115,7 @@ export function growPlant(g: Plant, d: Design) {
         const start = at(rand() * 0.12)
         const roll = jitter()
         const shade = rgb(leafTint).multiplyScalar(0.68 + 0.32 * rand())
-        for (let k = 0; k < 11000 * g.density; k++) {
+        g.sheet(11000 * g.density, () => {
           const t = rand(),
             s = jitter(),
             waist = 0.13 * d.width * (1 - t * t)
@@ -133,7 +133,7 @@ export function growPlant(g: Plant, d: Design) {
             0.38 * pow(1 - abs(s), 29) +
             0.056 * cos(31 * s)
           g.put(q, shade, 1, light, 'stem')
-        }
+        })
       }
     if (form === 0) {
       const axis = v(x * 0.105 + 0.04, 1, jitter() * 0.15).normalize(),
@@ -142,7 +142,7 @@ export function growPlant(g: Plant, d: Design) {
       const height = Math.max(1.18, top - p.y - 0.54)
       const c = color(0x894524)
       tube(p, p.clone().addScaledVector(axis, height + 0.57), 0.031, rgb(0xb17736), rgb(0xffdf9c))
-      for (let k = 0; k < 54500 * g.density; k++) {
+      g.sheet(54500 * g.density, () => {
         const t = rand(),
           a = tau * rand(),
           r = 0.207 * d.width * pow(sin(PI * t), 0.102) * (0.96 + 0.09 * rand())
@@ -153,7 +153,7 @@ export function growPlant(g: Plant, d: Design) {
         const pigment = c.clone().lerp(rgb(0xffdfa6), 0.22 * pow(t, 6) + 0.24 * pow(rand(), 13))
         g.put(q, pigment, 1, 0.64 + 0.33 * cos(a) + 0.4 * rand(), 'petal')
         if (rand() < 0.053) g.dust(q, pigment, 0.09)
-      }
+      })
     } else if (form === 1 || form === 2) {
       const grain = form === 2
       const c = color(grain ? 0xffcb65 : 0xffdfbe)

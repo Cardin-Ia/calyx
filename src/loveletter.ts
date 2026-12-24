@@ -4,8 +4,10 @@ import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
 import { wrapLines, type Act } from './keepsake'
 import { letterAtlas, ribbon, typeface } from './words'
 import type { Stage } from './light'
-import { findSeal, seals, waxAt } from './seals'
-import { posy } from './wrapped'
+import { findSeal, seals, waxAt, waxBody } from './seals'
+import { posy, solid } from './wrapped'
+import { daylight } from './solid'
+import { finer, glowDot, glowing, small, sprinkle } from './sprinkle'
 
 // Envelope and paper, in scene units.
 const W = 5.5,
@@ -175,8 +177,8 @@ function plant(bloom: Bloom) {
 
 // The whole bouquet, tied and wrapped, for a letter that becomes more than one
 // flower.
-function bunch() {
-  const { heads, green } = posy()
+function bunch(choice: string) {
+  const { heads, green } = posy(choice)
   const head = heads.flatMap((h) => {
     const turn = new T.Quaternion().setFromUnitVectors(v(0, 1, 0), h.axis).multiply(new T.Quaternion().setFromAxisAngle(v(0, 1, 0), h.spin))
     const at = (s: number) => new T.Matrix4().compose(h.base, turn, v(s, s, s))
@@ -188,6 +190,7 @@ function bunch() {
 
 const noise = `
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}
+float mist(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
 `
 // Where the envelope, its flap and the split seal are at any moment.
 const stationery = noise + `
@@ -241,10 +244,10 @@ void main(){
   gl_FragColor=vec4(ink,a);
 }`
 
-export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string): Act & { bloom(): void; present(): void } {
-  const bouquet = choice === mixed
+export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false): Act & { bloom(): void; present(): void } {
+  const bouquet = wrap || choice === mixed
   const bloom = findBloom(choice) ?? findBloom('rose')!
-  const hue = rgb(bouquet ? 0x9a7cf0 : bloom.hue)
+  const hue = rgb(choice === mixed ? 0x9a7cf0 : bloom.hue)
   const seal = findSeal(sealed) ?? seals[0]
   const group = new T.Group()
   let words = ribbon(text, 'withallmylove')
@@ -439,11 +442,11 @@ if(kind<.5&&clock<2.3)p.z=-40.;
 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
       fragmentShader:
         noise +
-        `uniform float clock,part;varying vec3 c;varying float k;varying vec2 at;
+        `uniform float clock,part,ascii;varying vec3 c;varying float k;varying vec2 at;
 void main(){float t=clock-part;
 if(t>.2&&hash(floor(at*14.))<(t-.2)*1.5-.12*abs(at.x))discard;
 if(k>2.5&&hash(floor(at*30.))<(clock-1.75)*1.6)discard;
-gl_FragColor=vec4(c,1.);}`,
+gl_FragColor=vec4(c*mix(1.,k>2.5?2.:3.4,ascii),.76);}`,
     }),
   )
   envelopeCard.frustumCulled = false
@@ -462,7 +465,7 @@ gl_FragColor=vec4(c,1.);}`,
     new T.PlaneGeometry(1, 1),
     new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: { ...shared, ...typing, map: { value: map }, accent: { value: accent.multiplyScalar(0.62 / Math.max(0.62, accent.length())) } },
+      uniforms: { ...shared, ...typing, map: { value: map }, letters: { value: type.map }, look: { value: 0 }, accent: { value: accent.multiplyScalar(0.62 / Math.max(0.62, accent.length())) } },
       vertexShader:
         stationery.replace('attribute float kind;', 'const float kind=5.;') +
         `uniform float high;varying vec2 st;varying vec2 at;varying float clip_;
@@ -476,7 +479,7 @@ void main(){
 }`,
       fragmentShader:
         noise +
-        `uniform sampler2D map;uniform vec4 cut;uniform float cursor,clock,part,high,seen;uniform vec3 accent;
+        `uniform sampler2D map,letters;uniform vec4 cut;uniform float cursor,clock,part,high,seen,look,time;uniform vec3 accent;
 varying vec2 st;varying vec2 at;varying float clip_;
 void main(){
   if(clip_<-${(H / 2 - 0.06).toFixed(3)})discard;
@@ -484,6 +487,11 @@ void main(){
   // Crumbles from the pocket upward.
   float up=(seen-st.y*high)/seen;
   float d=hash(floor(at*24.));
+  // Grains sit a little over two pixels apart at any size.
+  float fine=exp2(floor(log2(.62/max(1e-5,fwidth(at.x)))));
+  vec2 q0=at*fine,id0=floor(q0);
+  if(look<.5)d=hash(id0+3.);
+  else if(look>1.5)d=mist(at*5.)*.62+mist(at*13.)*.38;
   float gone=t*1.35-.85*up;
   if(d<gone)discard;
   vec3 s=texture2D(map,st).rgb;
@@ -494,6 +502,22 @@ void main(){
   vec2 g=abs(fract(at*17.)-.5);
   vec3 c=vec3(.80,.752,.668)*(1.-.045*step(.44,max(g.x,g.y)))*(.97+.05*hash(floor(at*60.)));
   c*=1.-.16*smoothstep(.12,0.,min(st.x,1.-st.x)*4.);
+  if(look<.5){
+    // Paper made of grains of light, a few of them glittering.
+    vec2 q=q0,id=id0;
+    vec2 o=vec2(hash(id),hash(id+17.))*.5+.25;
+    float r=hash(id+41.);
+    float dot_=1.-smoothstep(.3,.62,length(fract(q)-o));
+    c*=mix(.4,.86+.4*r,dot_);
+    c+=step(.9965,r)*(.3+.5*pow(max(0.,sin(time*2.+r*9000.)),4.));
+  }else if(look<1.5){
+    // Paper woven of small faint letters.
+    vec2 q=vec2(at.x/.052,-at.y/.074),id=floor(q);
+    float g1=floor(hash(id)*26.);
+    vec2 f=fract(q);f.x=.2+.6*f.x;
+    float a=texture2D(letters,(vec2(mod(g1,8.),floor(g1/8.))+f)/8.).a;
+    c*=mix(.84,1.1,a);
+  }else c*=1.+.05*(mist(at*34.)-.5)+.04*(mist(at*vec2(9.,60.))-.5);
   c=mix(c,vec3(.42,.37,.31),s.b*.6);
   c=mix(c,vec3(.085,.075,.08),s.r*shown);
   c=mix(c,accent,s.g*shown);
@@ -507,7 +531,7 @@ void main(){
   letter.frustumCulled = false
 
   // ─── Flower ───
-  const { head, green } = bouquet ? bunch() : plant(bloom)
+  const { head, green } = bouquet ? bunch(choice) : plant(bloom)
   let drops: Drop[] = []
   // Intricate flowers get slightly larger type instead of more of it.
   for (let gap = step; ; gap *= 1.12) {
@@ -682,7 +706,7 @@ void main(){
   gl_Position=projectionMatrix*e;
   if(t<.5)gl_Position=vec4(2.,2.,2.,1.);
 }`,
-      fragmentShader: noise + `varying vec3 c;varying float show;varying vec2 at;void main(){if(hash(floor(at*22.))>=show)discard;gl_FragColor=vec4(c,1.);}`,
+      fragmentShader: noise + `varying vec3 c;varying float show;varying vec2 at;void main(){if(hash(floor(at*22.))>=show)discard;gl_FragColor=vec4(c*3.1,.76);}`,
     }),
   )
   flowerBody.frustumCulled = false
@@ -723,6 +747,387 @@ void main(){
   petals.frustumCulled = false
   group.add(envelopeCard, letter, envelopeType, flowerBody, petals, flowerType)
 
+  // ─── The same scene as light, and as real paper, wax and petals ───
+  // Folds and wax are modeled, so light and shadow find them.
+  const paperwork = () => {
+    const at: number[] = [], tint: number[] = [], kind: number[] = [], st: number[] = [], rim: number[] = [], index: number[] = []
+    const grid = (nu: number, nv: number, k: (i: number, j: number) => number, put: (u: number, t: number) => { p: V; c: V; edge?: number }, keepCell?: (i: number, j: number) => boolean) => {
+      const start = at.length / 3
+      for (let j = 0; j <= nv; j++)
+        for (let i = 0; i <= nu; i++) {
+          const { p, c, edge = 1 } = put(i / nu, j / nv)
+          at.push(p.x, p.y, p.z)
+          tint.push(c.x, c.y, c.z)
+          kind.push(k(i, j))
+          st.push(j / nv, i / nu)
+          rim.push(edge)
+        }
+      for (let j = 0; j < nv; j++)
+        for (let i = 0; i < nu; i++) {
+          if (keepCell && !keepCell(i, j)) continue
+          const q = start + j * (nu + 1) + i,
+            r = q + nu + 1
+          index.push(q, q + 1, r, q + 1, r + 1, r)
+        }
+    }
+    const paper = v(0.9, 0.855, 0.77)
+    const lining = hue.clone().multiplyScalar(0.42).addScalar(0.05)
+    grid(8, 8, () => 0, (u, t) => ({ p: v((u - 0.5) * W, (t - 0.5) * H, -0.11), c: lining }))
+    const slope = (H * 0.53) / (W / 2)
+    grid(260, 170, () => 1, (u, t) => {
+      const x = (u - 0.5) * W,
+        y = (t - 0.5) * H
+      // The lower fold lies over the two side folds, with a rounded point.
+      const line = -H / 2 + (W / 2 - Math.abs(x)) * slope
+      const round = -0.52 + Math.sqrt(Math.max(0, 0.62 ** 2 - x * x)) / 1.25
+      const top = Math.abs(x) < 0.5 ? Math.max(round, Math.min(line, round)) : line
+      const over = smooth(-0.012, 0.012, top - y)
+      const puff = 0.05 * Math.cos((x / W) * PI) * Math.cos((y / H) * PI)
+      const edge = Math.min(W / 2 - Math.abs(x), H / 2 - Math.abs(y))
+      return { p: v(x, y, -0.03 + puff + 0.022 * over - 0.03 * Math.exp(-edge * 22)), c: paper.clone().multiplyScalar(over > 0.5 ? 1 : 0.95), edge: 1 + Math.exp(-(((top - y) / 0.05) ** 2)) + Math.exp(-((edge / 0.04) ** 2)) }
+    })
+    grid(150, 110, () => 2, (u, t) => {
+      const f = t * 0.999
+      const half = (W / 2) * (1 - f) + 0.16 * Math.sqrt(Math.max(0, 1 - f)) * f
+      const s = u * 2 - 1
+      const y = H / 2 - f * (H / 2 - apex)
+      const near = (1 - Math.abs(s)) * half
+      return { p: v(s * half, y, 0.075 + 0.05 * Math.sin(f * PI) * (1 - s * s) - 0.02 * Math.exp(-near * 26)), c: paper.clone().multiplyScalar(1.03), edge: 1.18 + Math.exp(-((near / 0.05) ** 2)) }
+    })
+    // Two halves of one seal.
+    const n = small() ? 110 : 176,
+      span = 1.4
+    const body = waxBody(seal, n, span)
+    for (const side of [0, 1]) {
+      const place = (u: number, t: number) => [(side ? u : u - 1) * span, (t * 2 - 1) * span]
+      const inside = (i: number, j: number) => {
+        const [x, y] = place(i / (n / 2), j / n)
+        return seal.height(x, y) > 0
+      }
+      grid(n / 2, n, () => 3 + side, (u, t) => {
+        const [x, y] = place(u, t)
+        const h = seal.height(x, y)
+        const c = seal.tone?.(x, y) ?? seal.wax
+        const z = body((x / span + 1) / 2, t)
+        return { p: v(x * sealSize, y * sealSize + sealY, 0.09 + z), c: v(c[0], c[1], c[2]).multiplyScalar(1.12).addScalar(0.03), edge: h }
+      }, (i, j) => inside(i, j) || inside(i + 1, j) || inside(i, j + 1) || inside(i + 1, j + 1))
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+    g.setAttribute('tint', new T.Float32BufferAttribute(tint, 3))
+    g.setAttribute('kind', new T.Float32BufferAttribute(kind, 1))
+    g.setAttribute('st', new T.Float32BufferAttribute(st, 2))
+    g.setAttribute('rim', new T.Float32BufferAttribute(rim, 1))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    return g
+  }
+  const lit = { ...shared, ...stage.sun, pixels: u.pixels, hue: { value: hue } }
+  const stationeryVertex =
+    stationery +
+    glowing +
+    `
+attribute vec3 tint;attribute vec2 st;attribute float rim;
+uniform float near;
+varying vec3 tone,facingN,eyeAt;varying vec2 along,spot;varying float k,edge,l_;
+#ifdef GRAIN
+uniform float pixels,grainSize,density,touch,aspect,force;uniform vec2 pointer;
+attribute vec3 mote;varying float spark;
+#endif
+void main(){
+  float turned;
+  vec3 from_=position;
+#ifdef GRAIN
+  // Clear of the dark card behind.
+  if(kind>1.5)from_.z+=.075;
+  else if(kind>.5)from_.z=.014+.4*(position.z+.03);
+#endif
+  vec3 p=fold(from_,turned),n=normal;
+  if(kind>1.5&&kind<2.5){
+    float a=3.14159*ease(1.85,2.7,clock);
+    n=vec3(n.x,n.y*cos(a)+n.z*sin(a),n.z*cos(a)-n.y*sin(a));
+  }
+  bool gone=kind<.5&&clock<2.3;
+  if(kind>2.5){
+    // The broken halves tumble away.
+    float fall=ease(1.75,2.75,clock);
+    p.y-=fall*fall*2.6;p.z+=fall*.5;
+    if(fall>.98)gone=true;
+  }
+  p=settle(p);
+  float t=clock-part;
+  tone=tint*mix(1.,.86,turned);k=kind;edge=rim;along=st;spot=position.xy;
+#ifdef GRAIN
+  float l=.35+.12*abs(p.x)+.1*max(0.,-p.y-.4)+.35*mote.z;
+  float a=ease(l,l+.6,t);
+  p.xy+=a*vec2(sin(mote.z*50.+p.y),cos(mote.z*31.))*.35;
+  if(kind>2.5){float s=ease(1.6,2.7,clock);p.xy+=s*.5*vec2(sin(mote.z*90.),cos(mote.z*170.));}
+  tone*=(1.-a)*mote.y*(1.-.72*near);
+  // Folds and edges catch the light, like the rims of petals.
+  if(kind<2.5)tone*=kind<.5?.9:.84+.55*(rim-1.);
+  // Rounded edges come from leaving out what lies outside them.
+  if(gone||a>.97||mote.z>density||rim<=0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+#endif
+  l_=.3+.12*abs(p.x)+.1*max(0.,-p.y-.4);
+  vec4 e=modelViewMatrix*vec4(p,1.);
+  eyeAt=e.xyz;facingN=normalMatrix*n;
+  gl_Position=projectionMatrix*e;
+#ifdef GRAIN
+  vec2 delta=(gl_Position.xy/gl_Position.w-pointer)*vec2(aspect,1.);
+  float by=exp(-dot(delta,delta)*30.)*touch;
+  e.xy+=delta*.8*by*force;e.z+=by*.15;
+  gl_Position=projectionMatrix*e;
+  float size;glowPoint(mote,pixels,grainSize,time,-e.z,spark,size);
+  gl_PointSize=size;
+#else
+  if(gone)gl_Position=vec4(2.,2.,2.,1.);
+#endif
+}`
+  const stationeryFragment =
+    noise +
+    daylight +
+    glowDot +
+    `
+uniform float clock,part,near;
+varying vec3 tone,facingN,eyeAt;varying vec2 along,spot;varying float k,edge,l_;
+#ifdef GRAIN
+varying float spark;
+#endif
+void main(){
+  bool wax=k>2.5;
+#ifdef GRAIN
+  vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
+  float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
+  float shine=wax?pow(max(0.,dot(N,normalize(vec3(-.4,.52,.86)))),16.):0.;
+  vec3 g=tone*(wax?.4+1.15*key:.38+.8*key)+shine*vec3(.5,.42,.42)+spark*vec3(1.,.9,.82)*(1.-near);
+  gl_FragColor=vec4(g,glowDot(spark));
+  return;
+#endif
+  if(wax&&edge<.004)discard;
+  float t=clock-part;
+  if(t>.1&&mist(spot*5.)*.62+mist(spot*13.)*.38<(t-l_)*1.5)discard;
+  if(wax&&grainAt(gl_FragCoord.xy)<(clock-2.2)*2.4)discard;
+  vec3 c=tone;
+  // Fibers in the paper.
+  if(!wax)c*=1.+.06*(mist(spot*34.)-.5)+.05*(mist(spot*vec2(9.,60.))-.5);
+  c=daylit(c,facingN,eyeAt,along,0.);
+  if(wax){
+    vec3 V=normalize(-eyeAt),N=normalize(facingN);if(dot(N,V)<0.)N=-N;
+    vec3 H=normalize(normalize(vec3(-.5,.74,.6))+V);
+    c+=vec3(1.,.93,.9)*(.42*pow(max(0.,dot(N,H)),60.)+.1*pow(max(0.,dot(N,H)),12.));
+    c+=tone*.25*pow(1.-max(0.,dot(N,V)),2.);
+  }
+  gl_FragColor=vec4(c*(1.-.62*near),1.);
+}`
+  const flowerVertex =
+    life +
+    glowing +
+    `
+attribute vec3 bud,budN,tint;attribute vec2 info,st;
+varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;
+uniform vec3 hue;
+#ifdef GRAIN
+uniform float pixels,grainSize,density,touch,aspect,force;uniform vec2 pointer;
+attribute vec3 mote;attribute vec4 from;varying float spark;
+#endif
+void main(){
+  float t=clock-part;
+  gl_Position=vec4(2.,2.,2.,1.);
+  float open=opening(info.y,info.x,t);
+  vec3 home=mix(bud,position,open);
+  vec3 n=normalize(mix(budN,normal,open)+1e-5);
+  vec3 p=home;
+  tone=tint;pale=0.;along=st;
+  float front=mix(-4.1,4.2,ease(.55,3.1,t));
+#ifdef GRAIN
+  gl_PointSize=1.;
+  if(t<0.||mote.z>density)return;
+  tone*=mote.y;
+  if(info.y>.5){
+    if(home.y>front||(open<.02&&distance(position,bud)>.12))return;
+    pale=exp(-(front-home.y)*7.)*(1.-ease(2.8,3.2,t));
+  }else{
+    // Grains leave the page, spiral in three strands and close into a bud.
+    bool page=from.z<.52;
+    vec3 start=page?vec3((from.x-.5)*${sheetW.toFixed(2)},${(H / 2).toFixed(3)}+from.y*seen,0.)
+      :vec3((from.x-.5)*${W.toFixed(2)},(from.y-.5)*${H.toFixed(2)},.05);
+    start.y-=.5*seen;start*=scale;
+    float leave=(page?.75*from.y:.35+.11*abs(start.x)+.4*(1.-from.y))+.3*mote.z;
+    if(t<leave)return;
+    float a=ease(leave,leave+1.15,t);
+    float strand=floor(from.w*3.),stray=step(.93,fract(from.w*37.));
+    float R=mix(1.95,.1,ease(1.3,3.,t))*(.62+.6*fract(mote.z*17.))*(1.+stray*1.1);
+    float th=strand*2.0944+(fract(from.w*3.)-.5)*1.15+t*1.75+start.y*.16;
+    vec3 spin=vec3(cos(th)*R,start.y*1.02+.2*sin(t*1.4+mote.z*30.),sin(th)*R);
+    p=mix(start,spin,a);
+    p.xy+=(1.-a)*a*vec2(sin(mote.z*90.),cos(mote.z*70.))*.8;
+    float b=ease(2.1+.85*mote.z,3.15+.85*mote.z,t);
+    p=mix(p,home,b);
+    vec3 far=mix(mix(vec3(.8,.76,.7),hue*.9+.1,a),hue*.8,ease(1.,2.6,t));
+    tone=mix(far,tone*mix(.6,1.,open),b);
+  }
+#else
+  show=info.y>.5?step(p.y,front)*(distance(position,bud)>.12?step(.02,open):1.):ease(2.9,3.9,t);
+  if(t<.5)return;
+#endif
+  vec4 e=modelViewMatrix*vec4(swing(p),1.);
+  eyeAt=e.xyz;facingN=normalMatrix*n;
+  gl_Position=projectionMatrix*e;
+#ifdef GRAIN
+  vec2 delta=(gl_Position.xy/gl_Position.w-pointer)*vec2(aspect,1.);
+  float by=exp(-dot(delta,delta)*27.)*touch*ease(5.,6.,t);
+  e.xy+=(delta*1.22+.1*vec2(sin(mote.z*135.),cos(mote.z*910.)))*by*force;e.z+=by*.23;
+  gl_Position=projectionMatrix*e;
+  float size;glowPoint(mote,pixels,grainSize,time,-e.z,spark,size);
+  gl_PointSize=size;
+#endif
+}`
+  const flowerFragment =
+    daylight +
+    glowDot +
+    `
+varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;uniform float silk;
+#ifdef GRAIN
+varying float spark;
+#endif
+void main(){
+#ifdef GRAIN
+  vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
+  float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
+  float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
+  gl_FragColor=vec4(tone*(.6+.62*key+.3*rim)+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),glowDot(spark));
+  return;
+#endif
+  if(show<.996&&grainAt(gl_FragCoord.xy)>=show)discard;
+  gl_FragColor=vec4(daylit(tone,facingN,eyeAt,along,silk),1.);
+}`
+  // Scraps of the letter fly as petals until the flower takes shape.
+  const scraps = () => {
+    const g = new T.InstancedBufferGeometry()
+    const at: number[] = [],
+      index: number[] = []
+    const n = 5
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) {
+        const t = j / n,
+          s = (i / n) * 2 - 1
+        const w = 0.62 * Math.sin(PI * t ** 0.72) ** 0.75
+        at.push(s * w, t - 0.5, 0.36 * (t - 0.5) ** 2 + 0.24 * s * s * w)
+        if (i < n && j < n) {
+          const q = j * (n + 1) + i
+          index.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1)
+        }
+      }
+    g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    const count = small() ? 900 : 1700
+    const from = new Float32Array(count * 4),
+      goal = new Float32Array(count * 3)
+    const petalsOnly = drops.filter((d) => d.kind === 0)
+    for (let i = 0; i < count; i++) {
+      for (let j = 0; j < 4; j++) from[i * 4 + j] = chance(i * 1.7 + j * 31.3)
+      const d = petalsOnly[Math.floor(chance(i * 1.3) * petalsOnly.length)]
+      goal.set([d.bud.x, d.bud.y, d.bud.z], i * 3)
+    }
+    g.setAttribute('from', new T.InstancedBufferAttribute(from, 4))
+    g.setAttribute('goal', new T.InstancedBufferAttribute(goal, 3))
+    g.instanceCount = count
+    return new T.Mesh(
+      g,
+      new T.ShaderMaterial({
+        side: T.DoubleSide,
+        uniforms: lit,
+        vertexShader:
+          life +
+          `
+attribute vec4 from;attribute vec3 goal;uniform vec3 hue;
+varying vec3 tone,facingN,eyeAt;
+void main(){
+  float t=clock-part,m=fract(from.w*7.3);
+  gl_Position=vec4(2.,2.,2.,1.);
+  if(t<0.||t>4.4)return;
+  bool page=from.z<.52;
+  vec3 start=page?vec3((from.x-.5)*${sheetW.toFixed(2)},${(H / 2).toFixed(3)}+from.y*seen,0.):vec3((from.x-.5)*${W.toFixed(2)},(from.y-.5)*${H.toFixed(2)},.05);
+  start.y-=.5*seen;start*=scale;
+  float leave=(page?.75*from.y:.35+.11*abs(start.x)+.4*(1.-from.y))+.3*m;
+  if(t<leave)return;
+  float a=ease(leave,leave+1.15,t);
+  float R=mix(1.95,.1,ease(1.3,3.,t))*(.62+.6*fract(m*17.))*(1.+step(.93,m)*1.1);
+  float th=floor(from.w*3.)*2.0944+(fract(from.w*3.)-.5)*1.15+t*1.75+start.y*.16;
+  vec3 p=mix(start,vec3(cos(th)*R,start.y*1.02+.2*sin(t*1.4+m*30.),sin(th)*R),a);
+  float b=ease(2.1+.85*m,3.15+.85*m,t);
+  p=mix(p,goal,b);
+  float x=a*(from.x*8.+t*(1.+2.*m)),y=a*(from.y*8.+t*(1.5+m));
+  mat3 r=mat3(cos(y),0.,-sin(y),0.,1.,0.,sin(y),0.,cos(y))*mat3(1.,0.,0.,0.,cos(x),sin(x),0.,-sin(x),cos(x));
+  float size=(.13+.2*m*m)*ease(0.,.3,t-leave)*(1.-ease(.55,1.,b));
+  p+=r*position*size;
+  tone=1.35*mix(vec3(.88,.82,.72),hue*(.75+.45*m)+.05,ease(.5+.8*from.w,1.6+.9*from.w,t));
+  vec4 e=modelViewMatrix*vec4(p,1.);
+  eyeAt=e.xyz;facingN=normalMatrix*(r*normal);
+  gl_Position=projectionMatrix*e;
+}`,
+        fragmentShader: daylight + `varying vec3 tone,facingN,eyeAt;void main(){gl_FragColor=vec4(daylit(tone,facingN,eyeAt,vec2(0.),.7),1.);}`,
+      }),
+    )
+  }
+  let surfaces: { stationery: T.BufferGeometry; parts: { g: T.BufferGeometry; silk: number; count: number }[] } | undefined
+  const model = () => {
+    if (surfaces) return surfaces
+    const whole = finer([...head, ...green], 1100000)
+    const parts = [head, green].map((patches, kind) => {
+      const g = solid(patches, 1, whole),
+        shut = solid(patches, 0, whole)
+      g.setAttribute('bud', shut.getAttribute('position'))
+      g.setAttribute('budN', shut.getAttribute('normal'))
+      const turn = g.getAttribute('turn')
+      const info = new Float32Array(turn.count * 2)
+      for (let i = 0; i < turn.count; i++) info.set([turn.getX(i), kind], i * 2)
+      g.setAttribute('info', new T.BufferAttribute(info, 2))
+      g.deleteAttribute('piece')
+      g.deleteAttribute('turn')
+      const count = (kind ? (bouquet ? 110000 : 42000) : bouquet ? 300000 : 190000) * (small() ? 0.55 : 1)
+      return { g, silk: kind ? 0.2 : 1, count: Math.round(count) }
+    })
+    return (surfaces = { stationery: paperwork(), parts })
+  }
+  const made: { grain?: T.Object3D[]; solid?: T.Object3D[] } = {}
+  const build = (grain: boolean) => {
+    const { stationery: sheet, parts } = model()
+    const make = (g: T.BufferGeometry, count: number, vertexShader: string, fragmentShader: string, extra = {}) => {
+      const uniforms = { ...lit, ...extra }
+      if (!grain) return new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, vertexShader, fragmentShader, uniforms }))
+      const loose = sprinkle(g, count, 0.13)
+      if (loose.getAttribute('info')) {
+        const from = new Float32Array(count * 4)
+        for (let i = 0; i < from.length; i++) from[i] = chance(i * 1.31 + 0.7)
+        loose.setAttribute('from', new T.BufferAttribute(from, 4))
+      }
+      return new T.Points(loose, new T.ShaderMaterial({ defines: { GRAIN: 1 }, transparent: true, vertexShader, fragmentShader, uniforms }))
+    }
+    const list: T.Object3D[] = [
+      make(sheet, small() ? 190000 : 420000, stationeryVertex, stationeryFragment),
+      ...parts.map((p) => make(p.g, p.count, flowerVertex, flowerFragment, { silk: { value: p.silk } })),
+      ...(grain ? [] : [scraps()]),
+    ]
+    for (const o of list) o.frustumCulled = false
+    group.add(...list)
+    return list
+  }
+  function dressed() {
+    const look = stage.look
+    if (look === 'particles') made.grain ??= build(true)
+    if (look === 'solid') made.solid ??= build(false)
+    for (const o of made.grain ?? []) o.visible = look === 'particles'
+    for (const o of made.solid ?? []) o.visible = look === 'solid'
+    for (const o of [envelopeType, flowerBody, flowerType]) o.visible = look === 'ascii'
+    // Dark card keeps what is inside from showing between the grains.
+    envelopeCard.visible = look !== 'solid'
+    // A painted place has its own weather.
+    petals.visible = !stage.composite.placed.value
+    letter.material.uniforms.look.value = ['particles', 'ascii', 'solid'].indexOf(look)
+  }
+
   // Where the pen is, from the time alone, so any moment can be redrawn.
   letter.userData.animate = () => {
     const at = sat((own.clock.value - opened) / speed(draft.count))
@@ -752,10 +1157,12 @@ void main(){
     group.parent?.getWorldQuaternion(back).invert()
     group.quaternion.identity().slerp(back, e)
     group.position.set(0, (-H / 2) * s * grow * e, 0).applyQuaternion(group.quaternion)
+    dressed()
     return () => {}
   }
   const smoke = hue.clone().multiplyScalar(0.34)
-  stage.dress(2, '', new T.Color(smoke.x, smoke.y, smoke.z).getHex(T.LinearSRGBColorSpace))
+  const weave = () => stage.dress(2, words.slice(0, 48), new T.Color(smoke.x, smoke.y, smoke.z).getHex(T.LinearSRGBColorSpace))
+  weave()
   const end = () => own.part.value + 7.6
   return {
     group,
@@ -794,6 +1201,7 @@ void main(){
       const before = own.clock.value - own.part.value
       draft = typeset(canvas, next)
       words = ribbon(next, 'withallmylove')
+      weave()
       map.dispose()
       map = new T.CanvasTexture(canvas)
       dressMap()

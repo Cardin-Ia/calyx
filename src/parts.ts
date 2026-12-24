@@ -3,7 +3,7 @@ import { fauna } from './fauna.ts'
 import { isWildlife } from './part.ts'
 import { medusa } from './medusa.ts'
 import * as T from 'three'
-import { Cloud, rgb, v, frame, tau, PI, sin, cos, abs, pow, sqrt, sat, type V } from './particles.ts'
+import { Cloud, castable, rgb, v, frame, tau, PI, sin, cos, abs, pow, sqrt, sat, type V } from './particles.ts'
 import { finish, type Finish } from './finish.ts'
 import { skin } from './skin.ts'
 import type { PartSpec, Material } from './part.ts'
@@ -45,27 +45,39 @@ function revolve(
   const { c, rand } = x
   let rmax = 0
   for (let i = 0; i <= 32; i++) rmax = Math.max(rmax, profile(i / 32))
-  for (let i = 0, made = 0; made < count && i < count * 8; i++) {
-    const t = rand(),
-      r = profile(t)
-    if (rand() * rmax > r + 0.02) continue
-    made++
+  const place = (t: number, r: number) => {
     const a = rand() * tau
     const slope = (profile(Math.min(1, t + 0.01)) - profile(Math.max(0, t - 0.01))) / (0.02 * height)
     const n = v(cos(a), -slope, sin(a)).normalize()
     const light = 0.5 + 0.42 * sat(n.dot(v(-0.55, 0.62, 0.56))) + 0.14 * n.y + 0.16 * rand()
     c.put(v(r * cos(a), t * height, r * sin(a)).add(origin), color(t, a), size * (0.55 + 0.6 * rand()), light)
   }
+  if (c.casting) {
+    c.sheet(count, () => {
+      const t = rand()
+      place(t, profile(t))
+    })
+    return
+  }
+  c.mist(1, () => {
+    for (let i = 0, made = 0; made < count && i < count * 8; i++) {
+      const t = rand(),
+        r = profile(t)
+      if (rand() * rmax > r + 0.02) continue
+      made++
+      place(t, r)
+    }
+  })
 }
 function line(x: Ctx, a: V, b: V, r: number, color: V, density = 900, light = 1) {
   const n = Math.ceil(a.distanceTo(b) * density * (0.4 + r * 18))
   const { ray } = frame(b.clone().sub(a))
-  for (let i = 0; i < n; i++) {
+  x.c.sheet(n, () => {
     const t = x.rand(),
       ang = x.rand() * tau
     const p = a.clone().lerp(b, t).addScaledVector(ray(ang), r)
     x.c.put(p, color, 0.5 + 0.5 * x.rand(), light * (0.7 + 0.35 * sin(ang) + 0.2 * x.rand()))
-  }
+  })
 }
 function lathe(points: [number, number][], segments = 96) {
   return new T.LatheGeometry(
@@ -92,7 +104,7 @@ function mushroom(x: Ctx) {
     const lean = v((x.rand() - 0.5) * 0.25 + base.x * 0.3, 0, (x.rand() - 0.5) * 0.15)
     const top = base.clone().add(v(lean.x, h, lean.z))
     // Stem: a slightly flared, tapering column that bends toward the cap.
-    for (let i = 0; i < 5200 * h; i++) {
+    x.c.sheet(5200 * h, () => {
       const t = x.rand(),
         ang = x.rand() * tau
       const r = R * (0.2 + 0.1 * (1 - t) ** 3) * (1 - 0.18 * t)
@@ -107,10 +119,10 @@ function mushroom(x: Ctx) {
         0.48 + 0.42 * sat(cos(ang - 2.3)) + 0.2 * t,
         'stem',
       )
-    }
+    })
     // Cap: a domed shell with a rolled rim, mottled spots and radial gills.
     const capH = R * 0.62
-    for (let i = 0; i < 16000 * R * R + 2500; i++) {
+    x.c.sheet(16000 * R * R + 2500, () => {
       const s = sqrt(x.rand()),
         ang = x.rand() * tau
       const roll = s > 0.9 ? -0.25 * capH * ((s - 0.9) / 0.1) ** 2 : 0
@@ -124,14 +136,14 @@ function mushroom(x: Ctx) {
         (0.62 + 0.5 * (1 - s) + 0.2 * sat(-cos(ang - 0.8))) * (0.8 + 0.3 * x.rand()),
         'petal',
       )
-    }
+    })
     for (let g = 0; g < 46; g++) {
       const ang = (g / 46) * tau
-      for (let i = 0; i < 46; i++) {
+      x.c.mist(46, () => {
         const s = 0.26 + 0.7 * x.rand()
         const p = top.clone().add(v(R * s * cos(ang), capH * (1 - s * s) * 0.55 - 0.08 * R, R * s * sin(ang)))
         x.c.put(p, cream.clone().multiplyScalar(0.62), 0.45, 0.42 + 0.2 * x.rand())
-      }
+      })
     }
   }
 }
@@ -203,17 +215,17 @@ function lantern(x: Ctx) {
     () => rgb(0xfff1d6),
     1800,
   )
-  for (let i = 0; i < 2600; i++) {
+  x.c.sheet(2600, () => {
     const t = x.rand(),
       ang = x.rand() * tau,
       r = 0.05 * pow(sin(PI * (1 - t) ** 0.8), 0.9)
     const p = v(r * cos(ang), y0 + 0.33 * h + t * 0.17 * h, r * sin(ang))
     x.c.put(p, glow.clone().lerp(rgb(0xfffbe8), 1 - t), x.rand() < 0.04 ? -1.4 : 0.8, 1.6 + 0.6 * (1 - t))
-  }
-  for (let i = 0; i < 900; i++) {
+  })
+  x.c.mist(900, () => {
     const p = v((x.rand() - 0.5) * 0.66, y0 + x.rand() * (y1 - y0), (x.rand() - 0.5) * 0.66)
     x.c.put(p, glow, 0.35, 0.5 * (1 - abs(p.y - y0 - 0.4 * h)))
-  }
+  })
 }
 function terrarium(x: Ctx) {
   const h = x.spec.height ?? 1
@@ -245,7 +257,7 @@ function terrarium(x: Ctx) {
     0.9,
   )
   // Soil, pebbles and moss: particles with fine height variation.
-  for (let i = 0; i < 26000; i++) {
+  x.c.sheet(26000, () => {
     const s = sqrt(x.rand()) * 1.42,
       a = x.rand() * tau
     const y = -1.06 * h + 0.06 * sin(a * 3 + s * 4) * (1 - s / 1.42) + 0.03 * x.rand()
@@ -260,7 +272,7 @@ function terrarium(x: Ctx) {
       0.55 + 0.4 * x.rand(),
       moss ? 'stem' : undefined,
     )
-  }
+  })
   for (let k = 0; k < 14; k++) {
     const a = x.rand() * tau,
       s = 0.4 + 1 * x.rand()
@@ -277,14 +289,14 @@ function terrarium(x: Ctx) {
 function pond(x: Ctx) {
   const w = (x.spec.radius ?? 1) * 2.3,
     d = (x.spec.radius ?? 1) * 1.3
-  for (let i = 0; i < 52000; i++) {
+  x.c.sheet(52000, () => {
     const s = sqrt(x.rand()),
       a = x.rand() * tau
     const p = v(w * s * cos(a), 0.012 * sin(s * 30), d * s * sin(a))
     const streak = pow(abs(sin(p.x * 3.1 + p.z * 9)), 24) * (1 - s)
     const col = x.color.clone().lerp(rgb(0xbfefff), 0.3 * streak + 0.18 * (1 - s))
     x.c.put(p, col, 0.45 + 0.5 * x.rand(), 0.34 + 0.4 * streak + 0.25 * x.rand())
-  }
+  })
   // Rounded stones form the bank. Two lily pads float on the surface.
   for (let k = 0; k < 34; k++) {
     const a = (k / 34) * tau + x.rand() * 0.1
@@ -303,7 +315,7 @@ function pond(x: Ctx) {
     [-0.9, -0.2, 0.26],
     [1.3, -0.45, 0.2],
   ]) {
-    for (let i = 0; i < 4200 * r; i++) {
+    x.c.sheet(4200 * r, () => {
       const s = sqrt(x.rand()),
         a = x.rand() * (tau - 0.5) + 0.25
       x.c.put(
@@ -313,7 +325,7 @@ function pond(x: Ctx) {
         0.55 + 0.35 * x.rand(),
         'stem',
       )
-    }
+    })
   }
 }
 function crescent(x: Ctx) {
@@ -415,7 +427,7 @@ function bloom(x: Ctx) {
       const phase = x.rand() * tau,
         bend = (x.rand() - 0.5) * 0.15
       const samples = (budget * (1.3 - 0.6 * f)) / n / layers
-      for (let i = 0; i < samples; i++) {
+      x.c.sheet(samples, () => {
         const t = x.rand(),
           q = x.rand() * 2 - 1,
           m = abs(q),
@@ -447,7 +459,7 @@ function bloom(x: Ctx) {
           (0.76 + 0.45 * x.rand())
         x.c.put(p, c, 0.68 + 0.64 * x.rand(), light, 'petal')
         if (x.rand() < 0.02 * rim) x.c.dust(p, c, 0.1)
-      }
+      })
     }
   }
   const d = R * disc,
@@ -466,7 +478,7 @@ function leafBlade(x: Ctx) {
     w = (s.width ?? 0.25) * L,
     arch = s.curl ?? 0.2
   const edge = s.tip ? hexColor(s.tip) : x.color.clone().lerp(rgb(0xe8ffc0), 0.35)
-  for (let i = 0; i < Math.max(16000, 26000 * L * (s.width ?? 0.25) * 4 + 2000); i++) {
+  x.c.sheet(Math.max(16000, 26000 * L * (s.width ?? 0.25) * 4 + 2000), () => {
     const t = x.rand(),
       q = x.rand() * 2 - 1,
       b = sin(PI * t),
@@ -484,7 +496,7 @@ function leafBlade(x: Ctx) {
       (0.6 + 0.5 * x.rand() + 0.14 * pow(abs(cos(t * 39 - m * 5)), 18)) * (0.5 + 0.55 * t),
       'stem',
     )
-  }
+  })
 }
 function ellipsoid(x: Ctx) {
   const [a, b, c] = x.spec.size ?? [0.5, 0.5, 0.5]
@@ -495,7 +507,7 @@ function ellipsoid(x: Ctx) {
     return
   }
   const area = 4 * PI * ((a * b + b * c + a * c) / 3)
-  for (let i = 0; i < Math.min(90000, Math.max(14000, area * 16000)); i++) {
+  x.c.sheet(Math.min(90000, Math.max(14000, area * 16000)), () => {
     const z = x.rand() * 2 - 1,
       t = x.rand() * tau,
       r = sqrt(1 - z * z)
@@ -508,7 +520,7 @@ function ellipsoid(x: Ctx) {
       0.6 + 0.6 * x.rand(),
       light,
     )
-  }
+  })
 }
 function torus(x: Ctx) {
   const R = x.spec.radius ?? 0.5
@@ -573,7 +585,7 @@ function generic(x: Ctx) {
       return
     }
     case 'moss':
-      for (let i = 0; i < 16000 * r; i++) {
+      x.c.sheet(16000 * r, () => {
         const q = sqrt(x.rand()) * r,
           a = x.rand() * tau
         x.c.put(
@@ -583,7 +595,7 @@ function generic(x: Ctx) {
           0.5 + 0.5 * x.rand(),
           'stem',
         )
-      }
+      })
       return
     case 'candle':
       revolve(
@@ -594,7 +606,7 @@ function generic(x: Ctx) {
         () => x.color,
         5000,
       )
-      for (let i = 0; i < 1600; i++) {
+      x.c.mist(1600, () => {
         const t = x.rand()
         x.c.put(
           v((x.rand() - 0.5) * 0.06 * (1 - t), 0.84 * h + t * 0.18, (x.rand() - 0.5) * 0.06 * (1 - t)),
@@ -602,7 +614,7 @@ function generic(x: Ctx) {
           x.rand() < 0.05 ? -1.3 : 0.8,
           1.7,
         )
-      }
+      })
       return
     case 'seedhead': {
       line(x, v(0, -2.4 * h, 0), v(0, 0, 0), 0.025, x.accent, 900)
@@ -624,14 +636,13 @@ function generic(x: Ctx) {
     }
   }
 }
-function compose(spec: PartSpec, color: string, seed: number, thin: number) {
-  const c = new Cloud(1, seed, 200000)
+function compose(spec: PartSpec, color: string, seed: number, thin: number, c = new Cloud(1, seed, 200000)) {
   if (thin < 1) {
     // Thin evenly rather than truncating, so every piece of a compound keeps
     // its shape when a recipe asks for many or very large parts.
     const put = c.put.bind(c)
     c.put = (...args: Parameters<Cloud['put']>) => {
-      if (c.rand() < thin) put(...args)
+      if (c.casting || c.rand() < thin) put(...args)
     }
   }
   const x: Ctx = {
@@ -655,8 +666,9 @@ function compose(spec: PartSpec, color: string, seed: number, thin: number) {
   else if (spec.shape === 'ellipsoid') ellipsoid(x)
   else if (spec.shape === 'torus') torus(x)
   else generic(x)
-  skin(x.meshes, { density: 2600 * Math.min(1, thin * 1.5), budget: 60000, seed: seed + 1 }, c)
-  return { geometry: c.geometry(), meshes: x.meshes }
+  // Real meshes are solid already.
+  if (!c.casting) skin(x.meshes, { density: 2600 * Math.min(1, thin * 1.5), budget: 60000, seed: seed + 1 }, c)
+  return { geometry: c.geometry(), meshes: x.meshes, run: c }
 }
 export function buildPart(spec: PartSpec, color: string, seed = 179, material?: T.Material) {
   let built = compose(spec, color, seed, 1)
@@ -666,6 +678,18 @@ export function buildPart(spec: PartSpec, color: string, seed = 179, material?: 
     built.meshes.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
     built = compose(spec, color, seed, (partBudget / count) * 0.94)
   }
+  const thin = count > partBudget ? (partBudget / count) * 0.94 : 1
+  castable(
+    built.geometry,
+    built.run,
+    (c) =>
+      compose(spec, color, seed, thin, c).meshes.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return
+        o.geometry.dispose()
+        o.material.dispose()
+      }),
+    () => new Cloud(1, seed, 1),
+  )
   const root = material ? new T.Points(built.geometry, material) : new T.Points(built.geometry)
   root.userData.part = spec.shape
   for (const mesh of [...built.meshes.children]) root.add(mesh)

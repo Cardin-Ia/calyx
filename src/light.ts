@@ -2,6 +2,16 @@ import { dispose } from './assembly'
 import { ribbon, strokes, wordAtlas } from './words'
 import * as T from 'three'
 import { Cloud, rgb, v } from './particles'
+import { Sun, daylight, firm } from './solid'
+import { backdropShader, colorsOf, type Place } from './backdrops'
+
+// The three ways to see everything.
+export const looks = ['particles', 'ascii', 'solid'] as const
+export type Look = (typeof looks)[number]
+export const lookOf = (v: { look?: unknown; ascii?: boolean }): Look =>
+  v.look === 'solid' ? 'solid' : v.ascii ? 'ascii' : 'particles'
+// Each look shows its own layer. Layer 0 belongs to all of them.
+export const layer = { grain: 1, solid: 2, stars: 3, type: 4 }
 
 // Shared by a mesh's particles and the solid body beneath them.
 const lighting = `
@@ -65,8 +75,11 @@ void main(){
   // Open shells and inside-out files are lit from the side you see.
   if(dot(N,eye.xyz)>0.) N=-N;
   if(solid) base = solidLight(base,N,normalize(-eye.xyz));
+  // Uneven grains with dark between them, so a model reads as light too.
+  bool loose = solid && ascii<.5;
+  if(loose) base *= .72+.78*fract(seed*7.31);
   col = base*light+vec3(.24,.103,.051)*glow;
-  float size = grainSize*pixels*abs(info.x)*20./(-eye.z);
+  float size = grainSize*pixels*abs(info.x)*20./(-eye.z)*(loose?.74:1.);
   float shine = pow(max(0.,sin(time*2.+seed)),6.);
   col += spark*(.32+shine)*vec3(1.,.85,.75);
   gl_PointSize = max(1., size*(1.+spark*(3.+shine*7.)));
@@ -102,6 +115,9 @@ uniform vec2 res, cell, tileOrigin, frameSize;
 // ASCII weaves words over solid color everywhere. A weave of 1 is a wrapped
 // bouquet with smoke behind it, 2 leaves the letter scene's own type alone.
 uniform float weave,wordCount,time;
+// firm is 1 in the solid look. placed is 1 when a backdrop replaces the night.
+uniform float firm,placed,near,far;
+uniform sampler2D depth,place;
 uniform sampler2D words;
 uniform vec3 smoke;
 varying vec2 coord;
@@ -119,10 +135,43 @@ vec3 hueShift(vec3 c){
   vec3 k=normalize(vec3(1.));
   return max(vec3(0.),c*cos(hue)+cross(k,c)*sin(hue)+k*dot(k,c)*(1.-cos(hue)));
 }
+// Type set over type. Each layer is shifted by half a letter, so the gaps in
+// one row are filled by the letters behind it, never by flat color.
+float set(vec2 pixel,vec2 shift,out vec2 center,out vec2 block,float skip){
+  vec2 k=weave>1.5?floor(cell*1.6):cell;
+  vec2 st=(pixel+shift)/k;
+  block=floor(st);
+  center=((block+.5)*k-shift-tileOrigin)/res;
+  float index=${strokes.length}.+mod(block.x+block.y*7.+skip,wordCount);
+  return texture2D(words,vec2((index+fract(st.x))/(${strokes.length}.+wordCount),fract(st.y))).a;
+}
+vec3 around(vec2 at){
+  vec2 t=.3*cell/res;
+  return .5*texture2D(sceneTex,at).rgb+.25*(texture2D(sceneTex,at+t).rgb+texture2D(sceneTex,at-t).rgb);
+}
+float away(vec2 q){float z=texture2D(depth,q).r;return near*far/(far-z*(far-near));}
+// Soft darkness where surfaces meet.
+float corners(vec2 p){
+  float z=away(p);if(z>far*.6)return 1.;
+  float reach=.034*20./z;
+  float a=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))*6.2832,sum=0.;
+  for(int i=0;i<9;i++){
+    float r=reach*sqrt((float(i)+.6)/9.);
+    vec2 o=r*vec2(cos(a),sin(a))*vec2(frameSize.y/res.x,frameSize.y/res.y);a+=2.39996;
+    // A pair on both sides cancels the slope of the surface itself.
+    float d=z-.5*(away(p+o)+away(p-o));
+    sum+=smoothstep(.012,.16,d)*(1.-smoothstep(.35,1.1,d));
+  }
+  return 1.-.62*sum/9.;
+}
 void main(){
   vec2 p=coord;
   vec4 raw=texture2D(sceneTex,p);
   vec3 c=raw.rgb;
+  vec2 pixel=p*res+tileOrigin;
+  vec4 yonder=placed>.5?texture2D(place,p):vec4(0.);
+  float woven_=0.;
+  if(firm>.5)c*=corners(p);
   float covered=0.;
   if(weave>.5||ascii>.5){
     vec2 middle=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
@@ -154,16 +203,36 @@ void main(){
         index=a<.39||a>2.75?2.:a<1.18?1.:a<1.96?(slope.y>0.?3.:4.):0.;
       }else index=${strokes.length}.+mod(block.x+floor(block.y)*7.,wordCount);
       float ink=texture2D(words,vec2((index+fract(st.x))/(${strokes.length}.+wordCount),fract(st.y))).a;
-      vec3 deep=tone*.7;
-      vec3 bright=tone*1.42+.13*pow(max(lum,0.),.6)*mix(vec3(1.),tone/max(lum,.05),.62);
+      vec2 half_=floor(cell*.5),c1,c2,b1,b2;
+      float i1=set(pixel,half_,c1,b1,3.),i2=set(pixel,vec2(half_.x,0.),c2,b2,5.);
+      vec3 t1=around(c1),t2=around(c2);
+      if(weave<.5){t1=t1*1.05+.3*texture2D(halo,c1).rgb;t2=t2*1.05+.3*texture2D(halo,c2).rgb;}
+      else{t1+=haze(middle)*(1.-covered);t2+=haze(middle)*(1.-covered);}
+      vec3 deep=mix(mix(tone*.22,t2*.66,i2),t1*.98,i1);
+      vec3 bright=tone*(weave>.5?2.05:1.75)+.13*pow(max(lum,0.),.6)*mix(vec3(1.),tone/max(lum,.05),.62);
       vec3 woven=mix(deep,bright,ink*smoothstep(.004,.05,lum));
       // Drifting stars are too small to weave. They stay points of light.
       float body=weave>.5?1.:max(covered,smoothstep(.012,.04,light(texture2D(halo,center).rgb)));
+      // A place is typed as well, more quietly than the flower in front of it.
+      if(placed>.5){
+        vec3 b0=texture2D(place,center).rgb,b3=texture2D(place,c1).rgb;
+        float il=light(b0);
+        yonder.rgb=mix(mix(yonder.rgb*.34,b3*.66,i1),b0*1.22,ink*smoothstep(.01,.06,il));
+      }
       c=mix(c,woven,body);
-    }else c+=haze(middle)*(1.-covered);
-  }
+    }else{
+      // The letter types its own flower. Its card and leaves ask for letters
+      // between those with an alpha of about three quarters.
+      if(weave>1.5&&ascii>.5&&raw.a>.68&&raw.a<.99){
+        vec2 half_=floor(cell*.8),c1,c2,b1,b2;
+        float i1=set(pixel,half_,c1,b1,3.),i2=set(pixel,vec2(0.),c2,b2,5.);
+        c*=mix(mix(mix(.14,.7,i2),1.35,i1),1.,smoothstep(.78,.96,raw.a));
+      }
+      if(placed<.5)c+=haze(middle)*(1.-covered);
+    }
+  }else if(placed>.5)covered=raw.a;
   vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
-  vec3 color = c+aura*bloom*(1.-.49*ascii)*(weave>1.5?.5:weave>.5||ascii>.5?.62:1.);
+  vec3 color = c+aura*bloom*(1.-.49*ascii)*(firm>.5?.34:weave>1.5?.5:weave>.5&&ascii>.5||ascii>.5?.62:1.);
   if(moon>0.){
     vec3 fog=texture2D(mist,p).rgb;
     float charge=dot(fog,vec3(.2,.4,.4));
@@ -177,7 +246,12 @@ void main(){
   vec3 warmth=weave>.5?smoke*.05+vec3(.004):vec3(.083,.021,.055);
   vec3 bg=vec3(.018,.014,.031)*(weave>.5?.55:1.)+grain*(n-.5)*.014+warmth*exp(-dot(uv,uv)*6.);
   // A solid model hides the glow behind it. Added on top, it would tint it pink.
-  float hidden=max(solid*(1.-ascii)*raw.a,covered);
+  float hidden=max(solid*(1.-ascii)*raw.a,firm>.5?raw.a:covered);
+  if(placed>.5){
+    bg=yonder.rgb+.012*(n-.5);
+    bg*=1.-.2*smoothstep(.5,1.1,length(uv));
+    color=mix(color,vec3(.93,.96,1.),yonder.a*.8*(1.-cutout));
+  }
   gl_FragColor=vec4(color+bg*(1.-cutout)*(1.-hidden),alpha);
 }`
 function stars() {
@@ -211,6 +285,9 @@ export function solidBody(geometry: T.BufferGeometry, map: T.Texture | null, tin
       touch: u.touch,
       pointer: u.pointer,
       aspect: u.aspect,
+      firm: stage.composite.firm,
+      ascii: stage.composite.ascii,
+      ...stage.sun,
     },
     vertexShader: `attribute vec3 color;
 varying vec2 st;varying vec3 n,e,tone;varying vec4 at;
@@ -222,10 +299,16 @@ void main(){
   eye.z-=.022;
   gl_Position=at=projectionMatrix*eye;
 }`,
-    fragmentShader: lighting + `
-uniform sampler2D map;uniform float cut,textured,scatter,drift,density,touch,aspect;uniform vec3 dye;uniform vec2 pointer;
+    fragmentShader: lighting + daylight + `
+uniform sampler2D map;uniform float cut,textured,scatter,drift,density,touch,aspect,firm,ascii;uniform vec3 dye;uniform vec2 pointer;
 varying vec2 st;varying vec3 n,e,tone;varying vec4 at;
 void main(){
+  if(firm>.5){
+    if(scatter>.004&&grainAt(gl_FragCoord.xy)<scatter*1.7)discard;
+    vec4 ink=texture2D(map,st);if(textured>.5&&ink.a<cut)discard;
+    gl_FragColor=vec4(daylit((textured>.5?ink.rgb:dye)*tone,n,e,st,0.),1.);
+    return;
+  }
   if(scatter>.02||drift>0.)discard;
   // Open up beneath the cursor so displaced particles read as depth.
   vec2 delta=(at.xy/at.w-pointer)*vec2(aspect,1.);
@@ -233,7 +316,7 @@ void main(){
   vec3 N=normalize(n);if(dot(N,e)>0.)N=-N;
   vec4 ink=texture2D(map,st);if(textured>.5&&ink.a<cut)discard;
   vec3 base=(textured>.5?ink.rgb:dye)*tone;
-  gl_FragColor=vec4(solidLight(base,N,normalize(-e))*mix(.05,.9,density)*(1.-.7*open),1.);
+  gl_FragColor=vec4(solidLight(base,N,normalize(-e))*mix(.05,.9,density)*mix(.34,1.,ascii)*(1.-.7*open),1.);
 }`,
   })
   const mesh = new T.Mesh(geometry, material)
@@ -283,7 +366,33 @@ export class Stage {
     wordCount: { value: 1 },
     smoke: { value: new T.Color(0, 0, 0) },
     time: this.uniforms.time,
+    firm: { value: 0 },
+    placed: { value: 0 },
+    near: { value: 0.1 },
+    far: { value: 75 },
+    depth: { value: null as T.Texture | null },
+    place: { value: null as T.Texture | null },
   }
+  private sunlight = new Sun()
+  sun = this.sunlight.uniforms
+  look: Look = 'particles'
+  // Smooth edges and a readable depth, only while the solid look needs them.
+  private fine?: T.WebGLRenderTarget
+  private place = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  private placePass = new T.ShaderMaterial({
+    vertexShader: plane,
+    fragmentShader: backdropShader,
+    uniforms: {
+      res: { value: new T.Vector2() },
+      tileOrigin: { value: new T.Vector2() },
+      frameSize: { value: new T.Vector2() },
+      time: this.uniforms.time,
+      kind: { value: 0 },
+      top: { value: new T.Vector3() },
+      glow: { value: new T.Vector3() },
+      low: { value: new T.Vector3() },
+    },
+  })
   bloomPass = new T.ShaderMaterial({
     vertexShader: plane,
     fragmentShader: blur,
@@ -331,6 +440,8 @@ export class Stage {
     backdrop.depthWrite = false
     this.pollen = new T.Points(stars(), backdrop)
     this.pollen.renderOrder = -1
+    this.pollen.layers.set(layer.stars)
+    this.cloud.layers.set(layer.grain)
     this.scene.add(this.cloud, this.pollen)
   }
   replace(geometry: T.BufferGeometry) {
@@ -358,6 +469,48 @@ export class Stage {
     this.composite.tileOrigin.value.set(0, 0)
     this.camera.clearViewOffset()
     this.uniforms.aspect.value = w / h
+  }
+  setLook(look: Look) {
+    this.look = look
+    this.composite.ascii.value = +(look === 'ascii')
+    this.lastFrame = ''
+  }
+  // Where the flowers stand: one of the backdrops, or the original night.
+  placed: Place = {}
+  setPlace(place: Place) {
+    this.placed = place
+    const { kind, colors } = colorsOf(place)
+    this.composite.placed.value = +(kind > 0)
+    const u = this.placePass.uniforms
+    u.kind.value = kind
+    ;[u.top, u.glow, u.low].forEach((c, i) => c.value.set(colors[i] >> 16, (colors[i] >> 8) & 255, colors[i] & 255).divideScalar(255))
+    this.lastFrame = ''
+  }
+  // Particles know how to be drawn as surfaces. Make those the first time a
+  // look asks for them.
+  private embody(make: boolean) {
+    const todo: T.Points[] = []
+    this.cloud.traverse((o) => {
+      if (!(o instanceof T.Points)) return
+      if (o.geometry.getAttribute('info') && o.geometry.getAttribute('tint')) o.layers.set(layer.grain)
+      const cast = o.geometry.userData.cast
+      if (make && cast && o.userData.firm !== o.geometry.id) todo.push(o)
+    })
+    for (const o of todo) {
+      const old = o.children.find((x) => x.userData.firmBody) as T.Mesh | undefined
+      if (old) dispose(old, this.cloud.material)
+      o.userData.firm = o.geometry.id
+      const geometry: T.BufferGeometry = o.geometry.userData.cast(innerWidth <= 760 ? 0.62 : 1)
+      const body = firm(geometry, this, o.userData.motion)
+      body.userData.firmBody = true
+      body.layers.set(layer.solid)
+      body.renderOrder = o.renderOrder
+      if (o.onBeforeRender !== T.Object3D.prototype.onBeforeRender) {
+        body.onBeforeRender = o.onBeforeRender
+        body.onAfterRender = o.onAfterRender
+      }
+      o.add(body)
+    }
   }
   private letters = ''
   setCharacters(text: string) {
@@ -387,8 +540,6 @@ export class Stage {
     this.phrase = phrase
     const c = this.composite
     c.weave.value = style
-    // Keep the drifting stars behind paper and tags.
-    this.pollen.position.z = style ? -4 : 0
     c.smoke.value.setRGB(((smoke >> 16) & 255) / 255, ((smoke >> 8) & 255) / 255, (smoke & 255) / 255, T.LinearSRGBColorSpace)
     this.woven = ''
     this.lastFrame = ''
@@ -397,13 +548,16 @@ export class Stage {
   // for exports, so letters are never stretched.
   private setType() {
     const c = this.composite
-    if (c.weave.value > 1 || !c.ascii.value) return
-    const text = this.letters || (c.weave.value ? this.phrase : this.subject)
-    const key = text + '\n' + c.cell.value.x + '×' + c.cell.value.y
+    if (!c.ascii.value) return
+    const text = this.letters || (c.weave.value && this.phrase) || this.subject
+    // The letter is typed larger than the garden.
+    const s = c.weave.value > 1 ? 1.6 : 1
+    const [w, h] = [Math.floor(c.cell.value.x * s), Math.floor(c.cell.value.y * s)]
+    const key = text + '\n' + w + '×' + h
     if (key === this.woven) return
     this.woven = key
     c.words.value?.dispose()
-    c.words.value = wordAtlas(text, c.cell.value.x, c.cell.value.y)
+    c.words.value = wordAtlas(text, w, h)
     c.wordCount.value = text.length
   }
   private lastFrame = ''
@@ -434,6 +588,8 @@ export class Stage {
         c.hue.value,
         c.ascii.value,
         c.cell.value.x,
+        this.look.length,
+        this.placed.backdrop?.length ?? 0,
       ]
         .map((value) => value.toFixed(5))
         .join(',')
@@ -454,7 +610,32 @@ export class Stage {
     u.pixels.value = Math.max(1.25, Math.min(14, size * 0.0186 * Math.pow(this.zoom, 0.69)))
     this.pollen.rotation.z = u.time.value * 0.006
     this.pollen.position.y = 0.34 * Math.sin(u.time.value * 0.33)
-    r.setRenderTarget(this.target)
+    const firm = this.look === 'solid'
+    // A bouquet is woven from its surfaces, a garden flower from its light.
+    const woven = this.look === 'ascii' && c.weave.value > 0
+    this.embody(firm)
+    // Keep the drifting stars behind paper, tags and solid petals.
+    this.pollen.position.z = firm || c.weave.value ? -4 : 0
+    c.firm.value = +firm
+    const show = [0, ...(firm || woven ? [layer.solid] : [layer.grain]), ...(woven ? [layer.type] : [])]
+    let target = this.target
+    if (firm) {
+      const { width, height } = this.target
+      if (!this.fine || this.fine.width !== width || this.fine.height !== height) {
+        this.fine?.depthTexture?.dispose()
+        this.fine?.dispose()
+        this.fine = new T.WebGLRenderTarget(width, height, { samples: width * height > 1.1e7 ? 2 : 4 })
+        this.fine.depthTexture = new T.DepthTexture(width, height, T.UnsignedIntType)
+      }
+      target = this.fine
+      c.depth.value = target.depthTexture
+    } else if (this.fine) {
+      this.fine.depthTexture?.dispose()
+      this.fine.dispose()
+      this.fine = undefined
+      c.depth.value = null
+    }
+    c.sceneTex.value = target.texture
     const restore: (() => void)[] = []
     try {
       camera.updateMatrixWorld()
@@ -464,16 +645,37 @@ export class Stage {
           restore.push(obj.userData.animate())
         }
       })
+      if (firm) this.sunlight.cast(r, this.scene, camera, show)
+      else this.sunlight.off()
+      camera.layers.disableAll()
+      // A place brings its own sky, so the drifting stars stay at home.
+      for (const l of c.placed.value ? show : [...show, layer.stars]) camera.layers.enable(l)
+      r.setRenderTarget(target)
       r.render(this.scene, camera)
     } finally {
+      camera.layers.enableAll()
       for (const reset of restore) reset()
+    }
+    if (c.placed.value) {
+      const { width, height } = this.target
+      const s = width > 1500 ? 0.62 : 1
+      const [w, h] = [Math.ceil(width * s), Math.ceil(height * s)]
+      if (this.place.width !== w || this.place.height !== h) this.place.setSize(w, h)
+      const b = this.placePass.uniforms
+      b.res.value.copy(c.res.value)
+      b.tileOrigin.value.copy(c.tileOrigin.value)
+      b.frameSize.value.copy(c.frameSize.value)
+      c.place.value = this.place.texture
+      this.quad.material = this.placePass
+      r.setRenderTarget(this.place)
+      r.render(this.quad, camera)
     }
     this.quad.material = this.bloomPass
     for (let i = 0; i < 4; i++) {
       const out = this.buffers[i],
         horiz = i % 2 === 0
       const scale = i >= 2 ? (this.moonlight ? 2.16 : 1.84) : 1.21
-      this.bloomPass.uniforms.source.value = i === 0 ? this.target.texture : this.buffers[i - 1].texture
+      this.bloomPass.uniforms.source.value = i === 0 ? target.texture : this.buffers[i - 1].texture
       this.bloomPass.uniforms.stepSize.value.set(
         horiz ? scale / out.width : 0,
         horiz ? 0 : scale / out.height,

@@ -1,6 +1,7 @@
 import { type Layer, arrangementId, encodeLayers, decodeLayers } from './arrangement.ts'
 import { validateShape } from './design.ts'
 import { type Keepsake, keepsakeIds, validKeepsake } from './keepsake.ts'
+import { validPlace } from './backdrops.ts'
 import { previewOf } from './share.ts'
 export type Note = { prefix?: string; to: string; message: string; from: string }
 export type Gift = {
@@ -11,6 +12,9 @@ export type Gift = {
   prompt?: string
   specimen: number
   ascii: boolean
+  look?: 'solid'
+  backdrop?: string
+  shade?: string
   moonlight: boolean
   spin: boolean
   settings: Record<string, string>
@@ -29,6 +33,9 @@ export function giftLink(gift: Gift, base: string) {
     params.set(key, gift.settings[key])
   for (const key of ['density', 'grain', 'drift', 'force'])
     if (gift.settings[key] !== undefined) params.set(key, gift.settings[key])
+  if (gift.look === 'solid') params.set('look', 'solid')
+  if (gift.backdrop) params.set('place', gift.backdrop)
+  if (gift.shade) params.set('shade', gift.shade)
   if (gift.note.prefix !== undefined) params.set('prefix', gift.note.prefix)
   if (gift.layers) params.set('bouquet', encodeLayers(gift.layers))
   if (gift.keepsake) {
@@ -36,6 +43,7 @@ export function giftLink(gift: Gift, base: string) {
     params.set('bloom', gift.keepsake.flower)
     params.set('words', gift.keepsake.text)
     if (gift.keepsake.seal) params.set('seal', gift.keepsake.seal)
+    if (gift.keepsake.wrap) params.set('wrap', '1')
   }
   if (gift.shape) params.set('shape', gift.shape.join(','))
   if (gift.prompt) params.set('design', gift.prompt)
@@ -52,7 +60,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
   const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
   const kind = specimen === keepsakeIds.wrapped ? 'wrapped' : specimen === keepsakeIds.letter ? 'letter' : undefined
-  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal') })
+  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1' })
   if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers && !keepsake)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {
@@ -79,6 +87,8 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
     moonlight: p.get('moonlight') === '1',
     spin: p.get('spin') === '1',
     ascii: p.get('ascii') === '1',
+    ...(p.get('look') === 'solid' ? { look: 'solid' as const } : {}),
+    ...validPlace(p.get('place'), p.get('shade')),
     rotation: [number('x', -1.6, 1.6, 0), number('y', -6.3, 6.3, 0)],
     zoom: number('z', 0.56, 3.8, 1),
   }

@@ -109,7 +109,54 @@ footer:has(> #flower-pick:not([hidden])) .hint {
   color: #e4dbe6;
 }
 #seals span {
-  margin-right: 5px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  margin-right: 3px;
+  padding-right: 4px;
+}
+#seals {
+  position: relative;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  justify-content: flex-start;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+  padding-right: 22px;
+}
+#seals button {
+  flex: none;
+}
+.pick-head {
+  max-width: 100%;
+}
+#flower-pick-label {
+  flex: none;
+}
+#letter-form {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border: var(--line);
+  border-radius: 12px;
+  background: #15121ab3;
+}
+#letter-form[hidden] {
+  display: none;
+}
+#letter-form button {
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #cfc6d3;
+}
+#letter-form button[aria-pressed='true'] {
+  color: #1c1016;
+  background: var(--pink);
 }
 #seals button {
   width: 34px;
@@ -238,6 +285,14 @@ nav button {
     max-width: calc(100vw - 220px);
     flex-direction: row;
   }
+  .pick-head {
+    flex: 0 1 46%;
+    min-width: 0;
+    gap: 6px;
+  }
+  .pick-head:not(:has(#seals:not([hidden]))) {
+    display: none;
+  }
   #writer-flowers {
     min-width: 0;
   }
@@ -323,8 +378,14 @@ nav button {
   footer #seals button {
     width: 32px;
   }
-  #writer .pick-head {
-    justify-content: space-between;
+  .pick-head {
+    justify-content: flex-start;
+  }
+  #flower-pick {
+    max-width: calc(100vw - 16px);
+  }
+  .pick-head:has(#seals:not([hidden])) #flower-pick-label {
+    display: none;
   }
   .writer-actions {
     grid-template-columns: 1fr 1.25fr 1.15fr;

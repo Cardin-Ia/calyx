@@ -75,7 +75,7 @@ type PetalShape = {
 const pick = (x: number | Pair | undefined, open: number, none = 0) =>
   x === undefined ? none : typeof x === 'number' ? x : x[open]
 export function petal(p: PetalShape): Patch {
-  const steps = 20
+  const steps = 44
   const spine = ([0, 1] as const).map((open) => {
     const rows: [number, number, number][] = []
     let r = pick(p.r, open),
