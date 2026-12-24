@@ -19,7 +19,7 @@ The first two cards in the collection carry your own words and open in ASCII.
 - **Wrapped** ties a bouquet while you watch. Stems grow, petals swirl in and settle, and the paper, ribbon and tag follow. The letters it is drawn with spell your tag, up to 120 characters. Tap the tag or choose **Read tag** to bring it closer.
 - **Love letter** is a sealed envelope. The heart splits, the page rises and types your words, up to 700 characters, and then the letter comes apart and grows into a flower set in those same words. Choose **Read letter** to hold the page open.
 
-Both offer 16 flowers: the ten in the garden, plus peony, daisy, iris, cherry blossom, dahlia and calla lily. Bouquets can also mix them. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server. Anyone with the link can read them.
+Both offer 16 flowers: the ten in the garden, plus peony, daisy, iris, cherry blossom, dahlia and calla lily. Bouquets can also mix them. Pick one under **Change the flower**, just above the collection. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server. Anyone with the link can read them.
 
 ## Turn any description into a 3D model
 

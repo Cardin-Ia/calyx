@@ -61,8 +61,25 @@ export function setupWriter(host: Host) {
       /* Private windows may refuse storage. The words stay in memory. */
     }
   }
+  // The flowers are always in reach: above the collection, or inside the sheet
+  // that covers it on a phone.
+  const picker = el('flower-pick')
+  const phone = matchMedia('(max-width: 760px) and (orientation: portrait)')
+  function place() {
+    picker.hidden = !now || received
+    const inside = phone.matches && !panel.hidden
+    if (inside === (picker.parentElement === panel)) return
+    if (inside) panel.querySelector('.writer-line')!.after(picker)
+    else document.querySelector('footer nav')!.before(picker)
+    mark(false)
+  }
+  phone.addEventListener('change', () => {
+    place()
+    host.resize()
+  })
   function toggle(open: boolean) {
     panel.hidden = !open || !now || received
+    place()
     el('write').setAttribute('aria-expanded', String(!panel.hidden))
     host.resize()
   }
@@ -99,10 +116,9 @@ export function setupWriter(host: Host) {
       const on = b.dataset.flower === now?.flower
       b.hidden = b.dataset.flower === mixed && now?.kind === 'letter'
       b.setAttribute('aria-pressed', String(on))
-      if (on && !panel.hidden) {
+      if (on && !picker.hidden) {
         const left = b.offsetLeft - (flowers.clientWidth - b.clientWidth) / 2
-        const top = b.offsetTop - (flowers.clientHeight - b.clientHeight) / 2
-        flowers.scrollTo({ left, top, behavior: smoothly && !host.paused() ? 'smooth' : 'instant' })
+        flowers.scrollTo({ left, behavior: smoothly && !host.paused() ? 'smooth' : 'instant' })
       }
     })
     if (now) el('latin').textContent = flowerName(now.flower)
@@ -160,6 +176,7 @@ export function setupWriter(host: Host) {
     now = undefined
     sealed = received = false
     panel.hidden = true
+    place()
     el('write').hidden = true
     el('gift-text').textContent = ''
     el('gift-play').hidden = el('gift-replay').hidden = true

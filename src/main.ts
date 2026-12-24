@@ -235,11 +235,20 @@ function resize() {
     if (mobile) {
       const caption = el('name').parentElement!
       const upper = caption.offsetTop + caption.offsetHeight + 6
-      const lower = box ? box.top - 6 : h - 222
+      const lower = box ? box.top - 6 : (document.querySelector('.modes') as HTMLElement).getBoundingClientRect().top - 8
       dx = 0
       dy = (upper + lower - h) / (2 * h)
       size = Math.max(((kept.kind === 'letter' ? 6.2 : 7.2) * h) / w, (8.05 * h) / Math.max(120, lower - upper))
-    } else if (box) {
+    } else {
+      // Stay clear of the flowers above the collection.
+      const upper = h <= 550 ? 46 : 78
+      const lower = el('flower-pick').getBoundingClientRect().top - 6
+      if (lower > upper) {
+        dy = (upper + lower - h) / (2 * h)
+        size = Math.max(size, (8.05 * h) / Math.max(120, lower - upper))
+      }
+    }
+    if (!mobile && box) {
       // Center the scene between the title and the writing panel.
       const left = Math.min(w * 0.25, 330)
       dx = (left + box.left - w) / (2 * w)

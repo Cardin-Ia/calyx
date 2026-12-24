@@ -66,22 +66,49 @@
 #writer-done {
   display: none;
 }
+/* Flowers for the open bouquet or letter. They take the place of the hint. */
+#flower-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100vw - 40px);
+  pointer-events: auto;
+}
+#flower-pick[hidden] {
+  display: none;
+}
+footer:has(> #flower-pick:not([hidden])) {
+  gap: 10px;
+}
+footer:has(> #flower-pick:not([hidden])) .hint {
+  display: none;
+}
+#flower-pick-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4dbe6;
+}
 #writer-flowers {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-  max-height: 232px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #ffc4d455 transparent;
+  display: flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  border: var(--line);
+  border-radius: 18px;
+  background: #15121ab3;
+  backdrop-filter: blur(16px);
 }
 #writer-flowers button {
   flex-direction: column;
   justify-content: flex-start;
-  gap: 2px;
-  min-width: 0;
-  padding: 4px 2px 7px;
+  gap: 1px;
+  flex: 0 0 60px;
+  padding: 3px 1px 5px;
   border: 1px solid transparent;
   border-radius: 13px;
   font-size: 10.5px;
@@ -101,8 +128,8 @@
   outline-offset: -2px;
 }
 #writer-flowers img {
-  width: 46px;
-  height: 46px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
 }
 .writer-actions {
@@ -164,6 +191,24 @@ nav button {
   nav:after {
     height: 34px;
   }
+  #flower-pick-label {
+    display: none;
+  }
+  #flower-pick {
+    max-width: calc(100vw - 220px);
+  }
+  footer:has(> #flower-pick:not([hidden])) {
+    gap: 4px;
+  }
+  #writer-flowers button {
+    flex-basis: 40px;
+    font-size: 0;
+    padding: 2px;
+  }
+  #writer-flowers img {
+    width: 30px;
+    height: 30px;
+  }
   #writer {
     top: 50%;
     max-height: calc(100dvh - 16px);
@@ -196,15 +241,24 @@ nav button {
   .writer-line {
     margin: 5px 2px 6px;
   }
-  #writer-flowers {
-    display: flex;
-    overflow: auto hidden;
-    scrollbar-width: none;
+  #writer #flower-pick {
+    align-items: stretch;
+    max-width: none;
+  }
+  #writer #writer-flowers {
     margin: 0 -14px;
     padding: 0 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
   }
   #writer-flowers button {
-    flex: 0 0 66px;
+    flex: 0 0 64px;
+  }
+  /* The mode switch steps up to make room for the flowers. */
+  main:has(footer > #flower-pick:not([hidden])) .modes {
+    margin-top: -58px;
   }
   .writer-actions {
     grid-template-columns: 1fr 1.25fr 1.15fr;
@@ -224,7 +278,7 @@ nav button {
     display: none;
   }
   /* While the keyboard is up, only the words and the scene matter. */
-  #writer.typing :is(.panelHead, #writer-flowers, .writer-actions) {
+  #writer.typing :is(.panelHead, #flower-pick, .writer-actions) {
     display: none;
   }
   #writer.typing #writer-text {
