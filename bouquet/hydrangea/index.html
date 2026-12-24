@@ -23,8 +23,8 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A hydrangea bouquet wrapped in paper with a tag" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" crossorigin src="./assets/index-CKK96xIV.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DKiouIf5.css">
+    <script type="module" crossorigin src="./assets/index-C8n-KcGm.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-cASGzHIA.css">
   </head>
   <body>
     <main>
@@ -46,6 +46,7 @@
             <svg viewBox="0 0 20 20" fill="currentColor" id="dots" aria-hidden="true"></svg>Particles
           </button>
           <button id="ascii" aria-pressed="false"><i data-icon="CodeXml"></i>ASCII</button>
+          <button id="solid" aria-pressed="false"><i data-icon="Flower"></i>Solid</button>
         </div>
         <div class="actions">
           <button id="arrange" aria-label="Build a bouquet" title="Build a bouquet">
@@ -110,6 +111,9 @@
         >
           <i data-icon="SlidersHorizontal"></i>
         </button>
+        <button id="place" class="round" aria-expanded="false" aria-controls="places" aria-label="Background">
+          <i data-icon="Mountain"></i>
+        </button>
         <button id="tour" class="round" aria-label="Start garden tour" aria-pressed="false">
           <i data-icon="GalleryHorizontalEnd"></i>
         </button>
@@ -127,6 +131,13 @@
         </button>
         <button id="send" class="round" aria-label="Send a flower"><i data-icon="Mail"></i></button>
         <button id="save" class="round" aria-label="Save artwork"><i data-icon="Download"></i></button>
+        <section id="places" aria-label="Background" hidden>
+          <div class="panelHead">
+            Background<button aria-label="Close backgrounds" id="places-close"><i data-icon="X"></i></button>
+          </div>
+          <div id="place-list"></div>
+          <label id="place-custom" hidden>Color<input id="place-color" type="color" value="#7a2f5a" /></label>
+        </section>
         <section id="adjust" hidden>
           <div class="panelHead">
             Scene<button aria-label="Close settings" id="close"><i data-icon="X"></i></button>
@@ -189,6 +200,10 @@
         <div id="flower-pick" hidden>
           <div class="pick-head">
             <p id="flower-pick-label">Change the flower</p>
+            <div id="letter-form" class="pair" role="group" aria-label="The letter becomes" hidden>
+              <button data-form="stem" aria-pressed="true">Single stem</button>
+              <button data-form="wrapped" aria-pressed="false">Wrapped</button>
+            </div>
             <div id="seals" role="group" aria-label="Choose a seal" hidden><span>Seal</span></div>
           </div>
           <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
