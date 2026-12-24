@@ -4,7 +4,7 @@ An interactive digital herbarium built with TypeScript, Three.js and WebGL 2. [O
 
 [![Glowing Silent Princess in the particle viewer](gallery/moonlight.webp)](https://cardin-ia.github.io/calyx/)
 
-Explore ten flowers, a mixed bouquet, a wrapped bouquet with a tag and a love letter that turns into a flower. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess with a **Moonlight** toggle beneath its name. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
+Explore ten flowers, a mixed bouquet, a wrapped bouquet with a tag and a letter that turns into a flower. The collection includes a stargazer lily, garden rose, spider lily, sunflower, lavender, hydrangea, blue lotus, Iceland poppy, tulips and the Silent Princess with a **Moonlight** toggle beneath its name. The Silent Princess is a fan interpretation of the flower from *Breath of the Wild*, modeled from a supplied reference. Each specimen is grown from parametric curves and surfaces, sampled into a colored point cloud, shadowed and rendered with a multiscale glow.
 
 - Drag to rotate, scroll or pinch to zoom, and touch or hover to scatter and illuminate particles.
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
@@ -14,12 +14,12 @@ Explore ten flowers, a mixed bouquet, a wrapped bouquet with a tag and a love le
 - The mountain button opens **Background**: Midnight, Winter wonderland, Christmas, Northern lights, plain colors or a color of your own. It is kept in saved scenes, links and exported pictures.
 - In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to spell the name of what is on screen. The gaps between letters are filled with dimmer letters.
 
-## Send a wrapped bouquet or a love letter
+## Send a wrapped bouquet or a letter
 
 The first two cards in the collection carry your own words.
 
 - **Wrapped** ties a bouquet while you watch. Stems grow, petals swirl in and settle, and the paper, ribbon and tag follow. The letters it is drawn with spell your tag, up to 120 characters. Tap the tag or choose **Read tag** to bring it closer.
-- **Love letter** is a sealed envelope. The heart splits, the page rises and types your words, up to 700 characters, and then the letter comes apart and grows into a flower set in those same words. Choose **Read letter** to hold the page open.
+- **Letter** is a sealed envelope. The heart splits, the page rises and types your words, up to 700 characters, and then the letter comes apart and grows into a flower set in those same words. Choose **Read letter** to hold the page open.
 
 Both offer 16 flowers: the ten in the garden, plus peony, daisy, iris, cherry blossom, dahlia and calla lily. A mixed bouquet works in both. A letter becomes a **Single stem** or a **Wrapped** bouquet of its flower. Any wrapped bouquet can use **Matching** paper in the color of its flowers or brown **Kraft** paper. There are 21 wax seals: classic ones such as a heart, round seal, leaf, sun, feather, key and wave, and holiday ones such as a snowflake, Christmas tree, bell, gift, candy cane, menorah, diya, Easter egg and pumpkin. Pick a flower under **Change the flower**, just above the collection. **Copy link** shares the animation with your words. A letter arrives sealed, and the person you send it to opens it. The words travel inside the link and are not stored on a server.
 

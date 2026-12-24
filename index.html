@@ -6,13 +6,63 @@
     <title>Calyx — A digital herbarium</title>
     <meta
       name="description"
-      content="Turn a garden of luminous 3D flowers in your hands. Send a wrapped bouquet with your words on its tag, or a love letter that turns into a flower, in particles or ASCII."
+      content="Turn a garden of luminous 3D flowers in your hands. Send a wrapped bouquet with your words on its tag, or a letter that turns into a flower, in particles or ASCII."
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" type="image/svg+xml" href="./calyx.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <!-- preview --><!-- /preview -->
+    <style>
+      /* A link goes straight to its item. Until that is drawn there is only a
+         soft pulse, never the garden or the controls. */
+      html {
+        background: #07060c;
+      }
+      .arriving main {
+        visibility: hidden;
+      }
+      .arriving::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #ffc4d4, #ffc4d433 42%, transparent 70%);
+        animation: arriving 1.5s ease-in-out infinite alternate;
+      }
+      .arrived main {
+        animation: arrived 0.6s ease-out;
+      }
+      @keyframes arriving {
+        from {
+          opacity: 0.25;
+          transform: scale(0.7);
+        }
+      }
+      @keyframes arrived {
+        from {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .arriving::after,
+        .arrived main {
+          animation: none;
+        }
+      }
+    </style>
+    <script>
+      if (/^#gift=/.test(location.hash) || /\/(letter|bouquet)\/[^/]+\/?$/.test(location.pathname)) {
+        document.documentElement.classList.add('arriving')
+        // If something goes wrong, show the site rather than wait forever.
+        setTimeout(function () {
+          document.documentElement.classList.remove('arriving')
+        }, 15000)
+      }
+    </script>
   </head>
   <body>
     <main>

@@ -41,7 +41,7 @@ const arranged: Preview = { path: 'arranged', title: 'A bouquet arranged for you
 export const front: Preview = {
   path: '',
   title: 'Calyx',
-  text: 'A garden of glowing 3D flowers. Send a bouquet or a love letter in your own words.',
+  text: 'A garden of glowing 3D flowers. Send a bouquet or a letter in your own words.',
   alt: 'A pink lily made of light beside the word Calyx',
 }
 export const previews: Preview[] = [

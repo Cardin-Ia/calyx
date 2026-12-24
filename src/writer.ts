@@ -11,7 +11,7 @@ const label = (id: string, text: string) => (el(id).querySelector('span')!.textC
 export const kindOf = (id: number) => (Object.keys(keepsakeIds) as Kind[]).find((k) => keepsakeIds[k] === id)
 export const flowerName = (id: string) => (id === mixed ? 'Mixed flowers' : (findBloom(id)?.name ?? ''))
 export const keepsakeTitle = (k: Keepsake) =>
-  k.kind === 'letter' ? 'Love letter' : k.flower === mixed ? 'Mixed bouquet' : flowerName(k.flower) + ' bouquet'
+  k.kind === 'letter' ? 'Letter' : k.flower === mixed ? 'Mixed bouquet' : flowerName(k.flower) + ' bouquet'
 
 type Host = {
   stage: Stage

@@ -172,7 +172,7 @@ const buttons = order.map((i) => {
 const keepsakeButtons = (['letter', 'wrapped'] as Kind[]).map((kind) => {
   const b = document.createElement('button')
   b.className = 'keepsake'
-  b.innerHTML = '<img alt="" src="./' + kind + '.webp">' + (kind === 'letter' ? 'Love letter' : 'Wrapped')
+  b.innerHTML = '<img alt="" src="./' + kind + '.webp">' + (kind === 'letter' ? 'Letter' : 'Wrapped')
   b.setAttribute('aria-pressed', 'false')
   b.onclick = () => show(keepsakeIds[kind])
   nav.prepend(b)
@@ -190,7 +190,9 @@ if (!canvas.getContext('webgl2', { alpha: true, powerPreference: 'high-performan
   status('Enable WebGL 2 in your browser to view the interactive garden.', 1e9)
   throw new Error('WebGL 2 unavailable')
 }
-const stage = new Stage(canvas, grow(0))
+// A link to a letter or a wrapped bouquet has no use for the first flower.
+const straight = !!(parseGift(location.hash, order, designedId)?.keepsake ?? (location.hash ? undefined : kindAt(location.pathname)))
+const stage = new Stage(canvas, straight ? emptyGeometry() : grow(0))
 const { uniforms: u, composite: c, cloud } = stage
 let writer: ReturnType<typeof setupWriter> | undefined
 let touring = false
@@ -326,7 +328,7 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   el('index').textContent = model ? '✧' : pad(order.indexOf(id) + 1)
   el('total').textContent = kept ? 'Gift' : model ? '3D' : pad(buttons.length)
   const [, name, latin] = exhibits[id] ?? ['', 'Your image', 'Sculpted from light']
-  if (kept) el('name').innerHTML = kept === 'letter' ? 'Love <br>Letter' : 'Wrapped <br>Bouquet'
+  if (kept) el('name').innerHTML = kept === 'letter' ? 'Letter' : 'Wrapped <br>Bouquet'
   else if (id === arrangementId) {
     el('name').innerHTML = 'My <br>Bouquet'
     el('latin').hidden = true
@@ -2006,7 +2008,25 @@ function openAddress() {
   const here = location.hash ? undefined : kindAt(location.pathname)
   if (!here) return
   const same = previewOf({ keepsake: writer!.draft(here.kind), specimen: 0 }).path === previewOf({ keepsake: here, specimen: 0 }).path
-  void openKeepsake(here.kind, same ? undefined : here)
+  return openKeepsake(here.kind, same ? undefined : here)
+}
+// Hides the site until a link's own item is on screen.
+const arrival = document.documentElement.classList
+let arrivals = 0
+async function arrive(open: () => Promise<unknown> | undefined) {
+  const mine = ++arrivals
+  try {
+    await open()
+  } finally {
+    // Two frames: one to draw the item and one to put it on screen.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (mine !== arrivals || !arrival.contains('arriving')) return
+        arrival.remove('arriving')
+        arrival.add('arrived')
+      }),
+    )
+  }
 }
 async function openLink() {
   if (location.hash === '#stardust') {
@@ -2058,12 +2078,17 @@ async function openLink() {
   applyView(link)
   displayGift(link.note, false)
 }
-window.addEventListener('hashchange', openLink)
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#gift=')) {
+    arrival.remove('arrived')
+    arrival.add('arriving')
+  }
+  void arrive(openLink)
+})
 new ResizeObserver(() => {
   if (!gift.hidden) resize()
 }).observe(gift)
-openLink()
-openAddress()
+void arrive(() => Promise.all([openLink(), openAddress()]))
 
 window.addEventListener('resize', resize)
 resize()
