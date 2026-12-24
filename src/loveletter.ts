@@ -125,8 +125,8 @@ function plant(bloom: Bloom) {
     foot = -3.78
   for (const side of spray) {
     const source = bloom.head()
-    const size = bloom.size * (spray.length > 1 ? (bloom.id === 'lavender' ? 0.92 : 0.98) - 0.09 * Math.abs(side) : 1)
-    const lean = new T.Euler(bloom.tilt * 0.86 + 0.04, 0, -side * (bloom.id === 'lavender' ? 0.2 : 0.36))
+    const size = bloom.size * (spray.length > 1 ? (bloom.id === 'lavender' ? 0.92 - 0.09 * Math.abs(side) : 0.84 - 0.12 * Math.abs(side)) : 1)
+    const lean = new T.Euler(bloom.tilt * 0.86 + 0.04, 0, -side * (bloom.id === 'lavender' ? 0.2 : 0.62))
     const turn = new T.Quaternion().setFromEuler(lean)
     if (bloom.id === 'sunflower' || bloom.id === 'daisy' || bloom.id === 'lily' || bloom.id === 'princess') turn.multiply(new T.Quaternion().setFromAxisAngle(v(0, 1, 0), 0.2))
     const upright = new T.Quaternion().setFromEuler(new T.Euler(bloom.tilt * 0.3, 0, -side * 0.12))
@@ -134,16 +134,21 @@ function plant(bloom: Bloom) {
     const box = new T.Box3()
     const m = new T.Matrix4().compose(v(), turn, v(size, size, size))
     for (const p of source) for (const u of [0, 0.5, 1]) for (const t of [0, 0.5, 0.8, 1]) box.expandByPoint(p.at(u, t, 1).applyMatrix4(m))
-    const base = v(side * (bloom.id === 'lavender' ? 0.62 : 0.72), top - box.max.y - Math.abs(side) * 0.42, side ? -0.12 * Math.abs(side) : 0)
+    const base = v(side * (bloom.id === 'lavender' ? 0.62 : 1.02 + 0.14 * side), top - box.max.y - Math.abs(side) * (bloom.id === 'lavender' ? 0.42 : 1.3 + 0.45 * side), side ? -0.12 * Math.abs(side) : 0)
     const one = v(size, size, size)
     head.push(...moved(source, new T.Matrix4().compose(base, upright, one.clone().multiplyScalar(0.94)), m.clone().setPosition(base)))
+    // Side twigs of a branch leave the main one partway up.
+    const from = side && bloom.id === 'cherry-blossom' ? 0.34 - 0.08 * side : 0
     const curve = (t: number) => {
+      if (from) {
+        const q = sat((t - from) / (1 - from))
+        return v(0.13 * Math.sin(t * PI) * (1 - q) + base.x * q ** 1.15, foot + (base.y - foot) * t, base.z * q)
+      }
       const s = t ** 1.25
       return v(side * 0.1 + (base.x - side * 0.1) * s + 0.13 * Math.sin(t * PI) * (side || 1), foot + (base.y - foot) * t, base.z * t + 0.06 * Math.sin(t * PI))
     }
     const color = rgb(bloom.stem)
     const thick = bloom.heads > 40 || spray.length > 1 ? 0.055 : 0.1
-    const from = side && bloom.id === 'cherry-blossom' ? 0.3 : 0
     green.push({
       grid: [8, 40],
       order: 0,
@@ -733,9 +738,10 @@ void main(){
     const e = near * near * (3 - 2 * near)
     const s = own.scale.value
     // Fill a phone, but never grow past a comfortable width on a large screen.
-    const screen = stage.renderer.domElement.clientHeight || 800
-    const unit = (screen * stage.zoom) / stage.height
-    const grow = Math.max(0.6, Math.min((0.92 * stage.width) / stage.zoom / (sheetW * s), 560 / (sheetW * s * unit), 7.7 / (draft.seen * s + 0.2)))
+    const { clientHeight: screen, clientWidth: across } = stage.renderer.domElement
+    const widest = across <= 760 ? 560 : Math.min(560, across * 0.35)
+    const unit = ((screen || 800) * stage.zoom) / stage.height
+    const grow = Math.max(0.6, Math.min((0.92 * stage.width) / stage.zoom / (sheetW * s), widest / (sheetW * s * unit), 7.7 / (draft.seen * s + 0.2)))
     own.near.value = e
     group.scale.setScalar(1 + (grow - 1) * e)
     group.parent?.getWorldQuaternion(back).invert()
