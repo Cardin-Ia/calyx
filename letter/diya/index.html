@@ -33,8 +33,9 @@
         }, 15000)
       }
     </script>
-    <script type="module" crossorigin src="./assets/index-CpVviHBc.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-B134JF3R.css">
+    <script type="module" crossorigin src="./assets/index-ZO0LnmOr.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CXZZWB9s.css">
   </head>
   <body>
     <main>
@@ -89,6 +90,7 @@
         <button id="write" class="caption-action" aria-expanded="false" aria-controls="writer" hidden>
           <i data-icon="PenLine"></i><span>Write on the tag</span>
         </button>
+        <p id="fact" hidden></p>
         <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
           <i data-icon="Moon"></i>Moonlight
         </button>
@@ -111,36 +113,38 @@
         </div>
       </section>
       <div class="tools">
-        <button id="pause" class="round" aria-label="Pause motion"><i data-icon="Pause"></i></button>
+        <button id="pause" class="round" data-label="Pause" aria-label="Pause motion"><i data-icon="Pause"></i></button>
         <button
           id="tune"
           class="round"
+          data-label="Adjust"
           aria-expanded="false"
           aria-controls="adjust"
           aria-label="Adjust scene"
         >
           <i data-icon="SlidersHorizontal"></i>
         </button>
-        <button id="place" class="round" aria-expanded="false" aria-controls="places" aria-label="Background">
+        <button id="place" class="round" data-label="Background" aria-expanded="false" aria-controls="places" aria-label="Background">
           <i data-icon="Mountain"></i>
         </button>
-        <button id="tour" class="round" aria-label="Start garden tour" aria-pressed="false">
+        <button id="tour" class="round" data-label="Tour" aria-label="Start garden tour" aria-pressed="false">
           <i data-icon="GalleryHorizontalEnd"></i>
         </button>
-        <button id="reset" class="round" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
-        <button id="trackers" class="round" aria-label="Show piece labels" title="Piece labels" aria-pressed="false" hidden>
+        <button id="reset" class="round" data-label="Reset" aria-label="Reset view"><i data-icon="RotateCcw"></i></button>
+        <button id="trackers" class="round" data-label="Labels" aria-label="Show piece labels" title="Piece labels" aria-pressed="false" hidden>
           <i data-icon="Crosshair"></i>
         </button>
         <button
           id="clean"
           class="round"
+          data-label="Hide"
           aria-label="Hide controls (H)"
           title="Tap or press Escape to restore"
         >
           <i data-icon="EyeOff"></i>
         </button>
-        <button id="send" class="round" aria-label="Send a flower"><i data-icon="Mail"></i></button>
-        <button id="save" class="round" aria-label="Save artwork"><i data-icon="Download"></i></button>
+        <button id="send" class="round" data-label="Send" aria-label="Send a flower"><i data-icon="Mail"></i></button>
+        <button id="save" class="round" data-label="Save" aria-label="Save artwork"><i data-icon="Download"></i></button>
         <section id="places" aria-label="Background" hidden>
           <div class="panelHead">
             Background<button aria-label="Close backgrounds" id="places-close"><i data-icon="X"></i></button>
@@ -172,6 +176,7 @@
             /></label>
           </div>
           <label>Full rotation<input id="spin" type="checkbox" /></label>
+          <label hidden>Tilt to look around<input id="tilt" type="checkbox" /></label>
           <label hidden id="depth-row"
             >Depth<input id="depth" type="range" min="10" max="220" value="100"
           /></label>
@@ -192,13 +197,19 @@
           <span id="writer-title">Write on the tag</span
           ><button id="writer-close" aria-label="Close writing panel"><i data-icon="X"></i></button>
         </div>
+        <div id="occasions" role="group" aria-label="Start from an occasion"></div>
         <textarea id="writer-text" rows="3" dir="auto" autocomplete="off"></textarea>
         <div class="writer-line">
           <span id="writer-count"></span><button id="writer-done">Done</button>
         </div>
+        <div id="opens-row" hidden>
+          <label><input id="opens-on" type="checkbox" />Open on a date</label>
+          <input id="opens-at" type="datetime-local" aria-label="Opens on" hidden />
+        </div>
         <div class="writer-actions">
           <button id="writer-replay"><i data-icon="RotateCcw"></i>Replay</button>
           <button id="writer-read"><i data-icon="BookOpen"></i><span>Read tag</span></button>
+          <button id="writer-code"><i data-icon="QrCode"></i>QR code</button>
           <button id="writer-link" class="primary"><i data-icon="Link"></i><span>Copy link</span></button>
         </div>
       </section>
@@ -218,6 +229,7 @@
               <button data-paper="match" aria-pressed="true" title="Paper in the color of the flowers"><i></i><span>Matching paper</span></button>
               <button data-paper="kraft" aria-pressed="false" title="Brown kraft paper"><i></i><span>Kraft paper</span></button>
             </div>
+            <button id="mix-flowers" aria-pressed="false"><i data-icon="Flower2"></i>Pick a mix</button>
             <div id="seals" role="group" aria-label="Choose a seal" hidden><span>Seal</span></div>
           </div>
           <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
@@ -232,6 +244,7 @@
           <div id="signature" dir="auto"></div>
         </div>
         <p id="gift-text" class="sr-only" dir="auto"></p>
+        <p id="gift-wait" hidden><b></b><span></span></p>
         <div class="gift-actions">
           <button id="gift-play" class="primary" hidden><i data-icon="BookOpen"></i><span>Open letter</span></button>
           <button id="gift-replay" class="secondary" hidden><i data-icon="RotateCcw"></i>Replay</button>
@@ -436,6 +449,7 @@
           <div class="gift-actions">
             <button id="send-link" class="primary"><i data-icon="Share"></i>Share</button>
             <button id="copy-link" class="primary">Copy link</button>
+            <button id="note-code" class="secondary"><i data-icon="QrCode"></i>QR code</button>
           </div>
           <input id="manual-copy" readonly aria-label="Flower link" hidden />
           <div class="gift-actions">
@@ -510,9 +524,54 @@
         </select>
         <button id="download" class="secondary"><i data-icon="Download"></i>Download</button>
       </div>
+      <div id="film-row">
+        <div class="export-row">
+          <select id="film-shape" aria-label="Video shape">
+            <option value="1080x1920">Vertical video</option>
+            <option value="1080x1080">Square video</option>
+            <option value="1920x1080">Wide video</option>
+          </select>
+          <button id="film" class="secondary"><i data-icon="Video"></i><span>Save video</span></button>
+        </div>
+        <label class="ai-option">Small Calyx mark<input id="film-mark" type="checkbox" checked /></label>
+        <progress id="film-bar" max="1" hidden></progress>
+        <canvas id="film-view" aria-label="Video being made" hidden></canvas>
+      </div>
       <button class="secondary" id="share" hidden><i data-icon="Share"></i>Share or save to Photos</button>
       <button class="secondary" id="original" hidden><i data-icon="ImageDown"></i><span>Download original</span></button>
       <p role="status" class="feedback" id="saving"></p>
+    </dialog>
+    <dialog id="browser" aria-labelledby="browser-title">
+      <div class="panelHead" id="browser-title">
+        All flowers<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div id="browser-colors" role="group" aria-label="Show one color"></div>
+      <div id="browser-grid"></div>
+    </dialog>
+    <dialog id="mixer" aria-labelledby="mixer-title">
+      <div class="panelHead" id="mixer-title">
+        Pick a mix<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <div class="mixer-start">
+        <button id="mixer-surprise"><i data-icon="Shuffle"></i>Surprise me</button>
+        <button id="mixer-clear">Clear</button>
+      </div>
+      <div id="mixer-list"></div>
+      <div class="mixer-end">
+        <span id="mixer-total" role="status"></span>
+        <button id="mixer-use" class="primary">Use this mix</button>
+      </div>
+    </dialog>
+    <dialog id="qr" aria-labelledby="qr-title">
+      <div class="panelHead" id="qr-title">
+        QR code<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <canvas id="qr-card" role="img" aria-label="QR code that opens this gift"></canvas>
+      <p id="qr-note" role="status"></p>
+      <div class="gift-actions">
+        <button id="qr-share" class="secondary" hidden><i data-icon="Share"></i>Share</button>
+        <button id="qr-save" class="primary"><i data-icon="Download"></i>Save PNG</button>
+      </div>
     </dialog>
     <dialog id="library" aria-labelledby="galleryTitle">
       <div class="panelHead" id="galleryTitle">
