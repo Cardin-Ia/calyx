@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { findFront, subject } from '../src/front.ts'
+import { tintGlass } from '../src/mesh.ts'
 
 // An upright figure with a red face on +z, a blue back and one arm on +x.
 function figure() {
@@ -46,4 +47,11 @@ test('pale parts and soft shadows are told apart', () => {
 test('a blank picture leaves the model as it came', () => {
   const [at, tint] = figure()
   assert.equal(findFront(at, tint, { data: new Uint8ClampedArray(64 * 64 * 4).fill(200), width: 64, height: 64 }), 0)
+})
+test('glass in a generated picture turns dark, everything else is untouched', () => {
+  const px = new Uint8ClampedArray([255, 255, 255, 0, 200, 40, 40, 255, 255, 255, 255, 128])
+  assert.equal(tintGlass(px), true)
+  assert.deepEqual([...px.slice(0, 8)], [26, 30, 38, 255, 200, 40, 40, 255])
+  assert.ok(px[8] < 150 && px[11] === 255)
+  assert.equal(tintGlass(new Uint8ClampedArray([9, 9, 9, 255])), false)
 })

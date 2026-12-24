@@ -274,3 +274,18 @@ export function dropSpecks(position: ArrayLike<number>, index: ArrayLike<number>
   }
   return loose.size ? all.filter((_, i) => !loose.has(find(id[all[i - (i % 3)]]))) : all
 }
+// Generated models keep how see-through glass is in the picture's alpha but are
+// labeled opaque, which paints windows white. Show glass dark, as it looks
+// against the night backdrop.
+const glass = [26, 30, 38]
+export function tintGlass(px: { [i: number]: number; length: number }) {
+  let changed = false
+  for (let i = 0; i < px.length; i += 4) {
+    const a = px[i + 3] / 255
+    if (a > 0.95) continue
+    for (let j = 0; j < 3; j++) px[i + j] = px[i + j] * a + glass[j] * (1 - a)
+    px[i + 3] = 255
+    changed = true
+  }
+  return changed
+}

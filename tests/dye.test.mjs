@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Vector3 } from 'three'
 import { bloomOf, colorOf, dyed, dyeText, keptIn, pastel, spotOf, tinted, validDyes } from '../src/dye.ts'
@@ -93,4 +94,11 @@ test('saved flowers from outside are checked and unused ones dropped', () => {
   assert.equal(validKeepsake({ kind: 'letter', flower: 'rose', text: '', own: { [key]: { name: 'a' } } }).own, undefined)
   assert.equal(validKeepsake({ kind: 'letter', flower: key, text: '' }).flower, 'rose')
   assert.deepEqual(validKeepsake({ kind: 'wrapped', flower: mixed, text: '', mix: { [key]: 2, rose: 1 } }).mix, { rose: 1 })
+})
+test('no color is on before one is chosen', () => {
+  // Three.js starts a Vector4 with w at 1, which would switch the dye on.
+  const light = readFileSync(new URL('../src/light.ts', import.meta.url), 'utf8')
+  const starts = light.match(/dye: \{ value: new T\.Vector4\([^)]*\) \}/g)
+  assert.equal(starts.length, 2)
+  for (const s of starts) assert.match(s, /\(0, 0, 0, 0\)/)
 })

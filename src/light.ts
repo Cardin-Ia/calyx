@@ -348,8 +348,8 @@ export class Stage {
     scatter: { value: 0 },
     pointer: { value: new T.Vector2(-3, -3) },
     // A color chosen for the flower. w is 1 while there is one.
-    dye: { value: new T.Vector4() },
-    dyeKeep: { value: new T.Vector4() },
+    dye: { value: new T.Vector4(0, 0, 0, 0) },
+    dyeKeep: { value: new T.Vector4(0, 0, 0, 0) },
   }
   composite = {
     sceneTex: { value: this.target.texture },
@@ -441,7 +441,7 @@ export class Stage {
       grainSize: { value: 1 },
       touch: { value: 0 },
       scatter: { value: 0 },
-      dye: { value: new T.Vector4() },
+      dye: { value: new T.Vector4(0, 0, 0, 0) },
     }
     backdrop.depthWrite = false
     this.pollen = new T.Points(stars(), backdrop)

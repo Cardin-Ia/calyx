@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, Vector3, Matrix3, NoColorSpace, type MeshStandardMaterial, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { dropSpecks, sampleSurfaces, type Surface } from './mesh'
+import { dropSpecks, sampleSurfaces, tintGlass, type Surface } from './mesh'
 import { solidBody, type Stage } from './light'
 import type { Sculpture } from './models'
 import { findFront } from './front'
@@ -10,6 +10,19 @@ export function isGlb(data: ArrayBuffer) {
   return data.byteLength > 20 && data.byteLength <= maxGlb && new DataView(data).getUint32(0, true) === 0x46546c67
 }
 type Reader = Surface['color'] & { solid?: Surface['solid'] }
+function glazed(map: Texture) {
+  const image = map.image as CanvasImageSource & { width: number; height: number }
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(image, 0, 0)
+  const all = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  if (!tintGlass(all.data)) return
+  ctx.putImageData(all, 0, 0)
+  map.image = canvas
+  map.needsUpdate = true
+}
 function reader(map: Texture | null, tint: number[], cut = 0): Reader {
   const image = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined
   if (!map || !image?.width) return () => tint as [number, number, number]
@@ -120,6 +133,8 @@ export async function meshParticles(data: ArrayBuffer, count: number, from: Pick
     const flat = m.color ? m.color.clone().convertLinearToSRGB().toArray() : [0.8, 0.8, 0.8]
     let coords: Float32Array | undefined
     if (uv && m.map) coords = Float32Array.from({ length: uv.count * 2 }, (_, i) => (i % 2 ? uv.getY(i >> 1) : uv.getX(i >> 1)))
+    // Only for models made here: in other files alpha marked opaque means nothing.
+    if (coords && from.picture && !from.file && !m.transparent && !m.alphaTest) glazed(m.map!)
     maps.push(coords ? m.map : null)
     cuts.push(m.alphaTest || 0)
     const shade = g.getAttribute('color')

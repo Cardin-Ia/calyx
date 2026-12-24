@@ -150,9 +150,11 @@ export function findFront(position: ArrayLike<number>, tint: ArrayLike<number>, 
     )
   let best = 0,
     score = rate(0) + 0.03
-  for (let k = 1; k < 24; k++) {
-    const yaw = (k * Math.PI) / 12,
-      s = rate(yaw)
+  for (let k = 1; k < 48; k++) {
+    const yaw = (k * Math.PI) / 24
+    // From behind, an outline is the mirror image of the front and scores
+    // almost as well, so turning a model fully around takes clear evidence.
+    const s = rate(yaw) - (Math.cos(yaw) < -0.6 ? 0.08 : 0)
     if (s > score) [best, score] = [yaw, s]
   }
   return best

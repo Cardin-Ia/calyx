@@ -180,6 +180,100 @@
    "note": "Picture drawn, then the free GPU time ran out",
    "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 46 are left. Try again in 24 hours. Signing in with a free Hugging Face account gives y",
    "reference": "a-golden-retriever-23dec-reference.jpg"
+  },
+  {
+   "prompt": "a red sports car",
+   "attempt": 3,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "The picture model wrongly declined the words. No 3D run used",
+   "error": "The model declined this description. This can be a mistake. Try again, or use different wording."
+  },
+  {
+   "prompt": "a golden retriever",
+   "attempt": 3,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "Fur turned into shards, chest flap, ears look doubled",
+   "made": "FLUX.2 klein, seed 2016390381 · Upsampler/trellis-2, seed 1578267538 · 49 s",
+   "reference": "a-golden-retriever-24dec-2-reference.jpg",
+   "views": "a-golden-retriever-24dec-2-views.jpg"
+  },
+  {
+   "prompt": "a hummingbird beside a pink lily",
+   "attempt": 2,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "Bird is right. The lily collapsed into a half-white, half-green leaf",
+   "made": "FLUX.2 klein, seed 572874465 · Upsampler/trellis-2, seed 1490309253 · 43 s",
+   "reference": "a-hummingbird-beside-a-pink-lily-24dec-2-reference.jpg",
+   "views": "a-hummingbird-beside-a-pink-lily-24dec-2-views.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 2,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "Four tuning pegs, already so in the picture. White oval on the back",
+   "made": "FLUX.2 klein, seed 1382797816 · Upsampler/trellis-2, seed 1863826711 · 36 s",
+   "reference": "an-acoustic-guitar-24dec-2-reference.jpg",
+   "views": "an-acoustic-guitar-24dec-2-views.jpg"
+  },
+  {
+   "prompt": "a red sports car",
+   "attempt": 4,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "The picture model wrongly declined the words. No 3D run used",
+   "error": "The model declined this description. This can be a mistake. Try again, or use different wording."
+  },
+  {
+   "prompt": "a red sports car",
+   "attempt": 5,
+   "day": "2026-12-24",
+   "result": "pass",
+   "note": "All parts present. Side and rear windows pale. Glass was white at first; now darker",
+   "made": "FLUX.2 klein, seed 1328721960 · Upsampler/trellis-2, seed 1244719548 · 71 s",
+   "reference": "a-red-sports-car-24dec-4-reference.jpg",
+   "views": "a-red-sports-car-24dec-4-views.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 3,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "Four tuning pegs, already so in the picture. White sides, stray black mark",
+   "made": "FLUX.2 klein, seed 1884433081 · Upsampler/trellis-2, seed 1511699589 · 32 s",
+   "reference": "an-acoustic-guitar-24dec-3-reference.jpg",
+   "views": "an-acoustic-guitar-24dec-3-views.jpg"
+  },
+  {
+   "prompt": "a golden retriever",
+   "attempt": 4,
+   "day": "2026-12-24",
+   "result": "fail",
+   "note": "Orange cap with a hard edge, ears stuck to the head. Opened facing away at first; now fixed",
+   "made": "FLUX.2 klein, seed 1845754588 · Upsampler/trellis-2, seed 1997551296 · 64 s",
+   "reference": "a-golden-retriever-24dec-3-reference.jpg",
+   "views": "a-golden-retriever-24dec-3-views.jpg"
+  },
+  {
+   "prompt": "a hummingbird beside a pink lily",
+   "attempt": "3, no GPU time left",
+   "day": "2026-12-24",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 41 are left. Try again in 23 h 46 min. Signing in with a free Hugging Face account give",
+   "reference": "a-hummingbird-beside-a-pink-lily-24dec-3-reference.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": "4, no GPU time left",
+   "day": "2026-12-24",
+   "result": "unfinished",
+   "note": "Picture drawn, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 41 are left. Try again in 23 h 46 min. Signing in with a free Hugging Face account give",
+   "reference": "an-acoustic-guitar-24dec-4-reference.jpg"
   }
  ]
 }
