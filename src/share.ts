@@ -1,0 +1,83 @@
+import { blooms, mixed } from './blooms.ts'
+import { type Keepsake } from './keepsake.ts'
+import { findSeal, seals } from './seals.ts'
+
+// Message apps build a preview from a page's address alone and never see what
+// follows the #. So every kind of gift has an address of its own, with its own
+// picture and words. The visitor's text always stays behind the #.
+export const home = 'https://cardin-ia.github.io/calyx/'
+export type Preview = { path: string; title: string; text: string; alt: string }
+const flowers = ['lily', 'rose', 'spider-lily', 'sunflower', 'lavender', 'hydrangea', 'bouquet', 'lotus', 'poppy', 'tulip', 'silent-princess']
+const names = ['lily', 'rose', 'spider lily', 'sunflower', 'sprig of lavender', 'hydrangea', 'bouquet', 'blue lotus', 'poppy', 'tulip', 'Silent Princess']
+const a = (noun: string) => (/^[aeiou]/i.test(noun) ? 'An ' : 'A ') + noun
+
+const letter = (seal: string): Preview => ({
+  path: 'letter/' + seal,
+  title: 'A love letter for you',
+  text: 'Sealed with a ' + seal + '. Tap to open it.',
+  alt: 'A sealed envelope with a ' + seal + ' in wax',
+})
+const wrapped = (id: string): Preview => {
+  const name = id === mixed ? 'mixed' : blooms.find((b) => b.id === id)!.name.replace(/^(?!Silent)./, (c) => c.toLowerCase()).replace('Lily', 'lily').replace('Blossom', 'blossom')
+  return {
+    path: 'bouquet/' + id,
+    title: id === mixed ? 'A bouquet for you' : a(name) + ' bouquet for you',
+    text: 'There is a message on the tag. Tap to unwrap it.',
+    alt: a(name) + ' bouquet wrapped in paper with a tag',
+  }
+}
+const flower = (i: number): Preview => ({
+  path: 'flower/' + flowers[i],
+  title: a(names[i]) + ' for you',
+  text: 'Turn it in your hands. Tap to see it bloom in 3D.',
+  alt: a(names[i]) + ' made of light',
+})
+const made: Preview = { path: 'made', title: 'Something made for you', text: 'Grown from a few words. Tap to see it in 3D.', alt: 'The Calyx flower, glowing' }
+const arranged: Preview = { path: 'arranged', title: 'A bouquet arranged for you', text: 'Picked and placed by hand. Tap to see it in 3D.', alt: 'Flowers arranged in a vase' }
+export const front: Preview = {
+  path: '',
+  title: 'Calyx',
+  text: 'A garden of glowing 3D flowers. Send a bouquet or a love letter in your own words.',
+  alt: 'A pink lily made of light beside the word Calyx',
+}
+export const previews: Preview[] = [
+  ...seals.map((s) => letter(s.id)),
+  ...[...blooms.map((b) => b.id), mixed].map(wrapped),
+  ...flowers.map((_, i) => flower(i)),
+  made,
+  arranged,
+]
+export function previewOf(gift: { keepsake?: Keepsake; layers?: unknown; specimen: number }): Preview {
+  const k = gift.keepsake
+  if (k) return k.kind === 'letter' ? letter(findSeal(k.seal)?.id ?? 'heart') : wrapped(k.flower)
+  if (gift.layers) return arranged
+  return flowers[gift.specimen] ? flower(gift.specimen) : made
+}
+export const pictureOf = (p: Preview) => 'previews/' + (p.path || 'calyx').replaceAll('/', '-') + '.jpg'
+
+const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
+// No og:url on purpose. Apps may swap it in for the link and lose the gift.
+export function previewTags(p: Preview) {
+  const image = home + pictureOf(p)
+  const tag = (kind: string, key: string, value: string) => '<meta ' + kind + '="' + key + '" content="' + escape(value) + '" />'
+  return [
+    tag('property', 'og:type', 'website'),
+    tag('property', 'og:site_name', 'Calyx'),
+    tag('property', 'og:title', p.title),
+    tag('property', 'og:description', p.text),
+    tag('property', 'og:image', image),
+    tag('property', 'og:image:type', 'image/jpeg'),
+    tag('property', 'og:image:width', '1200'),
+    tag('property', 'og:image:height', '630'),
+    tag('property', 'og:image:alt', p.alt),
+    tag('name', 'twitter:card', 'summary_large_image'),
+  ].join('\n    ')
+}
+// The same app at another address, one or two folders down.
+export function sharePage(html: string, p: Preview) {
+  const page = html
+    .replace(/<!-- preview -->[\s\S]*?<!-- \/preview -->/, () => previewTags(p))
+    .replace(/<title>[^<]*<\/title>/, () => '<title>' + escape(p.title) + '</title>')
+    .replace(/(name="description"\s+content=")[^"]*/, (_, start) => start + escape(p.text))
+  return p.path ? page.replace('<meta charset="UTF-8" />', () => '<meta charset="UTF-8" />\n    <base href="' + '../'.repeat(p.path.split('/').length) + '" />') : page
+}

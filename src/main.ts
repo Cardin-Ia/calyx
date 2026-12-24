@@ -15,6 +15,7 @@ import type { Sculpture } from './models'
 import { compileRecipe, layersToRecipe, mergeRecipe, type Recipe } from './recipe'
 import { planOnline, onlineAvailable, consent } from './remote'
 import { Soundtrack } from './music'
+import { site } from './auth'
 import { setupWriter, kindOf, keepsakeTitle } from './writer'
 import { keepsakeIds, validKeepsake, type Keepsake, type Kind } from './keepsake'
 import { saveScene, listScenes, removeScene, type Scene } from './gallery'
@@ -503,7 +504,7 @@ writer = setupWriter({
   paused: () => paused,
   play: () => pause(false),
   link: () =>
-    giftLink({ ...view(), rotation: [0, 0], zoom: 1, note: { prefix: '', to: '', message: '', from: '' } }, location.href),
+    giftLink({ ...view(), rotation: [0, 0], zoom: 1, note: { prefix: '', to: '', message: '', from: '' } }, site()),
 })
 function show(id: number) {
   const kind = kindOf(id)
@@ -1839,7 +1840,7 @@ compose.onclose = () => {
   card.width = card.height = 1
 }
 function noteURL() {
-  return giftLink({ ...view(), note: readNote() }, location.href)
+  return giftLink({ ...view(), note: readNote() }, site())
 }
 el('copy-link').onclick = async () => {
   if (hasPhoto()) return
@@ -1915,7 +1916,8 @@ el('gift-exit').onclick = () => {
   const edit = el('gift-save').hidden
   gift.hidden = true
   currentNote = undefined
-  if (location.hash.startsWith('#gift=')) history.replaceState(null, '', location.pathname + location.search)
+  if (location.hash.startsWith('#gift=')) history.replaceState(null, '', site())
+  document.title = 'Calyx'
   resize()
   // The visitor may now write on it themselves.
   const kept = writer!.current()

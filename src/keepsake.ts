@@ -1,10 +1,12 @@
 import type * as T from 'three'
 import { blooms, mixed } from './blooms.ts'
+import { findSeal } from './seals.ts'
 
 // Two animated keepsakes: a bouquet that ties itself together and carries a
 // tag, and a letter that turns into a flower. Both hold the visitor's words.
 export type Kind = 'wrapped' | 'letter'
-export type Keepsake = { kind: Kind; flower: string; text: string }
+// A letter without a seal of its own is closed with a heart.
+export type Keepsake = { kind: Kind; flower: string; text: string; seal?: string }
 export const wrappedId = 14,
   letterId = 15
 export const keepsakeIds: Record<Kind, number> = { wrapped: wrappedId, letter: letterId }
@@ -20,13 +22,14 @@ export const starters: Record<Kind, Keepsake> = {
 // Links and saved scenes are data from outside, so everything is checked.
 export function validKeepsake(raw: unknown): Keepsake | undefined {
   if (!raw || typeof raw !== 'object') return
-  const { kind, flower, text } = raw as Record<string, unknown>
+  const { kind, flower, text, seal } = raw as Record<string, unknown>
   if (kind !== 'wrapped' && kind !== 'letter') return
-  const known = blooms.some((b) => b.id === flower) || (flower === mixed && kind === 'wrapped')
+  const known = blooms.some((b) => b.id === flower) || flower === mixed
   return {
     kind,
     flower: known ? (flower as string) : starters[kind].flower,
     text: typeof text === 'string' ? tidy(text, longest[kind]) : '',
+    ...(kind === 'letter' && seal !== 'heart' && findSeal(seal) ? { seal: seal as string } : {}),
   }
 }
 // Keep line breaks, drop other control characters, never split an emoji.

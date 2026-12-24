@@ -444,7 +444,7 @@ export function paintTag(canvas: HTMLCanvasElement, text: string, p: ReturnType<
 }
 
 export const finale = 6.4
-export function wrappedBouquet(choice: string, text: string, stage: Stage): Act & { hit(x: number, y: number): boolean } {
+export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string): Act & { hit(x: number, y: number): boolean } {
   const bloom = findBloom(choice)
   const hue = bloom?.hue ?? 0x9a7cf0
   const p = palette(hue)
@@ -660,5 +660,15 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage): Act 
       return x > Math.min(...xs) - slack && x < Math.max(...xs) + slack && y > Math.min(...ys) - slack && y < Math.max(...ys) + slack
     },
   }
+}
+// The mixed bouquet for the letter, as surfaces that type can be set along.
+export function posy() {
+  const p = palette(0x9a7cf0)
+  const heads = arrange(mixed)
+  const green: Patch[] = heads.map((h, i) => {
+    const color = mix(rgb(h.bloom.stem), p.strong, 0.1).multiplyScalar(0.8 + 0.25 * chance(i))
+    return tube(h.stem, 0.04, () => color)
+  })
+  return { hue: 0x9a7cf0, heads, green: [...green, ...wrapping(p), skirt(p), ...knot(p)] }
 }
 export const wrappedChoices = [...blooms.map((b) => b.id), mixed]

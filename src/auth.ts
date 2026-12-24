@@ -6,7 +6,8 @@ const tokenKey = 'calyx-hf',
   flowKey = 'calyx-hf-flow'
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 export type Account = { token: string; name: string; until: number }
-const site = () => new URL('./', location.href.split(/[?#]/)[0]).href
+// Gift pages sit in folders and name the site's root in their base element.
+export const site = () => new URL('./', document.baseURI.split(/[?#]/)[0]).href
 export function clientId(root = site(), configured = import.meta.env?.VITE_HF_CLIENT_ID as string | undefined) {
   if (configured) return configured
   // Hugging Face reads this public file to identify the site, so it needs a public address.

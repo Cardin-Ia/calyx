@@ -9,7 +9,10 @@
       content="Turn a garden of luminous 3D flowers in your hands. Send a wrapped bouquet with your words on its tag, or a love letter that turns into a flower, in particles or ASCII."
     />
     <meta name="theme-color" content="#07060c" />
-    <link rel="icon" href="./calyx.svg" />
+    <link rel="icon" type="image/svg+xml" href="./calyx.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <!-- preview --><!-- /preview -->
   </head>
   <body>
     <main>
@@ -172,7 +175,10 @@
           ><span id="zoomText">Scroll to zoom</span>
         </div>
         <div id="flower-pick" hidden>
-          <p id="flower-pick-label">Change the flower</p>
+          <div class="pick-head">
+            <p id="flower-pick-label">Change the flower</p>
+            <div id="seals" role="group" aria-label="Choose a seal" hidden><span>Seal</span></div>
+          </div>
           <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
         </div>
         <nav aria-label="Flower collection"></nav>

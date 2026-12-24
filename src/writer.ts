@@ -2,6 +2,8 @@ import { blooms, findBloom, mixed } from './blooms'
 import { emptyGeometry } from './assembly'
 import { type Act, type Keepsake, type Kind, keepsakeIds, longest, starters, tidy, validKeepsake } from './keepsake'
 import type { Stage } from './light'
+import { drawSeal, findSeal, seals } from './seals'
+import { previewOf } from './share'
 import { loadType } from './words'
 
 const el = (id: string) => document.getElementById(id)!
@@ -21,7 +23,7 @@ type Host = {
   play(): void
   link(): string
 }
-type Tag = Act & { hit?(x: number, y: number): boolean; bloom?(): void }
+type Tag = Act & { hit?(x: number, y: number): boolean; bloom?(): void; present?(): void }
 
 // Words written on a keepsake survive a reload of this tab, nothing more.
 const store = 'calyx-keepsakes'
@@ -107,20 +109,34 @@ export function setupWriter(host: Host) {
     img.src = id === mixed ? './6.webp' : './blooms/' + id + '.webp'
     img.alt = ''
     img.loading = 'lazy'
-    b.append(img, id === mixed ? 'Mixed' : flowerName(id))
+    b.append(img, id === mixed ? 'Bouquet' : flowerName(id))
     b.onclick = () => choose(id)
     flowers.append(b)
+  }
+  const wax = el('seals')
+  for (const s of seals) {
+    const b = document.createElement('button')
+    const face = document.createElement('canvas')
+    b.dataset.seal = s.id
+    b.title = s.name
+    b.setAttribute('aria-label', s.name + ' seal')
+    drawSeal(face, s)
+    b.append(face)
+    b.onclick = () => stamp(s.id)
+    wax.append(b)
   }
   function mark(smoothly = true) {
     flowers.querySelectorAll('button').forEach((b) => {
       const on = b.dataset.flower === now?.flower
-      b.hidden = b.dataset.flower === mixed && now?.kind === 'letter'
       b.setAttribute('aria-pressed', String(on))
       if (on && !picker.hidden) {
         const left = b.offsetLeft - (flowers.clientWidth - b.clientWidth) / 2
         flowers.scrollTo({ left, behavior: smoothly && !host.paused() ? 'smooth' : 'instant' })
       }
     })
+    wax.hidden = now?.kind !== 'letter'
+    el('flower-pick-label').textContent = wax.hidden ? 'Change the flower' : 'Flower'
+    wax.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.seal === (now?.seal ?? 'heart'))))
     if (now) el('latin').textContent = flowerName(now.flower)
   }
   async function build(k: Keepsake) {
@@ -133,7 +149,7 @@ export function setupWriter(host: Host) {
     // Another flower or scene may have been chosen while the type loaded.
     if (mineNow !== job || now?.kind !== k.kind) return false
     stage.replace(emptyGeometry())
-    act = make(now.flower, now.text, stage) as Tag
+    act = make(now.flower, now.text, stage, now.seal) as Tag
     stage.cloud.add(act.group)
     host.resize()
     return true
@@ -197,6 +213,18 @@ export function setupWriter(host: Host) {
     labels()
     stage.invalidate()
   }
+  // A new seal is shown on the closed letter, which then opens again.
+  async function stamp(id: string) {
+    if (now?.kind !== 'letter' || !findSeal(id)) return
+    if (id === 'heart') delete now.seal
+    else now.seal = id
+    mark()
+    keep()
+    if (!(await build(now).catch(() => false)) || !act) return
+    act.present?.()
+    labels()
+    stage.invalidate()
+  }
   function read(on: boolean) {
     if (!act) return
     act.read(on, host.paused())
@@ -253,7 +281,7 @@ export function setupWriter(host: Host) {
     const url = host.link()
     if (navigator.maxTouchPoints && navigator.share) {
       try {
-        await navigator.share({ title: now?.kind === 'letter' ? 'A letter for you' : 'A bouquet for you', url })
+        await navigator.share({ title: previewOf({ keepsake: now, specimen: 0 }).title, url })
         return
       } catch (e) {
         if ((e as Error).name === 'AbortError') return

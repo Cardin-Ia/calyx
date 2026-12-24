@@ -43,8 +43,11 @@ test('words from links and storage are cleaned', () => {
   assert.equal(validKeepsake(undefined), undefined)
   assert.equal(validKeepsake({ kind: 'bomb', flower: 'rose', text: 'x' }), undefined)
   assert.deepEqual(validKeepsake({ kind: 'letter', flower: 'constructor', text: 7 }), { kind: 'letter', flower: 'rose', text: '' })
-  // Only a bouquet can mix flowers.
-  assert.equal(validKeepsake({ kind: 'letter', flower: mixed, text: '' }).flower, 'rose')
+  // Both can hold the mixed bouquet, and only a letter has a seal.
+  assert.equal(validKeepsake({ kind: 'letter', flower: mixed, text: '' }).flower, mixed)
+  assert.equal(validKeepsake({ kind: 'letter', flower: 'rose', text: '', seal: 'moon' }).seal, 'moon')
+  assert.equal(validKeepsake({ kind: 'letter', flower: 'rose', text: '', seal: '<b>' }).seal, undefined)
+  assert.equal(validKeepsake({ kind: 'wrapped', flower: 'rose', text: '', seal: 'moon' }).seal, undefined)
   assert.equal(validKeepsake({ kind: 'wrapped', flower: mixed, text: '' }).flower, mixed)
   assert.equal(validKeepsake({ kind: 'wrapped', flower: 'iris', text: 'a'.repeat(5000) }).text.length, longest.wrapped)
   assert.equal(tidy('a\u0000b\u202ec\r\nd\n\n\n\n\n\ne', 99), 'abc\nd\n\n\ne')
@@ -53,7 +56,7 @@ test('words from links and storage are cleaned', () => {
 
 test('a letter link carries the exact words and flower', () => {
   const base = { ascii: true, moonlight: false, spin: false, settings: { hue: '0', glow: '69', speed: '100', glyph: '3', letters: '' }, rotation: [0, 0], zoom: 1, note: { prefix: '', to: '', message: '', from: '' } }
-  for (const keepsake of [starters.letter, starters.wrapped, { kind: 'letter', flower: 'calla', text: 'A & B = #1? 100%\n«Привет» 愛 🌷' }]) {
+  for (const keepsake of [starters.letter, starters.wrapped, { kind: 'letter', flower: mixed, seal: 'star', text: 'A & B = #1? 100%\n«Привет» 愛 🌷' }]) {
     const url = new URL(giftLink({ ...base, specimen: keepsakeIds[keepsake.kind], keepsake }, 'https://example.com/calyx/'))
     const back = parseGift(url.hash, [0, 1], 12)
     assert.deepEqual(back.keepsake, keepsake)

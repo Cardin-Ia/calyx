@@ -1,9 +1,11 @@
 import * as T from 'three'
-import { findBloom, leaves, type Bloom, type Patch } from './blooms'
+import { findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
 import { wrapLines, type Act } from './keepsake'
 import { letterAtlas, ribbon, typeface } from './words'
 import type { Stage } from './light'
+import { findSeal, seals, waxAt } from './seals'
+import { posy } from './wrapped'
 
 // Envelope and paper, in scene units.
 const W = 5.5,
@@ -171,6 +173,19 @@ function plant(bloom: Bloom) {
   return { head, green }
 }
 
+// The whole bouquet, tied and wrapped, for a letter that becomes more than one
+// flower.
+function bunch() {
+  const { heads, green } = posy()
+  const head = heads.flatMap((h) => {
+    const turn = new T.Quaternion().setFromUnitVectors(v(0, 1, 0), h.axis).multiply(new T.Quaternion().setFromAxisAngle(v(0, 1, 0), h.spin))
+    const at = (s: number) => new T.Matrix4().compose(h.base, turn, v(s, s, s))
+    return moved(h.bloom.head(), at(h.size * 0.7), at(h.size)).map((p) => ({ ...p, tone: (u: number, t: number) => p.tone(u, t).multiplyScalar(h.shade) }))
+  })
+  // Paper and ribbon open with the leaves.
+  return { head, green: green.map((p) => ({ ...p, order: Math.min(1, p.order / 4) })) }
+}
+
 const noise = `
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}
 `
@@ -226,9 +241,11 @@ void main(){
   gl_FragColor=vec4(ink,a);
 }`
 
-export function loveLetter(choice: string, text: string, stage: Stage): Act & { bloom(): void } {
+export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string): Act & { bloom(): void; present(): void } {
+  const bouquet = choice === mixed
   const bloom = findBloom(choice) ?? findBloom('rose')!
-  const hue = rgb(bloom.hue)
+  const hue = rgb(bouquet ? 0x9a7cf0 : bloom.hue)
+  const seal = findSeal(sealed) ?? seals[0]
   const group = new T.Group()
   let words = ribbon(text, 'withallmylove')
   const type = letterAtlas('abcdefghijklmnopqrstuvwxyz0123456789!?&.,\'"-+*#@()/:;=')
@@ -295,24 +312,14 @@ export function loveLetter(choice: string, text: string, stage: Stage): Act & { 
       env.push({ p: v(x + (chance(nth) - 0.5) * 0.03, y + (chance(nth + 0.5) - 0.5) * 0.035, 0.06), c: cream.clone().multiplyScalar((0.72 + 0.32 * chance(nth * 1.7)) * (0.5 + 0.5 * near)), kind: 2, nth: nth++, size: 0.122 })
     }
   }
-  // ─── Heart seal: a puffed heart set in small type ───
-  const wine = v(0.62, 0.05, 0.17)
-  const inHeart = (x: number, y: number) => {
-    const a = x * x + y * y - 1
-    return a * a * a - x * x * y * y * y
-  }
-  const heartSize = 0.42,
-    heartY = -0.28
-  const dome = (x: number, y: number) => 0.27 * Math.sqrt(sat(-inHeart(x, y) * 1.15))
-  for (let y = 1.25; y > -1.05; y -= 0.105)
-    for (let x = -1.2; x < 1.2; x += 0.088) {
-      if (inHeart(x, y) > -0.002) continue
-      const z = dome(x, y)
-      const n = v(-(dome(x + 0.03, y) - z) / 0.03, -(dome(x, y + 0.03) - z) / 0.03, 1).normalize()
-      const key = Math.max(0, n.dot(v(-0.42, 0.52, 0.74).normalize()))
-      const rim = sat(z / 0.16)
-      const c = wine.clone().multiplyScalar(0.2 + 1.25 * key * rim).addScaledVector(v(1, 0.72, 0.74), 0.75 * key ** 14 * rim)
-      env.push({ p: v(x * heartSize, y * heartSize + heartY, 0.09 + z), c, kind: x < 0 ? 3 : 4, nth: nth++, size: 0.066 })
+  // ─── Seal: puffed wax set in small type, split down the middle when opened ───
+  const sealSize = 0.47,
+    sealY = -0.28
+  for (let y = 1.3; y > -1.3; y -= 0.105)
+    for (let x = -1.32; x < 1.32; x += 0.088) {
+      if (seal.height(x, y) <= 0.002) continue
+      const { z, color } = waxAt(seal, x, y)
+      env.push({ p: v(x * sealSize, y * sealSize + sealY, 0.09 + z), c: v(color[0], color[1], color[2]), kind: x < 0 ? 3 : 4, nth: nth++, size: 0.066 })
     }
   // A fringe of type around the paper.
   const edge = (x: number, y: number) => env.push({ p: v(x, y, -0.035), c: cream.clone().multiplyScalar(0.92), kind: 5, nth: nth++, size: 0.105 })
@@ -350,7 +357,7 @@ export function loveLetter(choice: string, text: string, stage: Stage): Act & { 
       stationery +
         `
 attribute vec3 tint,meta;
-uniform float unit,grainSize,near;uniform vec3 hue;
+uniform float unit,grainSize,near;uniform vec3 hue,wax;
 varying vec3 ink;varying float glyph,soft;
 void main(){
   float turned;
@@ -363,7 +370,7 @@ void main(){
   c*=mix(1.,.5,turned);c=mix(c,c*vec3(.9,.95,1.08),turned);
   if(kind>2.5&&kind<4.5){
     float s=ease(1.1,1.75,clock);
-    c=mix(c,mix(c*1.7+vec3(.24,.03,.09),vec3(1.,.55,.68),.35*c.r),s);
+    c=mix(c,mix(c*1.7+vec3(.24,.03,.09),wax,.35*max(c.r,c.b)),s);
     float fall=ease(1.7+.45*meta.z,2.5+.45*meta.z,clock);
     p.y-=fall*(.5+.7*meta.z);p.x+=fall*.3*sin(meta.z*40.);
     c*=1.-fall;if(fall>.98)gone=true;
@@ -385,7 +392,7 @@ void main(){
   gl_Position=projectionMatrix*e;
   gl_PointSize=unit*meta.y*mix(1.,scale,ease(2.45,3.55,clock))*grainSize*20./(-e.z)*(1.-.5*a);
 }`,
-      { hue: { value: hue } },
+      { hue: { value: hue }, wax: { value: v(seal.wax[0], seal.wax[1], seal.wax[2]).multiplyScalar(0.5).addScalar(0.45).multiply(seal.id === 'heart' ? v(1.32, 1.16, 1.27) : v(1, 1, 1)) } },
     ),
   )
   envelopeType.renderOrder = 2
@@ -406,17 +413,15 @@ void main(){
     quad(0, [0.03, 0.028, 0.03], -0.12)
     quad(1, dark, 0)
     tri(2, dark, [-W / 2, H / 2, 0.05], [0, apex - 0.02, 0.05], [W / 2, H / 2, 0.05])
-    for (const side of [-1, 1]) {
-      const rim: number[][] = []
-      for (let i = 0; i <= 40; i++) {
-        // Walk the outline from the notch to the point.
-        const a = PI / 2 - side * (i / 40) * PI
-        let r = 1.5
-        for (; r > 0 && inHeart(Math.cos(a) * r, Math.sin(a) * r) > 0; r -= 0.01);
-        rim.push([Math.cos(a) * r * heartSize, Math.sin(a) * r * heartSize + heartY, 0.075])
+    // Dark wax behind the seal's type.
+    const cell = 0.04
+    for (let y = -1.3; y < 1.3; y += cell)
+      for (let x = -1.32; x < 1.32; x += cell) {
+        if (seal.height(x + cell / 2, y + cell / 2) <= 0) continue
+        const [l, r, b, t] = [x * sealSize, (x + cell) * sealSize, y * sealSize + sealY, (y + cell) * sealSize + sealY]
+        const z = 0.075
+        tri(x + cell / 2 < 0 ? 3 : 4, seal.wax.map((c) => c * 0.27), [l, b, z], [r, b, z], [r, t, z], [l, b, z], [r, t, z], [l, t, z])
       }
-      for (let i = 0; i < 40; i++) tri(side < 0 ? 3 : 4, [0.17, 0.012, 0.04], [0, heartY + 0.1, 0.075], rim[i], rim[i + 1])
-    }
     card.setAttribute('position', new T.Float32BufferAttribute(at, 3))
     card.setAttribute('kind', new T.Float32BufferAttribute(kind, 1))
     card.setAttribute('tint', new T.Float32BufferAttribute(tint, 3))
@@ -502,7 +507,7 @@ void main(){
   letter.frustumCulled = false
 
   // ─── Flower ───
-  const { head, green } = plant(bloom)
+  const { head, green } = bouquet ? bunch() : plant(bloom)
   let drops: Drop[] = []
   // Intricate flowers get slightly larger type instead of more of it.
   for (let gap = step; ; gap *= 1.12) {
@@ -775,6 +780,12 @@ void main(){
     },
     reading: () => reading,
     sway: () => (own.clock.value < own.part.value ? 0.2 : sat((own.clock.value - own.part.value) / 5) * 0.8 + 0.2),
+    // Show the closed envelope a little longer, for a seal just chosen.
+    present() {
+      own.clock.value = -1.6
+      near = 0
+      reading = false
+    },
     // Begin at the moment the letter comes apart.
     bloom() {
       own.clock.value = own.part.value - 0.25

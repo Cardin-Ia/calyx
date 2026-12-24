@@ -1,6 +1,7 @@
 import { type Layer, arrangementId, encodeLayers, decodeLayers } from './arrangement.ts'
 import { validateShape } from './design.ts'
 import { type Keepsake, keepsakeIds, validKeepsake } from './keepsake.ts'
+import { previewOf } from './share.ts'
 export type Note = { prefix?: string; to: string; message: string; from: string }
 export type Gift = {
   note: Note
@@ -20,7 +21,7 @@ export type Gift = {
 // Only explicitly selected display settings go into a link. Never include
 // upload data, thumbnails, gallery IDs or text from an inactive ASCII field.
 export function giftLink(gift: Gift, base: string) {
-  const url = new URL(base)
+  const url = new URL(previewOf(gift).path + '/', new URL('./', base.split(/[?#]/)[0]))
   const { to, message, from } = gift.note
   const params = new URLSearchParams({ to, message, from, flower: String(gift.specimen) })
   for (const key of ['ascii', 'spin', 'moonlight'] as const) if (gift[key]) params.set(key, '1')
@@ -34,6 +35,7 @@ export function giftLink(gift: Gift, base: string) {
     params.set('flower', String(keepsakeIds[gift.keepsake.kind]))
     params.set('bloom', gift.keepsake.flower)
     params.set('words', gift.keepsake.text)
+    if (gift.keepsake.seal) params.set('seal', gift.keepsake.seal)
   }
   if (gift.shape) params.set('shape', gift.shape.join(','))
   if (gift.prompt) params.set('design', gift.prompt)
@@ -50,7 +52,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
   const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
   const kind = specimen === keepsakeIds.wrapped ? 'wrapped' : specimen === keepsakeIds.letter ? 'letter' : undefined
-  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '' })
+  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal') })
   if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers && !keepsake)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {

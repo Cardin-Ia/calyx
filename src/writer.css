@@ -90,6 +90,46 @@ footer:has(> #flower-pick:not([hidden])) .hint {
   font-weight: 600;
   color: #e4dbe6;
 }
+.pick-head,
+#seals {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pick-head {
+  gap: 26px;
+}
+#seals[hidden] {
+  display: none;
+}
+#seals {
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4dbe6;
+}
+#seals span {
+  margin-right: 5px;
+}
+#seals button {
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+#seals button:hover {
+  background: #ffffff12;
+}
+#seals button[aria-pressed='true'] {
+  background: #ffacc61c;
+  border-color: #ffacc696;
+}
+#seals canvas {
+  width: 25px;
+  height: 25px;
+}
 #writer-flowers {
   position: relative;
   display: flex;
@@ -196,6 +236,17 @@ nav button {
   }
   #flower-pick {
     max-width: calc(100vw - 220px);
+    flex-direction: row;
+  }
+  #writer-flowers {
+    min-width: 0;
+  }
+  #seals span {
+    display: none;
+  }
+  #seals button {
+    width: 30px;
+    height: 30px;
   }
   footer:has(> #flower-pick:not([hidden])) {
     gap: 4px;
@@ -259,6 +310,21 @@ nav button {
   /* The mode switch steps up to make room for the flowers. */
   main:has(footer > #flower-pick:not([hidden])) .modes {
     margin-top: -58px;
+  }
+  main:has(footer > #flower-pick:not([hidden]) #seals:not([hidden])) .modes {
+    margin-top: -74px;
+  }
+  .pick-head {
+    gap: 12px;
+  }
+  footer #seals {
+    gap: 0;
+  }
+  footer #seals button {
+    width: 32px;
+  }
+  #writer .pick-head {
+    justify-content: space-between;
   }
   .writer-actions {
     grid-template-columns: 1fr 1.25fr 1.15fr;
