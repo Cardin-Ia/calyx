@@ -40,7 +40,7 @@ export function capture(
   try {
     stage.resize(w, h, 1, field)
     c.frameSize.value.set(width, height)
-    // Keep readable type at print size. The microfont always uses native cells.
+    // Keep readable type at print size.
     if (c.cell.value.x > 4) {
       const factor =
         side <= 720

@@ -22,6 +22,8 @@ import { giftLink, parseGift, greeting, drawCard, type Note, type Gift } from '.
 import { capture, exportPNG, download, thumbnail } from './export'
 import './style.css'
 import './writer.css'
+import './type-face.css'
+import { loadType } from './words'
 import {
   createElement,
   Trash2,
@@ -349,6 +351,7 @@ el('prev').onclick = () => next(-1)
 el('next').onclick = () => next(1)
 el('reset').onclick = reset
 function mode(ascii: boolean) {
+  if (ascii) void loadType().then(() => stage.refreshType())
   c.ascii.value = +ascii
   el('type-row').hidden = !ascii
   el('particles').setAttribute('aria-pressed', String(!ascii))
@@ -392,15 +395,9 @@ function letterSize() {
   const level = Number(input('glyph').value)
   const narrow = canvas.clientWidth <= 760
   const ratio = canvas.width / canvas.clientWidth
-  if (c.weave.value) {
-    // Woven words read best small. Letters keep their size on any screen.
-    const cell = Math.max(5, Math.round([0, 0.72, 0.86, 1, 1.4, 1.9][level] * ratio * (narrow ? 2.25 : 3.4)))
-    c.cell.value.set(cell, Math.round(cell * 1.48))
-    return
-  }
-  const width =
-    level === 1 ? 4 : Math.max(6, Math.round([0, 0, 4.8, 7.6, 10, 13][level] * ratio * (narrow ? 0.83 : 1)))
-  c.cell.value.set(width, Math.round(width * 1.48))
+  // Woven words read best small. Letters keep their size on any screen.
+  const cell = Math.max(5, Math.round([0, 0.72, 0.86, 1, 1.4, 1.9][level] * ratio * (narrow ? 2.25 : 3.4)))
+  c.cell.value.set(cell, Math.round(cell * 1.48))
 }
 function adjust() {
   letterSize()
@@ -1105,6 +1102,7 @@ document.onkeydown = (e) => {
   if (e.key === '-') zoom = clampZoom(zoom / 1.15)
 }
 function frame(now: number) {
+  if (c.ascii.value) stage.setSubject(el('name').textContent!)
   const dt = Math.min(0.068, (now - last) / 1000)
   if (
     touring &&

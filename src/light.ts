@@ -1,7 +1,5 @@
 import { dispose } from './assembly'
-import { atlas, characters } from './type'
-import { atlas as microAtlas, glyphs } from './micro'
-import { strokes, wordAtlas } from './words'
+import { ribbon, strokes, wordAtlas } from './words'
 import * as T from 'three'
 import { Cloud, rgb, v } from './particles'
 
@@ -98,11 +96,11 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 const composite = `
-uniform sampler2D sceneTex,halo,mist,glyphs,smallFont;
-uniform float glyphCount,customText;
+uniform sampler2D sceneTex,halo,mist;
 uniform float bloom,hue,ascii,grain,cutout,moon,solid;
 uniform vec2 res, cell, tileOrigin, frameSize;
-// Keepsakes: 1 weaves words over solid color, 2 leaves the scene's own letters.
+// ASCII weaves words over solid color everywhere. A weave of 1 is a wrapped
+// bouquet with smoke behind it, 2 leaves the letter scene's own type alone.
 uniform float weave,wordCount,time;
 uniform sampler2D words;
 uniform vec3 smoke;
@@ -126,10 +124,10 @@ void main(){
   vec4 raw=texture2D(sceneTex,p);
   vec3 c=raw.rgb;
   float covered=0.;
-  if(weave>.5){
+  if(weave>.5||ascii>.5){
     vec2 middle=(p*res+tileOrigin-.5*frameSize)/frameSize.y;
     // Alpha one half marks print, such as the message on a tag. It stays sharp.
-    bool print=raw.a>.36&&raw.a<.64;
+    bool print=weave>.5&&raw.a>.36&&raw.a<.64;
     covered=print?1.:smoothstep(.0,.5,raw.a);
     if(weave<1.5&&ascii>.5&&!print){
       vec2 st=(p*res+tileOrigin)/cell;
@@ -145,6 +143,8 @@ void main(){
       vec3 north=texture2D(sceneTex,center+vec2(0.,q.y)).rgb,south=texture2D(sceneTex,center-vec2(0.,q.y)).rgb;
       vec2 slope=vec2(light(east)-light(west),light(north)-light(south));
       vec3 tone=s.rgb+haze(middle)*(1.-covered);
+      // Loose particles leave gaps. Their own glow fills the cells between.
+      if(weave<.5)tone=tone*1.05+.3*texture2D(halo,center).rgb;
       float lum=light(tone);
       // Outlines take the stroke that runs along them. Everything else spells
       // the words, one row after another.
@@ -156,33 +156,14 @@ void main(){
       float ink=texture2D(words,vec2((index+fract(st.x))/(${strokes.length}.+wordCount),fract(st.y))).a;
       vec3 deep=tone*.7;
       vec3 bright=tone*1.42+.13*pow(max(lum,0.),.6)*mix(vec3(1.),tone/max(lum,.05),.62);
-      c=mix(deep,bright,ink*smoothstep(.004,.05,lum));
+      vec3 woven=mix(deep,bright,ink*smoothstep(.004,.05,lum));
+      // Drifting stars are too small to weave. They stay points of light.
+      float body=weave>.5?1.:max(covered,smoothstep(.012,.04,light(texture2D(halo,center).rgb)));
+      c=mix(c,woven,body);
     }else c+=haze(middle)*(1.-covered);
-  }else if(ascii>.5){
-    vec2 st=(p*res+tileOrigin)/cell;
-    vec2 block=floor(st);
-    vec2 center=((block+.5)*cell-tileOrigin)/res;
-    vec2 tap=cell*.31/res;
-    vec3 sum=texture2D(sceneTex,center+tap).rgb+texture2D(sceneTex,center-tap).rgb
-            +texture2D(sceneTex,center+vec2(tap.x,-tap.y)).rgb
-            +texture2D(sceneTex,center+vec2(-tap.x,tap.y)).rgb;
-    vec3 base=sum*.10 + .16*texture2D(sceneTex,center).rgb+.44*texture2D(halo,center).rgb;
-    float lum=dot(base,vec3(.34,.48,.18));
-    float jitter=fract(52.982*fract(dot(block,vec2(.06711,.005837))));
-    bool micro=cell.x<=4. && customText<.5;
-    float count=micro?${glyphs.length}.0:glyphCount;
-    float index=floor(pow(lum,.72)*count*1.16+(jitter-.5)*count*.25);
-    index=clamp(index,1.,count-1.);
-    if(customText>.5) index=mod(block.x+3.*block.y,count);
-    vec2 uv=(vec2(index,0.)+fract(st))/vec2(count,1.);
-    float ink=micro?texture2D(smallFont,uv).a:texture2D(glyphs,uv).a;
-    // Low-intensity stems and stamens need enough ink to survive downsampling.
-    float coverage=smoothstep(.014,.075,lum);
-    vec3 dye=base*(1.95+.32/(lum+.13));
-    c=min(dye,vec3(1.))*ink*coverage;
   }
   vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
-  vec3 color = c+aura*bloom*(1.-.49*ascii)*(weave>1.5?.5:weave>.5?.62:1.);
+  vec3 color = c+aura*bloom*(1.-.49*ascii)*(weave>1.5?.5:weave>.5||ascii>.5?.62:1.);
   if(moon>0.){
     vec3 fog=texture2D(mist,p).rgb;
     float charge=dot(fog,vec3(.2,.4,.4));
@@ -286,10 +267,6 @@ export class Stage {
     sceneTex: { value: this.target.texture },
     halo: { value: this.buffers[1].texture },
     mist: { value: this.buffers[3].texture },
-    glyphs: { value: atlas(characters) },
-    smallFont: { value: microAtlas() },
-    glyphCount: { value: characters.length },
-    customText: { value: 0 },
     res: { value: new T.Vector2() },
     cell: { value: new T.Vector2(4, 6) },
     tileOrigin: { value: new T.Vector2() },
@@ -387,11 +364,19 @@ export class Stage {
     const clean = text.replace(/[^!-~]/g, '').slice(0, 48)
     if (clean === this.letters) return
     this.letters = clean
-    const c = this.composite
-    c.glyphs.value.dispose()
-    c.glyphs.value = atlas(clean || characters)
-    c.glyphCount.value = (clean || characters).length
-    c.customText.value = Number(!!clean)
+    this.lastFrame = ''
+  }
+  // What an ordinary scene spells in ASCII: the name of its subject.
+  private subject = 'calyx'
+  setSubject(name: string) {
+    const words = ribbon(name, 'calyx')
+    if (words === this.subject) return
+    this.subject = words
+    this.lastFrame = ''
+  }
+  // Call when the typeface arrives, so letters drawn with a stand-in are redone.
+  refreshType() {
+    this.woven = ''
     this.lastFrame = ''
   }
   private phrase = ''
@@ -412,8 +397,8 @@ export class Stage {
   // for exports, so letters are never stretched.
   private setType() {
     const c = this.composite
-    if (c.weave.value !== 1 || !c.ascii.value) return
-    const text = this.letters || this.phrase
+    if (c.weave.value > 1 || !c.ascii.value) return
+    const text = this.letters || (c.weave.value ? this.phrase : this.subject)
     const key = text + '\n' + c.cell.value.x + '×' + c.cell.value.y
     if (key === this.woven) return
     this.woven = key

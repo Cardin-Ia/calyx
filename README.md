@@ -10,7 +10,7 @@ Explore ten flowers, a mixed bouquet, a wrapped bouquet with a tag and a love le
 - Use the arrow keys to change flowers. Space pauses or resumes motion. Plus and minus zoom.
 - Use the sliders button to change glow, hue, speed and continuous 360° rotation. The default motion gently turns back and forth. Reduced motion preferences start the scene paused.
 - Select **Start garden tour** on the right to cycle through the collection every 15 seconds. Pausing motion also pauses the tour.
-- In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to restore automatic shading. The smallest size keeps the dense 4 × 6 pixel grid for fine detail.
+- In **ASCII** mode, open the sliders to change **Letter size** or enter a word, initials or keyboard symbols under **Characters**. Clear the field to spell the name of what is on screen. Every ASCII view uses the same small woven type as the wrapped bouquet.
 
 ## Send a wrapped bouquet or a love letter
 
@@ -191,7 +191,7 @@ The production build in `dist/` uses relative URLs. Run `npm run deploy` to publ
 - `src/main.ts` coordinates controls, gestures and the gallery.
 - `src/music.ts` schedules procedural music using the Web Audio API.
 - `src/gallery.ts` and `src/export.ts` manage local persistence and image export.
-- `src/type.ts` and `src/micro.ts` supply the regular and ultra-dense character sets.
+- `src/words.ts` draws the small type that every ASCII view is woven from. By default the letters spell the name of what is on screen.
 
 Typography is Cormorant Garamond, Manrope, Dancing Script, Great Vibes and [JetBrains Mono](public/licenses/JetBrainsMono.txt) via Fontsource. Interface icons are from Lucide.
 
