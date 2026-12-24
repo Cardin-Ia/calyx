@@ -23,7 +23,17 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The Calyx flower, glowing" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" crossorigin src="./assets/index-D5qCyJUH.js"></script>
+    <style>html{background:#07060c}.arriving main{visibility:hidden}.arriving:after{content:"";background:radial-gradient(circle,#ffc4d4,#ffc4d433 42%,#0000 70%);border-radius:50%;width:46px;height:46px;margin:auto;animation:1.5s ease-in-out infinite alternate arriving;position:fixed;inset:0}.arrived main{animation:.6s ease-out arrived}@keyframes arriving{0%{opacity:.25;transform:scale(.7)}}@keyframes arrived{0%{opacity:0}}@media (prefers-reduced-motion:reduce){.arriving:after,.arrived main{animation:none}}</style>
+    <script>
+      if (/^#gift=/.test(location.hash) || /\/(letter|bouquet)\/[^/]+\/?$/.test(location.pathname)) {
+        document.documentElement.classList.add('arriving')
+        // If something goes wrong, show the site rather than wait forever.
+        setTimeout(function () {
+          document.documentElement.classList.remove('arriving')
+        }, 15000)
+      }
+    </script>
+    <script type="module" crossorigin src="./assets/index-DsHtFc_b.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-BoFKGTrF.css">
   </head>
   <body>
