@@ -66,7 +66,7 @@ const [part = 0, parts = 1] = (process.env.PART || '0/1').split('/').map(Number)
         // It could be anything, so the picture gives nothing away.
         stage.replace(A.emptyGeometry())
       } else {
-        const at = path === '' ? 0 : S.previews.filter((x) => x.path.startsWith('flower/')).findIndex((x) => x.path === path)
+        const at = path === '' ? 0 : G.order.find((i) => S.previewOf({ specimen: i }).path === path)
         stage.setSubject(p.title)
         stage.replace(G.grow(at))
         if (at === 6) view = 10.6

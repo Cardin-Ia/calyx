@@ -77,7 +77,7 @@ import { Quaternion, Vector2, Vector3, Box3, Points, Mesh, type BufferGeometry, 
 import { recognize } from './reference'
 import { infer } from './infer'
 import { validateShape, design, colors as palette } from './design'
-import { grow, exhibits, generate, designedId } from './garden'
+import { grow, exhibits, order, generate, designedId } from './garden'
 import { Stage } from './light'
 import { estimateDepth } from './depth'
 import { sculpt, restoreCutout } from './photo'
@@ -155,8 +155,6 @@ let promptText: string | undefined
 let clean = false
 const canvas = el('garden') as HTMLCanvasElement
 const media = matchMedia('(prefers-reduced-motion: reduce)')
-// Keep the original specimen IDs stable in existing saved scenes.
-const order = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 6]
 const buttons = order.map((i) => {
   const [title] = exhibits[i]
   const b = document.createElement('button')

@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { giftLink } from '../src/note.ts'
+import { giftLink, parseGift } from '../src/note.ts'
 import { front, home, pictureOf, previewOf, previews, sharePage } from '../src/share.ts'
 import { seals, waxAt } from '../src/seals.ts'
+const order = JSON.parse(readFileSync('src/garden.ts', 'utf8').match(/export const order = (\[[^\]]+\])/)[1])
 
 const html = readFileSync('index.html', 'utf8')
 const base = { ascii: true, moonlight: false, spin: false, settings: { hue: '0', glow: '69', speed: '100', glyph: '3', letters: '' }, rotation: [0, 0], zoom: 1, note: { prefix: '', to: 'Sam', message: 'secret words', from: '' } }
@@ -115,4 +116,16 @@ test('kraft paper travels with a bouquet, and only with one', () => {
     assert.deepEqual(roundTrip({ ...plain, keepsake }).read.keepsake, keepsake)
   assert.equal(keep.validKeepsake({ kind: 'letter', flower: 'rose', text: '', paper: 'kraft' }).paper, undefined)
   assert.equal(keep.validKeepsake({ kind: 'wrapped', flower: 'rose', text: '', paper: 'gold' }).paper, undefined)
+})
+test('every flower in the bouquets has a garden number, a card and a preview', () => {
+  const ids = [16, 17, 18, 19, 20, 21, 22]
+  const paths = ids.map((specimen) => previewOf({ specimen }).path)
+  assert.deepEqual(paths, ['sego-lily', 'peony', 'daisy', 'iris', 'cherry-blossom', 'dahlia', 'calla-lily'].map((p) => 'flower/' + p))
+  assert.equal(new Set(previews.map((p) => p.path)).size, previews.length)
+  for (const p of previews) assert.ok(existsSync(new URL('../public/' + pictureOf(p), import.meta.url)), p.path)
+  for (const id of ids) assert.ok(existsSync(new URL('../public/' + id + '.webp', import.meta.url)), id + '.webp')
+  for (const specimen of ids) assert.equal(parseGift(new URL(giftLink({ ...base, specimen }, 'https://x.test/')).hash, order, 12)?.specimen, specimen)
+  // Numbers kept for saved scenes and keepsakes never show a flower.
+  for (const specimen of [11, 12, 13, 14, 15]) assert.equal(previewOf({ specimen }).path, 'made')
+  assert.equal(keep.validKeepsake({ kind: 'letter', flower: 'sego-lily', text: '', wrap: true }).flower, 'sego-lily')
 })

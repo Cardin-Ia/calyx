@@ -470,3 +470,12 @@ nav button {
     display: none;
   }
 }
+/* Keep the rows clear of the round buttons on the right. */
+@media (min-width: 821px) and (min-height: 551px) {
+  #flower-pick {
+    max-width: calc(100vw - 2 * (var(--pad) + 60px));
+  }
+  #writer {
+    top: calc(46% - 16px);
+  }
+}

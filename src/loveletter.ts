@@ -1006,7 +1006,7 @@ void main(){
   vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
   float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
   float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
-  gl_FragColor=vec4(tone*(.5+.8*key+.3*rim)+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),glowDot(spark));
+  gl_FragColor=vec4(tone*(.5+.8*key+.3*rim)*(1.06-.4*pow(dot(tone,vec3(.333)),2.))+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),glowDot(spark));
   return;
 #endif
   if(show<.996&&grainAt(gl_FragCoord.xy)>=show)discard;

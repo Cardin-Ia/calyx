@@ -1,6 +1,7 @@
 import { growPlant } from './plant'
 import { design, type Design } from './design'
-import { CubicBezierCurve3 } from 'three'
+import { CubicBezierCurve3, Quaternion } from 'three'
+import { cherryBlossom, findBloom, type Patch } from './blooms'
 import { Cloud, castable, rgb, v, frame, abs, sat, pow, sin, cos, PI, tau, sqrt, smooth, type V } from './particles'
 
 export const exhibits = [
@@ -16,6 +17,18 @@ export const exhibits = [
   ['Tulip', 'Silk Tulip', 'Tulipa gesneriana'],
   ['Silent Princess', 'Silent Princess', ''],
 ]
+// Numbers 11 to 15 belong to saved scenes, designs, arrangements and keepsakes.
+Object.assign(exhibits, {
+  16: ['Sego Lily', 'Sego Lily', 'Calochortus nuttallii'],
+  17: ['Peony', 'Garden Peony', 'Paeonia lactiflora'],
+  18: ['Daisy', 'Oxeye Daisy', 'Leucanthemum vulgare'],
+  19: ['Iris', 'Bearded Iris', 'Iris × germanica'],
+  20: ['Cherry Blossom', 'Cherry Blossom', 'Prunus serrulata'],
+  21: ['Dahlia', 'Coral Dahlia', 'Dahlia pinnata'],
+  22: ['Calla Lily', 'Calla Lily', 'Zantedeschia aethiopica'],
+})
+// The order of the collection. Numbers never change, so old scenes still open.
+export const order = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 16, 17, 18, 19, 20, 21, 22, 6]
 const up = v(0, 1, 0),
   gold = rgb(0xffbb42),
   cream = rgb(0xfff4bc)
@@ -24,12 +37,17 @@ const pink = rgb(0xff97bd),
 class Garden extends Cloud {
   tube(curve: CubicBezierCurve3, r: number, c: V, end: V = c, taper = 1, part?: 'stem') {
     if (this.casting) {
+      // One reference for the whole stem keeps the tube from twisting shut.
+      const chord = curve.v3.clone().sub(curve.v0)
+      const side = abs(chord.z) > 0.8 * chord.length() ? v(1, 0, 0) : v(0, 0, 1)
       this.sheet(curve.getLength() * (260 + 1500 * r), () => {
         const t = this.rand(),
           a = this.rand() * tau
-        const { ray } = frame(curve.getTangent(t))
+        const n = curve.getTangent(t),
+          x = v().crossVectors(side, n).normalize(),
+          y = v().crossVectors(n, x)
         this.put(
-          curve.getPoint(t).addScaledVector(ray(a), r * (1 + (taper - 1) * t)),
+          curve.getPoint(t).addScaledVector(x.multiplyScalar(cos(a)).addScaledVector(y, sin(a)), r * (1 + (taper - 1) * t)),
           c.clone().lerp(end, t),
           1,
           0.95,
@@ -106,6 +124,216 @@ class Garden extends Cloud {
       this.put(pos, c, 0.62 + this.rand() * 0.74, l)
       if (m > 0.91 && this.rand() < 0.21) this.dust(pos, green, 0.13)
     })
+  }
+  // A flower described as curved surfaces, the same one the wrapped bouquet and
+  // the letter use. Grains cover every surface evenly and are lit by its slope.
+  surfaces(patches: Patch[], p: V, axis: V, size: number, spin: number, count: number, open: 0 | 1 = 1) {
+    const turn = new Quaternion().setFromUnitVectors(up, axis.clone().normalize()).multiply(new Quaternion().setFromAxisAngle(up, spin))
+    const at = (patch: Patch, u: number, t: number) => patch.at(u, t, open).multiplyScalar(size).applyQuaternion(turn).add(p)
+    const key = v(-0.5, 0.62, 0.6).normalize()
+    const baked = patches.map((patch) => {
+      const nu = Math.max(8, Math.min(60, patch.grid[0] * 5)),
+        nv = Math.max(8, Math.min(60, patch.grid[1] * 5)),
+        row = nv + 1
+      const points: V[] = [],
+        tones: V[] = []
+      for (let i = 0; i <= nu; i++)
+        for (let j = 0; j <= nv; j++) {
+          points.push(at(patch, i / nu, j / nv))
+          tones.push(patch.tone(i / nu, j / nv))
+        }
+      // A running total of area, so a random number lands on a cell in
+      // proportion to its size.
+      const reach = new Float64Array(nu * nv),
+        lit = new Float32Array(nu * nv),
+        x = v(),
+        y = v()
+      let area = 0
+      for (let i = 0; i < nu; i++)
+        for (let j = 0; j < nv; j++) {
+          const k = i * row + j
+          x.subVectors(points[k + row + 1], points[k])
+          y.subVectors(points[k + 1], points[k + row])
+          x.cross(y)
+          const l = x.length()
+          area += l
+          reach[i * nv + j] = area
+          const slope = l ? x.dot(key) / l : 0
+          lit[i * nv + j] = 0.38 + 0.74 * abs(slope) + 0.1 * abs(x.z / (l || 1))
+        }
+      return { patch, nu, nv, row, points, tones, reach, lit, area }
+    })
+    const total = baked.reduce((sum, b) => sum + b.area, 0)
+    for (const { patch, nu, nv, row, points, tones, reach, lit, area } of baked) {
+      const petal = nu >= 20
+      const middle = Math.round(nv * 0.6)
+      const veins = petal ? Math.max(1, points[middle].distanceTo(points[nu * row + middle]) / 0.9) : 1
+      const part = petal ? 'petal' : undefined
+      const mix = (list: V[], k: number, f: number, g: number) =>
+        list[k]
+          .clone()
+          .multiplyScalar((1 - f) * (1 - g))
+          .addScaledVector(list[k + 1], (1 - f) * g)
+          .addScaledVector(list[k + row], f * (1 - g))
+          .addScaledVector(list[k + row + 1], f * g)
+      this.sheet(Math.max(50, (count * area) / total) * this.density, () => {
+        if (this.casting) {
+          // Along first, then across, so the veins run from base to tip.
+          // Rows close up toward the tip, where a petal rounds off quickly.
+          const s = this.rand(),
+            t = petal ? s * (1.7 - 0.7 * s) : s,
+            u = this.rand()
+          const tone = patch.tone(u, t),
+            pale = (tone.x + tone.y + tone.z) / 3
+          this.put(at(patch, u, t), tone, 1, 0.98 - 0.2 * pale ** 3, part)
+          return
+        }
+        const wanted = this.rand() * area
+        let low = 0,
+          high = reach.length - 1
+        while (low < high) {
+          const mid = (low + high) >> 1
+          if (reach[mid] < wanted) low = mid + 1
+          else high = mid
+        }
+        const i = Math.floor(low / nv),
+          j = low % nv,
+          f = this.rand(),
+          g = this.rand(),
+          k = i * row + j
+        const pos = mix(points, k, f, g),
+          color = mix(tones, k, f, g)
+        const rim = Math.max(abs(((i + f) / nu) * 2 - 1), (j + g) / nv)
+        // Pale petals keep their folds and veins rather than glare.
+        const pale = (color.x + color.y + color.z) / 3
+        const x = ((i + f) / nu) * 2 - 1
+        const vein = petal ? 1 - 0.17 * pow(abs(cos(x * 25 + 2.4 * x * ((j + g) / nv))), 9) : 1
+        const light = (lit[low] * vein * (0.88 + 0.22 * this.rand()) + 0.16 * smooth(0.93, 1, petal ? rim : 0)) * (1.12 - 0.42 * pale * pale)
+        this.put(pos, color, 0.78 + 0.5 * this.rand(), light, part)
+        if (petal && rim > 0.95 && this.rand() < 0.05) this.dust(pos, color, 0.06 * size)
+      }, undefined, veins)
+    }
+  }
+  bloom(id: string, p: V, axis: V, size: number, count: number, spin = 0, open: 0 | 1 = 1) {
+    this.surfaces(findBloom(id)!.head(), p, axis, size, spin, count, open)
+  }
+  // Specimens of the flowers that first grew in the wrapped bouquet.
+  specimen(id: number) {
+    const stalk = (p: V, base = 0, bend = -0.3, r = 0.051) => this.stem(p, base, r, bend)
+    if (id === 16) {
+      const a = v(-0.5, 0.92, 0.1),
+        b = v(1.42, -0.62, -0.35),
+        c = v(1.28, 1.72, -0.9)
+      const s = stalk(a, -0.05, -0.36, 0.044)
+      stalk(b, 0.1, 0.36, 0.038)
+      stalk(c, 0.04, 0.42, 0.034)
+      this.bloom('sego-lily', a, v(-0.16, 0.62, 1), 2.12, 330000, 0.52)
+      this.bloom('sego-lily', b, v(0.62, 0.72, 0.75), 1.36, 150000, 0.1)
+      this.bloom('sego-lily', c, v(0.26, 1, 0.12), 1.02, 60000, 0, 0)
+      // Leaves as narrow as grass.
+      this.leaf(s.getPoint(0.04), v(-2.1, 2.5, 0.5), 0.1, 0.5, 0.3)
+      this.leaf(s.getPoint(0.02), v(2.2, 1.9, 0.6), 0.1, 0.62, -0.3)
+      this.leaf(s.getPoint(0.2), v(-1.2, 1.7, 0.7), 0.075, 0.3, 0.2)
+      this.leaf(s.getPoint(0.12), v(0.9, 2.3, -0.5), 0.08, 0.3, -0.2)
+    } else if (id === 17) {
+      const a = v(-0.2, 0.62, 0),
+        b = v(1.86, -0.75, -0.8)
+      const s = stalk(a)
+      stalk(b, 0.07, 0.42)
+      this.bloom('peony', a, v(-0.14, 0.72, 1), 2.12, 470000, 0.3)
+      this.bloom('peony', b, v(0.55, 1, 0.3), 0.98, 75000, 0, 0)
+      this.leaf(s.getPoint(0.42), v(-2.3, 0.95, 0.4), 0.42, 0.55, 0.55)
+      this.leaf(s.getPoint(0.3), v(-1.7, 0.2, 1), 0.34, 0.5, 0.3)
+      this.leaf(s.getPoint(0.2), v(2, 0.7, 0.8), 0.4, 0.44, -0.5)
+    } else if (id === 18) {
+      for (const [x, y, z, r, tip, lean] of [
+        [-0.35, 1.75, -0.4, 1.62, 0.5, -0.1],
+        [1.55, 0.75, -0.5, 1.3, 0.55, 0.32],
+        [-1.75, 0.15, 0, 1.3, 0.45, -0.34],
+        [0.42, -0.72, 0.75, 1.42, 0.62, 0.08],
+      ]) {
+        const p = v(x, y, z)
+        stalk(p, x * 0.12, x * 0.22, 0.042)
+        this.bloom('daisy', p, v(lean, tip, 1), r, r * 88000, x)
+      }
+      for (const [x, y, w] of [
+        [-1.7, 1.5, 0.16],
+        [1.6, 1.3, 0.17],
+        [-0.8, 2.1, 0.12],
+        [1, 2.3, 0.12],
+      ])
+        this.leaf(v(x * 0.06, -3.7, 0), v(x, y, 0.4), w, 0.4, x * 0.2)
+    } else if (id === 19) {
+      const a = v(-0.42, 0.95, 0.1),
+        b = v(1.55, -0.55, -0.6),
+        c = v(1.15, 1.75, -0.9)
+      stalk(a, -0.05, -0.2, 0.066)
+      stalk(b, 0.1, 0.3, 0.052)
+      stalk(c, 0.05, 0.3, 0.045)
+      this.bloom('iris', a, v(-0.08, 1, 0.42), 1.78, 360000, 0.52)
+      this.bloom('iris', b, v(0.3, 1, 0.5), 1.22, 150000, 0.1)
+      this.bloom('iris', c, v(0.2, 1, 0), 1.2, 60000, 0, 0)
+      this.leaf(v(-0.1, -3.9, 0), v(-1.9, 4.1, 0.1), 0.3, 0.2, 0.5)
+      this.leaf(v(0.1, -3.9, 0.1), v(1.7, 3.6, 0.3), 0.3, 0.25, -0.5)
+      this.leaf(v(0, -3.9, 0.2), v(-0.9, 2.9, 0.6), 0.24, 0.2, 0.3)
+    } else if (id === 20) this.bough()
+    else if (id === 21) {
+      const a = v(-0.2, 0.92, 0),
+        b = v(1.86, -0.85, -0.7)
+      const s = stalk(a)
+      stalk(b, 0.08, 0.4)
+      this.bloom('dahlia', a, v(-0.14, 0.42, 1), 2.42, 470000)
+      this.bloom('dahlia', b, v(0.6, 0.7, 0.75), 1.12, 120000, 1)
+      this.leaf(s.getPoint(0.36), v(-2.3, 0.9, 0.35), 0.44, 0.58, 0.55)
+      this.leaf(s.getPoint(0.18), v(1.9, 0.6, 0.8), 0.4, 0.42, -0.5)
+    } else {
+      for (const [x, y, z, r, spin] of [
+        [-0.25, 0.75, -0.4, 1.95, 0.35],
+        [-1.6, -0.75, 0.3, 1.45, -0.35],
+        [1.4, -0.65, 0.4, 1.6, 0.6],
+      ]) {
+        const p = v(x, y, z)
+        stalk(p, x * 0.12, x * 0.26, 0.085)
+        this.bloom('calla', p, v(x * 0.22, 1, 0.42), r, r * 105000, spin)
+      }
+      for (const sign of [1, -1]) this.leaf(v(0, -3.85, -0.3), v(2.3 * sign, 3.1, -0.2), 0.5, 0.6, sign * 0.7)
+    }
+  }
+  // A branch of cherry in full flower.
+  bough() {
+    const bark = rgb(0x4a2c30),
+      young = rgb(0x8a5560)
+    const main = new CubicBezierCurve3(v(-2.3, -4, -0.3), v(-1.7, -1.6, -0.1), v(0.5, -0.4, 0.1), v(1.9, 3.1, -0.3))
+    this.tube(main, 0.13, bark, young, 0.3)
+    const twigs = [
+      [0.3, -1.15, 2.2, 0.35],
+      [0.42, 1.95, 0.55, 0.45],
+      [0.56, -1.35, 2.1, -0.4],
+      [0.68, 1.35, 0.75, 0.3],
+    ].map(([t, x, y, z]) => {
+      const from = main.getPoint(t),
+        to = from.clone().add(v(x, y, z))
+      const twig = new CubicBezierCurve3(from, from.clone().add(v(x * 0.15, y * 0.5, z * 0.3)), from.clone().add(v(x * 0.7, y * 0.7, z)), to)
+      this.tube(twig, 0.055, bark, young, 0.4)
+      return twig
+    })
+    const chance = (n: number) => {
+      const s = sin(n * 91.7 + 4.1) * 43758.5453
+      return s - Math.floor(s)
+    }
+    let n = 0
+    for (const [curve, many, start] of [[main, 19, 0.34], ...twigs.map((t) => [t, 9, 0.22])] as [CubicBezierCurve3, number, number][])
+      for (let i = 0; i < many; i++) {
+        const t = start + ((1 - start) * i) / (many - 1),
+          a = n * 2.39996
+        const { ray } = frame(curve.getTangent(t))
+        // Blossoms turn toward the light in front.
+        const out = ray(a).add(v(0, 0.15, 0.5)).normalize()
+        const p = curve.getPoint(t).addScaledVector(out, 0.2 + 0.24 * chance(n))
+        const shut = chance(n + 50) > 0.88
+        this.surfaces(cherryBlossom(n), p, out.clone().add(v(0, 0.1, 0.55)), 1.02 + 0.3 * chance(n + 9), a, shut ? 2600 : 10500, shut ? 0 : 1)
+        n++
+      }
   }
   bud(p: V, dir: V, size: number) {
     const { n, ray } = frame(dir),
@@ -889,7 +1117,8 @@ class Garden extends Cloud {
       g.lily(p, axis, r, phase)
       return s
     }
-    if (d?.growth) {
+    if (id >= 16 && !d) this.specimen(id)
+    else if (d?.growth) {
       growPlant(this, d)
       if (d.growth.mix)
         this.imagined({ ...d, species: d.floral }, v(-0.24, 0.45, 1.16), v(-0.23, 0.42, 1), 1.87)

@@ -5,10 +5,10 @@ import { longest, starters, tidy, validKeepsake, wrapLines, keepsakeIds } from '
 import { giftLink, parseGift } from '../src/note.ts'
 import { Vector3 } from 'three'
 
-const site = ['lily', 'rose', 'spider-lily', 'sunflower', 'lavender', 'hydrangea', 'lotus', 'poppy', 'tulip', 'princess']
+const site = ['lily', 'rose', 'spider-lily', 'sunflower', 'lavender', 'hydrangea', 'lotus', 'poppy', 'tulip', 'princess', 'sego-lily']
 const fresh = ['peony', 'daisy', 'iris', 'cherry-blossom', 'dahlia', 'calla']
 
-test('every garden flower and six new ones can be wrapped or grown from a letter', () => {
+test('every garden flower can be wrapped or grown from a letter', () => {
   for (const id of [...site, ...fresh]) assert.ok(findBloom(id), id)
   assert.equal(blooms.length, site.length + fresh.length)
   assert.equal(new Set(blooms.map((b) => b.id)).size, blooms.length)

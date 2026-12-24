@@ -45,6 +45,7 @@ const chance = (n: number) => {
 
 const outline = {
   round: (v: number) => Math.pow(v, 0.52) * Math.sqrt(Math.max(0, 1 - v ** 7)),
+  soft: (v: number) => 1.08 * Math.pow(v, 0.55) * Math.sqrt(Math.max(0, 1 - v ** 2.8)),
   oval: (v: number) => Math.pow(Math.max(0, Math.sin(PI * Math.pow(v, 0.82))), 0.72),
   point: (v: number) => 1.72 * Math.pow(v, 0.62) * Math.pow(1 - v, 0.6),
   strap: (v: number) => Math.min(1, 0.42 + v * 1.5) * Math.sqrt(Math.max(0, 1 - v ** 9)),
@@ -63,6 +64,8 @@ type PetalShape = {
   // Extra bend in the last part of the petal.
   flick?: number | Pair
   cup?: number | Pair
+  // How much the cup opens out again toward the tip.
+  lip?: number
   shape?: keyof typeof outline
   ruffle?: number
   waves?: number
@@ -81,10 +84,11 @@ export function petal(p: PetalShape): Patch {
     let r = pick(p.r, open),
       y = pick(p.y, open)
     const length = pick(p.length, open)
+    const slope = (v: number) => (pick(p.lift, open) + pick(p.curl, open) * v + pick(p.flick, open) * v ** 4) * deg
     for (let i = 0; i <= steps; i++) {
       const v = i / steps
-      const a = (pick(p.lift, open) + pick(p.curl, open) * v + pick(p.flick, open) * v ** 4) * deg
-      rows.push([r, y, a])
+      rows.push([r, y, slope(v)])
+      const a = slope(v + 0.5 / steps)
       r += (Math.cos(a) * length) / steps
       y += (Math.sin(a) * length) / steps
     }
@@ -107,17 +111,21 @@ export function petal(p: PetalShape): Patch {
         f = k - i
       const a = spine[open][i],
         b = spine[open][i + 1]
-      const angle = lerp(a[2], b[2], f)
+      const angle = (pick(p.lift, open) + pick(p.curl, open) * along + pick(p.flick, open) * along ** 4) * deg
       const w = pick(p.width, open) * width(v)
-      const cup = pick(p.cup, open)
+      const cup = pick(p.cup, open) * (1 - (open ? (p.lip ?? 0) : 0) * smooth(0.35, 0.95, v))
       const bend = cup * x
       const side = Math.abs(cup) < 0.01 ? w * x : (w * Math.sin(bend)) / cup
       let rise = Math.abs(cup) < 0.01 ? 0 : (w * (1 - Math.cos(bend))) / cup
       const loose = open ? 1 : 0.3
-      rise += (p.ruffle ?? 0) * loose * Math.sin((p.waves ?? 5) * x + phase + v * 2) * v * v * Math.abs(x) ** 0.6
+      rise += (p.ruffle ?? 0) * loose * Math.sin((p.waves ?? 5) * x + phase + v * 2) * v * v * ((1.1 * x * x) / (x * x + 0.1)) * ((1.2 * width(v)) / (width(v) + 0.2))
       rise += (p.twist ?? 0) * loose * side * v
-      const r = lerp(a[0], b[0], f) - Math.sin(angle) * rise
-      const y = lerp(a[1], b[1], f) + Math.cos(angle) * rise
+      // A cubic through the spine, so a large petal shows no facets.
+      const step = pick(p.length, open) / steps
+      const bent = (k: 0 | 1, slope: (x: number) => number) =>
+        lerp(a[k], b[k], f * f * (3 - 2 * f)) + step * f * (1 - f) * ((1 - f) * slope(a[2]) - f * slope(b[2]))
+      const r = bent(0, Math.cos) - Math.sin(angle) * rise
+      const y = bent(1, Math.sin) + Math.cos(angle) * rise
       return new Vector3(r * cosYaw - side * sinYaw, y, r * sinYaw + side * cosYaw)
     },
   }
@@ -541,14 +549,15 @@ const peony = () => {
       width: [0.26, lerp(0.2, 0.52, t)],
       lift: [87, lerp(92, 24, t ** 1.4) - 8 * j],
       curl: [22, lerp(26, 34, t)],
-      flick: [0, lerp(-26, -10, t)],
-      cup: [1.8, lerp(1.1, 0.95, t)],
-      shape: 'round',
-      ruffle: 0.075,
+      flick: [0, lerp(-40, -34, t)],
+      cup: [1.8, lerp(1.1, 0.9, t)],
+      lip: 0.9,
+      shape: 'soft',
+      ruffle: 0.06,
       waves: 8 + 5 * j,
       order: 1 - t,
       grid: [8, 6],
-      tone: graded(0xb03a63, 0xff9fbe, 0xffe9f0, 0.1, 0.72),
+      tone: graded(0xa82c5a, 0xff8fb4, 0xffd6e4, 0.1, 0.8),
     })
   })
 }
@@ -626,8 +635,7 @@ const iris = () => [
     petal({ yaw: yaw + PI / 2, r: 0.03, y: 0.05, length: [0.4, 0.52], width: [0.05, 0.1], lift: [87, 58], curl: [0, -44], flick: [0, 60], cup: [1, 0.8], shape: 'strap', order: 0.7, grid: [4, 6], tone: graded(0x6a5cf0, 0xcfc8ff, 0xffffff) }),
   ),
 ]
-const cherry = () => {
-  const blossom = (seed: number) => [
+export const cherryBlossom = (seed: number): Patch[] => [
     ...ring(5, (_, yaw) =>
       petal({
         yaw: yaw + seed,
@@ -651,7 +659,8 @@ const cherry = () => {
       return bead([new Vector3(0, 0.12, 0), tip], 0.017, c(0xffd06a), 0.8, 1.2, undefined, [4, 2])
     }),
     thread(new Vector3(0, -0.2, 0), [new Vector3(0, 0, 0), new Vector3(0, 0, 0)], new Vector3(0.02, 0, 0), 0.016, () => c(0x9c3f56), 0, 2),
-  ]
+]
+const cherry = () => {
   const out: Patch[] = []
   // A flowering twig: blossoms crowd around it all the way up.
   const n = 13
@@ -661,7 +670,7 @@ const cherry = () => {
     const wide = 0.36 * (1 - 0.55 * t) * (0.8 + 0.4 * chance(i))
     const at = new Vector3(Math.cos(a) * wide, t * 1.7 - 0.05, Math.sin(a) * wide)
     const dir = new Vector3(Math.cos(a), 0.45 + 0.9 * t, Math.sin(a))
-    out.push(...placed(blossom(i), [facing(at, dir, 0.7), facing(at, dir, 1.02 - 0.25 * t)], t * 0.7, 0.3))
+    out.push(...placed(cherryBlossom(i), [facing(at, dir, 0.7), facing(at, dir, 1.02 - 0.25 * t)], t * 0.7, 0.3))
   }
   out.push({
     grid: [5, 8],
@@ -674,6 +683,69 @@ const cherry = () => {
   })
   return out
 }
+// Three broad petals in a bowl, gold at the throat under a wine-red crescent,
+// with a slim green sepal in each gap.
+const sego = (): Patch[] => [
+  ...ring(3, (_, yaw) =>
+    petal({
+      yaw,
+      r: 0.05,
+      y: 0.02,
+      length: [0.98, 1.16],
+      width: [0.3, 0.76],
+      lift: [87, 58],
+      curl: [8, -30],
+      flick: [0, -20],
+      cup: [1.7, 0.72],
+      shape: 'heart',
+      ruffle: 0.022,
+      waves: 5,
+      order: 0.3,
+      grid: [12, 13],
+      tone: (u, v) => {
+        const x = u * 2 - 1,
+          m = Math.abs(x)
+        const silk = mix(c(0xe9e2f0), c(0xffffff), smooth(0.3, 0.85, v)).multiplyScalar(0.98 + 0.02 * Math.cos(x * 44))
+        const blade = mix(silk, c(0xd9b9e6), 0.34 * smooth(0.72, 1, m) * (1 - smooth(0.75, 1, v)))
+        const gold = 1 - smooth(0.25, 0.34, v + 0.05 * m)
+        const throat = mix(c(0xe08a12), c(0xffd94a), smooth(0.08, 0.24, v))
+        const arc = (v - 0.375 + 0.09 * x * x) / 0.036
+        const crescent = Math.exp(-arc * arc) * (1 - smooth(0.55, 0.92, m))
+        return mix(mix(blade, throat, gold), c(0x7d1238), crescent * 0.96)
+      },
+    }),
+  ),
+  ...ring(
+    3,
+    (_, yaw) =>
+      petal({
+        yaw,
+        r: 0.04,
+        length: [1.02, 1.02],
+        width: [0.12, 0.13],
+        lift: [87, 44],
+        curl: [4, -30],
+        cup: [1.6, 0.9],
+        shape: 'point',
+        order: 0,
+        grid: [4, 9],
+        tone: (u, v) => mix(c(0x6f9a58), c(0xe6e6c4), 0.75 * smooth(0.35, 1, Math.abs(u * 2 - 1)) + 0.2 * v),
+      }),
+    PI / 3,
+  ),
+  ...ring(6, (_, yaw) => {
+    const tip = new Vector3(Math.cos(yaw) * 0.17, 0.33, Math.sin(yaw) * 0.17),
+      shut = new Vector3(Math.cos(yaw) * 0.05, 0.3, Math.sin(yaw) * 0.05)
+    return thread(new Vector3(0, 0.05, 0), [shut, tip], new Vector3(Math.cos(yaw) * 0.02, 0, Math.sin(yaw) * 0.02), 0.013, () => c(0xf3e6b4), 0.6, 5)
+  }),
+  ...ring(6, (_, yaw) => {
+    const tip = new Vector3(Math.cos(yaw) * 0.17, 0.38, Math.sin(yaw) * 0.17),
+      shut = new Vector3(Math.cos(yaw) * 0.05, 0.35, Math.sin(yaw) * 0.05)
+    return bead([shut, tip], 0.034, c(0xf0c9a4), 0.8, 2.6, new Vector3(Math.cos(yaw) * 0.35, 1, Math.sin(yaw) * 0.35))
+  }),
+  thread(new Vector3(0, 0.04, 0), [new Vector3(0, 0.4, 0), new Vector3(0, 0.46, 0)], new Vector3(), 0.042, (_, v) => mix(c(0x8fb060), c(0xf4efc8), v), 0.6, 5),
+  ...ring(3, (_, yaw) => bead([new Vector3(0, 0.42, 0), new Vector3(Math.cos(yaw) * 0.05, 0.48, Math.sin(yaw) * 0.05)], 0.034, c(0xfff0c4), 0.8, 1)),
+]
 const dahlia = () => {
   const n = 104
   return Array.from({ length: n }, (_, i) => {
@@ -731,8 +803,7 @@ const calla = () => {
   return [spathe, spadix]
 }
 
-// The site's ten flowers first, in the order of the collection, then six that
-// only grow here.
+// In the order of the collection.
 export const blooms: Bloom[] = [
   { id: 'lily', name: 'Lily', hue: 0xf0508c, stem: 0x3f8a5c, leaf: 'strap', size: 1.75, heads: 17, scale: 0.98, tilt: 1.02, head: lily },
   { id: 'rose', name: 'Rose', hue: 0xe0234f, stem: 0x2f7a4c, leaf: 'rose', size: 2.02, heads: 24, scale: 0.86, tilt: 0.42, head: rose },
@@ -744,6 +815,7 @@ export const blooms: Bloom[] = [
   { id: 'poppy', name: 'Poppy', hue: 0xf4581e, stem: 0x5a8a4a, leaf: 'fine', size: 1.72, heads: 18, scale: 0.88, tilt: 0.85, head: poppy },
   { id: 'tulip', name: 'Tulip', hue: 0xa04be0, stem: 0x4c9060, leaf: 'strap', size: 1.62, heads: 24, scale: 1.02, tilt: 0.1, head: tulip },
   { id: 'princess', name: 'Silent Princess', hue: 0x4ab0f6, stem: 0x3c9a78, leaf: 'oval', size: 1.72, heads: 19, scale: 0.98, tilt: 0.92, head: princess },
+  { id: 'sego-lily', name: 'Sego Lily', hue: 0xe6b4d4, stem: 0x5f9468, leaf: 'fine', size: 1.8, heads: 23, scale: 0.94, tilt: 0.95, head: sego },
   { id: 'peony', name: 'Peony', hue: 0xff86ae, stem: 0x4c8c58, leaf: 'oval', size: 1.82, heads: 17, scale: 0.98, tilt: 0.55, head: peony },
   { id: 'daisy', name: 'Daisy', hue: 0xb4b8f0, stem: 0x5a9654, leaf: 'fine', size: 1.62, heads: 34, scale: 0.72, tilt: 0.95, head: daisy },
   { id: 'iris', name: 'Iris', hue: 0x6656f0, stem: 0x4c9068, leaf: 'strap', size: 1.62, heads: 17, scale: 0.96, tilt: 0.18, head: iris },

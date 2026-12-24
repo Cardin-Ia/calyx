@@ -120,7 +120,7 @@ function arrange(choice: string): Head[] {
     : // One of everything, tall spikes toward the back.
       [
         'peony', 'iris', 'lily', 'rose', 'sunflower', 'princess', 'hydrangea', 'dahlia', 'tulip', 'daisy', 'lotus', 'poppy', 'calla', 'spider-lily', 'cherry-blossom', 'lavender',
-        'rose', 'daisy', 'princess', 'iris', 'lavender', 'peony', 'lily', 'cherry-blossom', 'daisy', 'dahlia', 'lavender', 'tulip', 'poppy', 'daisy', 'lavender', 'rose', 'princess', 'daisy',
+        'rose', 'daisy', 'princess', 'iris', 'lavender', 'peony', 'lily', 'cherry-blossom', 'daisy', 'dahlia', 'lavender', 'tulip', 'poppy', 'daisy', 'lavender', 'rose', 'sego-lily', 'daisy',
       ].map((id) => findBloom(id)!)
   const n = list.length
   const spiky = (b: Bloom) => (b.id === 'lavender' || b.id === 'cherry-blossom' ? 1.8 * b.scale : 0)
@@ -336,7 +336,7 @@ void main(){
   vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
   float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
   float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
-  vec3 g=tone*(.5+.8*key+.3*rim)+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
+  vec3 g=tone*(.5+.8*key+.3*rim)*(1.06-.4*pow(dot(tone,vec3(.333)),2.))+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
   gl_FragColor=vec4(g,glowDot(spark));
   return;
 #endif

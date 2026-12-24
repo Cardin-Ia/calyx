@@ -9,6 +9,9 @@ export const home = 'https://cardin-ia.github.io/calyx/'
 export type Preview = { path: string; title: string; text: string; alt: string }
 const flowers = ['lily', 'rose', 'spider-lily', 'sunflower', 'lavender', 'hydrangea', 'bouquet', 'lotus', 'poppy', 'tulip', 'silent-princess']
 const names = ['lily', 'rose', 'spider lily', 'sunflower', 'sprig of lavender', 'hydrangea', 'bouquet', 'blue lotus', 'poppy', 'tulip', 'Silent Princess']
+// The same numbers as the collection in garden.ts.
+Object.assign(flowers, { 16: 'sego-lily', 17: 'peony', 18: 'daisy', 19: 'iris', 20: 'cherry-blossom', 21: 'dahlia', 22: 'calla-lily' })
+Object.assign(names, { 16: 'sego lily', 17: 'peony', 18: 'daisy', 19: 'iris', 20: 'branch of cherry blossom', 21: 'dahlia', 22: 'calla lily' })
 const a = (noun: string) => (/^[aeiou]/i.test(noun) ? 'An ' : 'A ') + noun
 
 const letter = (id: string): Preview => {
@@ -47,7 +50,7 @@ export const front: Preview = {
 export const previews: Preview[] = [
   ...seals.map((s) => letter(s.id)),
   ...[...blooms.map((b) => b.id), mixed].map(wrapped),
-  ...flowers.map((_, i) => flower(i)),
+  ...Object.keys(flowers).map((i) => flower(Number(i))),
   made,
   arranged,
 ]

@@ -203,7 +203,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         throw Error()
       if (
         kind === 'flower'
-          ? style > 10 && (style !== 12 || typeof prompt !== 'string' || !prompt.trim())
+          ? style > 10 && !(style >= 16 && style <= 22) && (style !== 12 || typeof prompt !== 'string' || !prompt.trim())
           : style >= styles[kind as Kind].length
       )
         throw Error()

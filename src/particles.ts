@@ -39,6 +39,8 @@ export class Caster {
   private normal: number[] = []
   private index: number[] = []
   private detail: number
+  // Broad surfaces repeat the veins, so they stay fine at any size.
+  veins = 1
   constructor(detail = 1) {
     this.detail = detail
   }
@@ -75,7 +77,7 @@ export class Caster {
         whole[i * row + j] = +fine
         this.position.push(...(fine ? [q.p.x, q.p.y, q.p.z] : [0, 0, 0]))
         this.tint.push(...(fine ? [sat(q.c.x), sat(q.c.y), sat(q.c.z)] : [0, 0, 0]))
-        this.st.push(i / nu, j / nv)
+        this.st.push(i / nu, (j / nv) * this.veins)
         this.pigment.push(q?.part ?? 0)
       }
     const p = this.position
@@ -191,12 +193,13 @@ export class Cloud {
   }
   // A surface. The body places one particle, and the first two random numbers
   // it draws are the position on that surface.
-  sheet(count: number, body: (i: number) => void, script = (u: number, v: number) => [u, v]) {
+  sheet(count: number, body: (i: number) => void, script = (u: number, v: number) => [u, v], veins = 1) {
     this.block(
       () => {
         for (let i = 0; i < count; i++) body(i)
       },
       (into) => {
+        into.veins = veins
         into.surface(count, (u, v) => {
           this.script = script(u, v)
           this.step = 0
@@ -205,6 +208,7 @@ export class Cloud {
           this.script = undefined
           return into.vertex
         })
+        into.veins = 1
       },
     )
   }
