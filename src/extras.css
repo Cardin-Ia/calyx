@@ -624,7 +624,7 @@
 }
 @media (max-width: 760px) and (orientation: portrait) {
   /* A low sheet, so the flower stays in view. */
-  main:has(#wheel:not([hidden])) footer {
+  main:has(#wheel:not([hidden])) :is(footer, .modes) {
     visibility: hidden;
   }
   #wheel {
