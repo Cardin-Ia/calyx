@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
-import { wrapLines, type Act } from './keepsake'
+import { wrapLines, type Act, type Paper } from './keepsake'
 import { letterAtlas, ribbon, typeface } from './words'
 import type { Stage } from './light'
 import { findSeal, seals, waxAt, waxBody } from './seals'
@@ -177,8 +177,8 @@ function plant(bloom: Bloom) {
 
 // The whole bouquet, tied and wrapped, for a letter that becomes more than one
 // flower.
-function bunch(choice: string) {
-  const { heads, green } = posy(choice)
+function bunch(choice: string, paper?: Paper) {
+  const { heads, green } = posy(choice, paper)
   const head = heads.flatMap((h) => {
     const turn = new T.Quaternion().setFromUnitVectors(v(0, 1, 0), h.axis).multiply(new T.Quaternion().setFromAxisAngle(v(0, 1, 0), h.spin))
     const at = (s: number) => new T.Matrix4().compose(h.base, turn, v(s, s, s))
@@ -244,7 +244,7 @@ void main(){
   gl_FragColor=vec4(ink,a);
 }`
 
-export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false): Act & { bloom(): void; present(): void } {
+export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false, paper?: Paper): Act & { bloom(): void; present(): void } {
   const bouquet = wrap || choice === mixed
   const bloom = findBloom(choice) ?? findBloom('rose')!
   const hue = rgb(choice === mixed ? 0x9a7cf0 : bloom.hue)
@@ -487,9 +487,10 @@ void main(){
   // Crumbles from the pocket upward.
   float up=(seen-st.y*high)/seen;
   float d=hash(floor(at*24.));
-  // Grains sit a little over two pixels apart at any size.
-  float fine=exp2(floor(log2(.62/max(1e-5,fwidth(at.x)))));
-  vec2 q0=at*fine,id0=floor(q0);
+  // Grains keep one size on the page and melt together before they are too
+  // small to draw, so nothing flickers.
+  vec2 q0=at*46.,id0=floor(q0);
+  float plain=smoothstep(.18,.5,fwidth(q0.x));
   if(look<.5)d=hash(id0+3.);
   else if(look>1.5)d=mist(at*5.)*.62+mist(at*13.)*.38;
   float gone=t*1.35-.85*up;
@@ -507,9 +508,9 @@ void main(){
     vec2 q=q0,id=id0;
     vec2 o=vec2(hash(id),hash(id+17.))*.5+.25;
     float r=hash(id+41.);
-    float dot_=1.-smoothstep(.3,.62,length(fract(q)-o));
-    c*=mix(.4,.86+.4*r,dot_);
-    c+=step(.9965,r)*(.3+.5*pow(max(0.,sin(time*2.+r*9000.)),4.));
+    float dot_=1.-smoothstep(.12,.52,length(fract(q)-o));
+    c*=mix(mix(.72,.88+.26*r,dot_),.9,plain);
+    c+=(1.-plain)*dot_*step(.9965,r)*(.3+.5*pow(max(0.,sin(time*2.+r*9000.)),4.));
   }else if(look<1.5){
     // Paper woven of small faint letters.
     vec2 q=vec2(at.x/.052,-at.y/.074),id=floor(q);
@@ -531,7 +532,7 @@ void main(){
   letter.frustumCulled = false
 
   // ─── Flower ───
-  const { head, green } = bouquet ? bunch(choice) : plant(bloom)
+  const { head, green } = bouquet ? bunch(choice, paper) : plant(bloom)
   let drops: Drop[] = []
   // Intricate flowers get slightly larger type instead of more of it.
   for (let gap = step; ; gap *= 1.12) {
@@ -822,13 +823,14 @@ void main(){
     g.computeVertexNormals()
     return g
   }
-  const lit = { ...shared, ...stage.sun, pixels: u.pixels, hue: { value: hue } }
+  const loose = { value: 0 }
+  const lit = { ...shared, loose, ...stage.sun, pixels: u.pixels, hue: { value: hue } }
   const stationeryVertex =
     stationery +
     glowing +
     `
 attribute vec3 tint;attribute vec2 st;attribute float rim;
-uniform float near;
+uniform float near,loose;
 varying vec3 tone,facingN,eyeAt;varying vec2 along,spot;varying float k,edge,l_;
 #ifdef GRAIN
 uniform float pixels,grainSize,density,touch,aspect,force;uniform vec2 pointer;
@@ -836,13 +838,7 @@ attribute vec3 mote;varying float spark;
 #endif
 void main(){
   float turned;
-  vec3 from_=position;
-#ifdef GRAIN
-  // Clear of the dark card behind.
-  if(kind>1.5)from_.z+=.075;
-  else if(kind>.5)from_.z=.014+.4*(position.z+.03);
-#endif
-  vec3 p=fold(from_,turned),n=normal;
+  vec3 p=fold(position,turned),n=normal;
   if(kind>1.5&&kind<2.5){
     float a=3.14159*ease(1.85,2.7,clock);
     n=vec3(n.x,n.y*cos(a)+n.z*sin(a),n.z*cos(a)-n.y*sin(a));
@@ -871,6 +867,9 @@ void main(){
   l_=.3+.12*abs(p.x)+.1*max(0.,-p.y-.4);
   vec4 e=modelViewMatrix*vec4(p,1.);
   eyeAt=e.xyz;facingN=normalMatrix*n;
+#ifndef GRAIN
+  e.z-=.012*loose;
+#endif
   gl_Position=projectionMatrix*e;
 #ifdef GRAIN
   vec2 delta=(gl_Position.xy/gl_Position.w-pointer)*vec2(aspect,1.);
@@ -888,7 +887,7 @@ void main(){
     daylight +
     glowDot +
     `
-uniform float clock,part,near;
+uniform float clock,part,near,loose;
 varying vec3 tone,facingN,eyeAt;varying vec2 along,spot;varying float k,edge,l_;
 #ifdef GRAIN
 varying float spark;
@@ -905,6 +904,15 @@ void main(){
 #endif
   if(wax&&edge<.004)discard;
   float t=clock-part;
+  if(loose>.5){
+    // The shade behind the grains, close enough in tone that they never flicker.
+    if(hash(floor(spot*40.))<smoothstep(l_,l_+.6,t)||(wax&&hash(floor(spot*60.))<smoothstep(1.7,2.5,clock)))discard;
+    vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
+    float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
+    float fold_=wax?0.:.5*(edge-1.);
+    gl_FragColor=vec4(tone*(wax?.2+.6*key:.3+.42*key+.2*fold_)*(1.-.72*near),1.);
+    return;
+  }
   if(t>.1&&mist(spot*5.)*.62+mist(spot*13.)*.38<(t-l_)*1.5)discard;
   if(wax&&grainAt(gl_FragCoord.xy)<(clock-2.2)*2.4)discard;
   vec3 c=tone;
@@ -923,7 +931,7 @@ void main(){
     life +
     glowing +
     `
-attribute vec3 bud,budN,tint;attribute vec2 info,st;
+attribute vec3 bud,budN,tint;attribute vec2 info,st;uniform float loose;
 varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;
 uniform vec3 hue;
 #ifdef GRAIN
@@ -972,6 +980,9 @@ void main(){
 #endif
   vec4 e=modelViewMatrix*vec4(swing(p),1.);
   eyeAt=e.xyz;facingN=normalMatrix*n;
+#ifndef GRAIN
+  e.z-=.03*loose;
+#endif
   gl_Position=projectionMatrix*e;
 #ifdef GRAIN
   vec2 delta=(gl_Position.xy/gl_Position.w-pointer)*vec2(aspect,1.);
@@ -986,7 +997,7 @@ void main(){
     daylight +
     glowDot +
     `
-varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;uniform float silk;
+varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;uniform float silk,loose;
 #ifdef GRAIN
 varying float spark;
 #endif
@@ -995,10 +1006,15 @@ void main(){
   vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
   float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
   float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
-  gl_FragColor=vec4(tone*(.6+.62*key+.3*rim)+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),glowDot(spark));
+  gl_FragColor=vec4(tone*(.5+.8*key+.3*rim)+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),glowDot(spark));
   return;
 #endif
   if(show<.996&&grainAt(gl_FragCoord.xy)>=show)discard;
+  if(loose>.5){
+    vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
+    gl_FragColor=vec4(tone*(.2+.34*max(0.,dot(N,normalize(vec3(-.5,.74,.6))))),1.);
+    return;
+  }
   gl_FragColor=vec4(daylit(tone,facingN,eyeAt,along,silk),1.);
 }`
   // Scraps of the letter fly as petals until the flower takes shape.
@@ -1091,7 +1107,7 @@ void main(){
     })
     return (surfaces = { stationery: paperwork(), parts })
   }
-  const made: { grain?: T.Object3D[]; solid?: T.Object3D[] } = {}
+  const made: { grain?: T.Object3D[]; solid?: T.Object3D[]; scraps?: T.Object3D } = {}
   const build = (grain: boolean) => {
     const { stationery: sheet, parts } = model()
     const make = (g: T.BufferGeometry, count: number, vertexShader: string, fragmentShader: string, extra = {}) => {
@@ -1103,12 +1119,11 @@ void main(){
         for (let i = 0; i < from.length; i++) from[i] = chance(i * 1.31 + 0.7)
         loose.setAttribute('from', new T.BufferAttribute(from, 4))
       }
-      return new T.Points(loose, new T.ShaderMaterial({ defines: { GRAIN: 1 }, transparent: true, vertexShader, fragmentShader, uniforms }))
+      return new T.Points(loose, new T.ShaderMaterial({ defines: { GRAIN: 1 }, transparent: true, depthWrite: false, vertexShader, fragmentShader, uniforms }))
     }
     const list: T.Object3D[] = [
       make(sheet, small() ? 190000 : 420000, stationeryVertex, stationeryFragment),
       ...parts.map((p) => make(p.g, p.count, flowerVertex, flowerFragment, { silk: { value: p.silk } })),
-      ...(grain ? [] : [scraps()]),
     ]
     for (const o of list) o.frustumCulled = false
     group.add(...list)
@@ -1116,13 +1131,18 @@ void main(){
   }
   function dressed() {
     const look = stage.look
+    loose.value = +(look === 'particles')
     if (look === 'particles') made.grain ??= build(true)
-    if (look === 'solid') made.solid ??= build(false)
+    if (look !== 'ascii') made.solid ??= build(false)
+    if (look === 'solid' && !made.scraps) {
+      made.scraps = scraps()
+      made.scraps.frustumCulled = false
+      group.add(made.scraps)
+    }
+    if (made.scraps) made.scraps.visible = look === 'solid'
     for (const o of made.grain ?? []) o.visible = look === 'particles'
-    for (const o of made.solid ?? []) o.visible = look === 'solid'
-    for (const o of [envelopeType, flowerBody, flowerType]) o.visible = look === 'ascii'
-    // Dark card keeps what is inside from showing between the grains.
-    envelopeCard.visible = look !== 'solid'
+    for (const o of made.solid ?? []) o.visible = look !== 'ascii'
+    for (const o of [envelopeCard, envelopeType, flowerBody, flowerType]) o.visible = look === 'ascii'
     // A painted place has its own weather.
     petals.visible = !stage.composite.placed.value
     letter.material.uniforms.look.value = ['particles', 'ascii', 'solid'].indexOf(look)

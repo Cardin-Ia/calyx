@@ -106,3 +106,13 @@ test('an address without a message opens its own kind', () => {
 test('every seal has one place in the row', () => {
   assert.deepEqual(Object.values(wax.sealGroups).flat().sort(), wax.seals.map((s) => s.id).sort())
 })
+test('kraft paper travels with a bouquet, and only with one', () => {
+  for (const keepsake of [
+    { kind: 'wrapped', flower: 'rose', text: 'hi', paper: 'kraft' },
+    { kind: 'letter', flower: 'tulip', text: 'hi', wrap: true, paper: 'kraft' },
+    { kind: 'letter', flower: 'mixed', text: 'hi', paper: 'kraft' },
+  ])
+    assert.deepEqual(roundTrip({ ...plain, keepsake }).read.keepsake, keepsake)
+  assert.equal(keep.validKeepsake({ kind: 'letter', flower: 'rose', text: '', paper: 'kraft' }).paper, undefined)
+  assert.equal(keep.validKeepsake({ kind: 'wrapped', flower: 'rose', text: '', paper: 'gold' }).paper, undefined)
+})

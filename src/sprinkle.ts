@@ -65,7 +65,8 @@ export const glowing = `
 void glowPoint(vec3 mote,float pixels,float grainSize,float time,float z,out float spark,out float size){
   spark=step(mote.x,0.);
   float shine=pow(max(0.,sin(time*2.+mote.z*135.)),6.);
-  size=max(1.,grainSize*pixels*abs(mote.x)*20./z*(1.+spark*(3.+shine*7.)));
+  // Soft and never tiny: hard specks a pixel wide flicker whenever they move.
+  size=max(3.4,1.5*grainSize*pixels*abs(mote.x)*20./z)*(1.+spark*(1.6+shine*4.));
   spark*=.32+shine;
 }
 `
@@ -73,8 +74,8 @@ export const glowDot = `
 float glowDot(float spark){
   vec2 q=abs(gl_PointCoord*2.-1.);float r=length(q);
   if(r>1.)discard;
-  float a=spark>.01?exp(-r*5.)+pow(1.-min(q.x,q.y),19.)*(1.-r):1.-smoothstep(.66,1.,r);
-  if(a<.065)discard;
+  float a=spark>.01?exp(-r*5.)+pow(1.-min(q.x,q.y),19.)*(1.-r):exp(-r*r*2.4)*(1.-smoothstep(.75,1.,r));
+  if(a<.01)discard;
   return a;
 }
 `

@@ -130,6 +130,8 @@ export function setupWriter(host: Host) {
   // One stem, or a wrapped bouquet of the same flower.
   const form = el('letter-form')
   for (const b of form.querySelectorAll('button')) b.onclick = () => void shape(b.dataset.form === 'wrapped')
+  const paper = el('paper-form')
+  for (const b of paper.querySelectorAll('button')) b.onclick = () => void rewrap(b.dataset.paper === 'kraft')
   function address() {
     host.address(now && !received ? previewOf({ keepsake: now, specimen: 0 }).path : '')
   }
@@ -151,6 +153,9 @@ export function setupWriter(host: Host) {
     })
     form.hidden = wax.hidden || now?.flower === mixed
     form.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.form === 'wrapped') === !!now?.wrap)))
+    paper.hidden = !now || (now.kind === 'letter' && !now.wrap && now.flower !== mixed)
+    paper.style.setProperty('--match', '#' + (findBloom(now?.flower ?? '')?.hue ?? 0x9a7cf0).toString(16).padStart(6, '0'))
+    paper.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.paper === 'kraft') === (now?.paper === 'kraft'))))
     if (now) el('latin').textContent = flowerName(now.flower)
   }
   async function build(k: Keepsake) {
@@ -163,7 +168,7 @@ export function setupWriter(host: Host) {
     // Another flower or scene may have been chosen while the type loaded.
     if (mineNow !== job || now?.kind !== k.kind) return false
     stage.replace(emptyGeometry())
-    act = make(now.flower, now.text, stage, now.seal, now.wrap) as Tag
+    act = make(now.flower, now.text, stage, now.seal, now.wrap, now.paper) as Tag
     stage.cloud.add(act.group)
     host.resize()
     return true
@@ -226,6 +231,13 @@ export function setupWriter(host: Host) {
     const again = wrapped === !!now.wrap
     if (wrapped) now.wrap = true
     else delete now.wrap
+    await regrow(again)
+  }
+  async function rewrap(kraft: boolean) {
+    if (!now) return
+    const again = kraft === (now.paper === 'kraft')
+    if (kraft) now.paper = 'kraft'
+    else delete now.paper
     await regrow(again)
   }
   async function regrow(again: boolean) {

@@ -44,6 +44,7 @@ export function giftLink(gift: Gift, base: string) {
     params.set('words', gift.keepsake.text)
     if (gift.keepsake.seal) params.set('seal', gift.keepsake.seal)
     if (gift.keepsake.wrap) params.set('wrap', '1')
+    if (gift.keepsake.paper) params.set('paper', gift.keepsake.paper)
   }
   if (gift.shape) params.set('shape', gift.shape.join(','))
   if (gift.prompt) params.set('design', gift.prompt)
@@ -60,7 +61,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
   const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
   const kind = specimen === keepsakeIds.wrapped ? 'wrapped' : specimen === keepsakeIds.letter ? 'letter' : undefined
-  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1' })
+  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1', paper: p.get('paper') })
   if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers && !keepsake)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {

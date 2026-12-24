@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { blooms, findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
-import { wrapLines, type Act } from './keepsake'
+import { wrapLines, type Act, type Paper } from './keepsake'
 import { ribbon, typeface } from './words'
 import type { Stage } from './light'
 import { daylight } from './solid'
@@ -231,6 +231,18 @@ function wrapping(p: ReturnType<typeof palette>) {
     sheet({ middle: front, span: 1.02, low: 1.3, high: 1.42, peak: 0.6, flare: 2.15, folds: 9, seed: 0.4, tone: [mix(p.paper, p.pale, 0.2), mix(p.deep, p.paper, 0.42)], clear: 0.8, layer: 3 }),
   ]
 }
+// Brown paper keeps its folds and shade but not the color of the flowers.
+const kraft = (patch: Patch): Patch => ({
+  ...patch,
+  tone(u, t) {
+    const c = patch.tone(u, t)
+    return v(0.84, 0.67, 0.5).multiplyScalar(0.44 + 0.56 * Math.max(c.x, c.y, c.z))
+  },
+})
+const papers = (p: ReturnType<typeof palette>, paper?: Paper) => {
+  const all = [...wrapping(p), skirt(p)]
+  return paper === 'kraft' ? all.map(kraft) : all
+}
 // The paper gathers under the ribbon and fans out in uneven points.
 function skirt(p: ReturnType<typeof palette>): Patch {
   return {
@@ -270,7 +282,7 @@ function knot(p: ReturnType<typeof palette>): Patch[] {
 }
 
 const common = /* glsl */ `
-uniform float clock,time,breeze,firm;
+uniform float clock,time,breeze,firm,loose;
 varying vec3 tone,facingN,eyeAt;
 varying vec2 along;attribute vec2 st;
 varying float glint;
@@ -294,6 +306,10 @@ float sweep(vec3 p){
 void finish(vec3 p,vec3 n,vec3 color){
   vec4 e=modelViewMatrix*vec4(p,1.);
   eyeAt=e.xyz;facingN=normalMatrix*n;tone=color;glint=sweep(p);along=st;
+#ifndef GRAIN
+  // Seen as light, a surface is only the shade behind its grains.
+  e.z-=.03*loose;
+#endif
   gl_Position=projectionMatrix*e;
 #ifdef GRAIN
   if(mote.z>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
@@ -311,7 +327,7 @@ const surface = lightGLSL + daylight + glowDot + `
 varying vec3 tone,facingN,eyeAt;
 varying vec2 along;
 varying float glint;
-uniform float clear,firm,silk;
+uniform float clear,firm,silk,loose;
 #ifdef GRAIN
 varying float spark;
 #endif
@@ -319,10 +335,16 @@ void main(){
 #ifdef GRAIN
   vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
   float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
-  vec3 g=tone*(.62+.62*key)+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
+  float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
+  vec3 g=tone*(.5+.8*key+.3*rim)+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
   gl_FragColor=vec4(g,glowDot(spark));
   return;
 #endif
+  if(loose>.5){
+    vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
+    gl_FragColor=vec4(tone*(.2+.34*max(0.,dot(N,normalize(vec3(-.5,.74,.6))))),clear);
+    return;
+  }
   vec3 c=firm>.5?daylit(tone,facingN,eyeAt,along,silk):shade(tone,facingN,eyeAt);
   c+=glint*(.34*tone+.14);
   gl_FragColor=vec4(c,clear);
@@ -480,14 +502,15 @@ export function paintTag(canvas: HTMLCanvasElement, text: string, p: ReturnType<
 }
 
 export const finale = 6.4
-export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string): Act & { hit(x: number, y: number): boolean } {
+export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string, _wrap?: boolean, paper?: Paper): Act & { hit(x: number, y: number): boolean } {
   const bloom = findBloom(choice)
   const hue = bloom?.hue ?? 0x9a7cf0
   const p = palette(hue)
   const group = new T.Group()
   const clock = { value: 0 }
   const u = stage.uniforms
-  const shared = { clock, time: u.time, breeze: u.breeze, firm: stage.composite.firm, ...stage.sun }
+  const loose = { value: 0 }
+  const shared = { loose, clock, time: u.time, breeze: u.breeze, firm: stage.composite.firm, ...stage.sun }
   const light = { ...shared, pixels: u.pixels, grainSize: u.grainSize, density: u.density, touch: u.touch, aspect: u.aspect, force: u.force, pointer: u.pointer }
   const material = (vertexShader: string, extra: Record<string, T.IUniform> = {}, fragmentShader = surface) =>
     new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms: { ...shared, clear: { value: 1 }, silk: { value: 0.12 }, ...extra } })
@@ -510,19 +533,16 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
         g = many
       }
       const m = s.mesh.material as T.ShaderMaterial
-      s.points = new T.Points(g, new T.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, transparent: true, defines: { GRAIN: 1 }, uniforms: { ...m.uniforms, ...light } }))
+      s.points = new T.Points(g, new T.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, transparent: true, depthWrite: false, defines: { GRAIN: 1 }, uniforms: { ...m.uniforms, ...light } }))
       s.points.frustumCulled = false
-      s.points.renderOrder = s.mesh.renderOrder
+      s.points.renderOrder = s.mesh.renderOrder + 0.05
       group.add(s.points)
     }
   }
   group.userData.animate = () => {
-    const loose = stage.look === 'particles'
-    if (loose) scatter()
-    for (const s of surfaces) {
-      s.mesh.visible = !loose
-      if (s.points) s.points.visible = loose
-    }
+    loose.value = +(stage.look === 'particles')
+    if (loose.value) scatter()
+    for (const s of surfaces) if (s.points) s.points.visible = !!loose.value
     return () => {}
   }
 
@@ -587,7 +607,7 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   group.add(keep(stalks, 90000))
 
   // Paper. Vertices keep their place along the sheet for the unrolling.
-  const wraps = [...wrapping(p), skirt(p)]
+  const wraps = papers(p, paper)
   wraps.forEach((patch, i) => {
     const g = solid([patch], 1, small() ? 1.6 : 2.6)
     const t = g.getAttribute('turn'),
@@ -736,7 +756,7 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   }
 }
 // A wrapped bouquet for the letter, as surfaces that type can be set along.
-export function posy(choice: string) {
+export function posy(choice: string, paper?: Paper) {
   const hue = findBloom(choice)?.hue ?? 0x9a7cf0
   const p = palette(hue)
   const heads = arrange(choice)
@@ -744,6 +764,6 @@ export function posy(choice: string) {
     const color = mix(rgb(h.bloom.stem), p.strong, 0.1).multiplyScalar(0.8 + 0.25 * chance(i))
     return tube(h.stem, 0.04, () => color)
   })
-  return { hue, heads, green: [...green, ...wrapping(p), skirt(p), ...knot(p)] }
+  return { hue, heads, green: [...green, ...papers(p, paper), ...knot(p)] }
 }
 export const wrappedChoices = [...blooms.map((b) => b.id), mixed]
