@@ -71,7 +71,8 @@
   scrollbar-width: none;
 }
 :is(#browser-colors, #occasions, .mixer-start) button,
-#mix-flowers {
+#mix-flowers,
+#tint-flowers {
   flex: none;
   gap: 7px;
   min-height: 32px;
@@ -84,7 +85,8 @@
   color: #ded5e1;
 }
 :is(#browser-colors, #occasions, .mixer-start) button:hover,
-#mix-flowers:hover {
+#mix-flowers:hover,
+#tint-flowers:hover {
   border-color: #ffacc696;
 }
 :is(#browser-colors, #occasions) button[aria-pressed='true'],
@@ -204,7 +206,8 @@
   margin: 0;
   padding: 0 22px;
 }
-#mix-flowers {
+#mix-flowers,
+#tint-flowers {
   background: #15121ab3;
 }
 #mix-flowers svg {
@@ -508,4 +511,231 @@
   .writer-actions svg {
     display: none;
   }
+}
+
+/* A wheel of pastel colors for each flower. */
+#tint-flowers {
+  background: #15121ab3;
+}
+.tint-dot {
+  width: 14px;
+  height: 14px;
+  border: 1px solid #ffffff80;
+  border-radius: 50%;
+  background: var(--own, conic-gradient(#f9b8c4, #f3c79c, #cfdc9d, #a2e2c4, #a5d8f8, #c9c6ff, #f2b9e6, #f9b8c4));
+}
+.tint[aria-expanded='true'] {
+  color: var(--pink);
+  border-color: #ffc4d499;
+}
+#wheel {
+  position: absolute;
+  z-index: 7;
+  right: calc(var(--pad) + 66px);
+  top: calc(50% - 60px);
+  transform: translateY(-50%);
+  width: 256px;
+  padding: 16px 18px 18px;
+  border: var(--line);
+  border-radius: 22px;
+  background: #15121af2;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 60px #0007;
+}
+#wheel[hidden],
+#wheel-who[hidden],
+#wheel-knob[hidden] {
+  display: none;
+}
+#wheel .panelHead {
+  font-size: 24px;
+  line-height: 1.05;
+}
+#wheel-who {
+  display: flex;
+  gap: 4px;
+  margin: 10px -18px 0;
+  padding: 0 18px 2px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+}
+#wheel-who button {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 46px;
+  min-height: 0;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+#wheel-who button::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--own, transparent);
+}
+#wheel-who button[aria-pressed='true'] {
+  border-color: #ffacc696;
+  background: #ffacc61c;
+}
+#wheel-who img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.wheel-ring {
+  position: relative;
+  width: 200px;
+  margin: 14px auto;
+}
+#wheel-disk {
+  display: block;
+  width: 100%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffffff40, 0 0 34px #ffc4d426;
+  cursor: crosshair;
+  touch-action: none;
+}
+#wheel-disk:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 4px;
+}
+#wheel-knob {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 2px 9px #0009;
+  pointer-events: none;
+}
+#wheel-reset {
+  height: 38px;
+  margin: 0;
+}
+#wheel-reset:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  /* A low sheet, so the flower stays in view. */
+  main:has(#wheel:not([hidden])) footer {
+    visibility: hidden;
+  }
+  #wheel {
+    inset: auto 8px calc(8px + env(safe-area-inset-bottom));
+    transform: none;
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 6px 16px;
+    width: auto;
+    padding: 14px 16px;
+  }
+  #wheel > * {
+    grid-column: 2;
+  }
+  #wheel-who {
+    margin: 0;
+    padding: 0;
+  }
+  #wheel-reset {
+    grid-row: 3;
+  }
+  #wheel .wheel-ring {
+    grid-area: 1 / 1 / 4 / 2;
+    width: 150px;
+    margin: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #wheel {
+    top: 50%;
+    padding: 12px 16px;
+    max-height: calc(100dvh - 12px);
+    overflow-y: auto;
+  }
+  .wheel-ring {
+    width: 150px;
+    margin: 9px auto;
+  }
+}
+
+/* Flowers from the visitor's own gallery. */
+#writer-flowers #from-gallery {
+  position: sticky;
+  z-index: 1;
+  left: -4px;
+  justify-content: center;
+  gap: 5px;
+  color: var(--pink);
+  background: #1d1823;
+  border-color: #ffffff1f;
+}
+#from-gallery svg {
+  width: 20px;
+  height: 20px;
+}
+#writer-flowers .mine img {
+  border-radius: 10px;
+  object-fit: cover;
+}
+#writer-flowers .mine span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#wheel-who img[src^='data:'],
+#mixer-list img[src^='data:'] {
+  border-radius: 9px;
+}
+#saved {
+  width: min(94vw, 560px);
+}
+#saved p {
+  margin: 6px 0 14px;
+  color: #cfc8d2;
+}
+#saved-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+#saved-list button {
+  display: block;
+  min-width: 0;
+  padding: 0 0 9px;
+  overflow: hidden;
+  text-align: center;
+  background: #0f0c14;
+  border: var(--line);
+  border-radius: 16px;
+}
+#saved-list button:hover {
+  border-color: #ffc4d48c;
+}
+#saved-list img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+#saved-list strong {
+  display: block;
+  padding: 7px 8px 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The wheel stands where the writing panel is and gives the place back. */
+main:has(#wheel:not([hidden])) #writer {
+  visibility: hidden;
 }

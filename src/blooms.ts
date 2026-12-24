@@ -15,6 +15,8 @@ export type Patch = {
   // Where it stands in the opening sequence, 0 first.
   order: number
 }
+// A ready-made surface, one unit tall and standing at the origin.
+export type Skin = { position: Float32Array; normal: Float32Array; tint: Float32Array; index: Uint32Array }
 export type Leaf = 'rose' | 'oval' | 'strap' | 'fine' | 'none'
 export type Bloom = {
   id: string
@@ -30,6 +32,8 @@ export type Bloom = {
   // How far the face turns to the viewer, 0 looks straight up.
   tilt: number
   head(): Patch[]
+  // Flowers from the visitor's gallery have a surface instead of petals.
+  skin?(most: number): Skin
 }
 
 const c = (hex: number) => rgb(hex)
@@ -824,7 +828,9 @@ export const blooms: Bloom[] = [
   { id: 'calla', name: 'Calla Lily', hue: 0xe8d9a8, stem: 0x6a9a4c, leaf: 'strap', size: 1.6, heads: 24, scale: 1.04, tilt: 0.3, head: calla },
 ]
 export const mixed = 'mixed'
-export const findBloom = (id: string) => blooms.find((b) => b.id === id)
+// Saved flowers that have been brought in, by key.
+export const guests = new Map<string, Bloom>()
+export const findBloom = (id: string) => blooms.find((b) => b.id === id) ?? guests.get(id)
 
 // Greenery for the single stem that rises out of the letter.
 export function leaves(kind: Leaf, stem: (t: number) => V, color: number): Patch[] {

@@ -1,5 +1,7 @@
 import type * as T from 'three'
 import { blooms, findBloom, mixed } from './blooms.ts'
+import { type Dyes, steep, validDyes } from './dye.ts'
+import { ownKey, type Owns, validOwns } from './own.ts'
 import { findSeal } from './seals.ts'
 
 // Two animated keepsakes: a bouquet that ties itself together and carries a
@@ -13,13 +15,14 @@ export type Paper = 'kraft'
 export type Mix = Record<string, number>
 // A letter may ask to stay closed until a moment, in minutes since 1970. The
 // words are inside the link, so this is a surprise and not a lock.
-export type Keepsake = { kind: Kind; flower: string; text: string; seal?: string; wrap?: true; paper?: Paper; mix?: Mix; opens?: number }
+export type Keepsake = { kind: Kind; flower: string; text: string; seal?: string; wrap?: true; paper?: Paper; mix?: Mix; opens?: number; dyes?: Dyes; own?: Owns }
 export const mostFlowers = 30
 export function validMix(raw: unknown): Mix | undefined {
   const pairs: [string, unknown][] = typeof raw === 'string' ? raw.slice(0, 600).split(',').map((s) => s.split('.') as [string, string]) : raw && typeof raw === 'object' ? Object.entries(raw) : []
   const mix: Mix = {}
   let left = mostFlowers
-  for (const b of blooms) {
+  const mine = pairs.map(([id]) => id).filter((id) => ownKey.test(id))
+  for (const b of [...mine.map((id) => ({ id })), ...blooms]) {
     const n = Math.min(left, Math.floor(Number(pairs.find(([id]) => id === b.id)?.[1])))
     if (!(n > 0)) continue
     mix[b.id] = n
@@ -29,9 +32,10 @@ export function validMix(raw: unknown): Mix | undefined {
 }
 export const mixText = (mix: Mix) => Object.entries(mix).map(([id, n]) => id + '.' + n).join(',')
 // The color a keepsake is steeped in. A chosen mix follows its main flower.
-export function hueOf(flower: string, mix?: Mix) {
+export function hueOf(flower: string, mix?: Mix, dyes?: Dyes) {
   const main = flower === mixed && mix ? Object.entries(mix).reduce((a, b) => (b[1] > a[1] ? b : a))[0] : flower
-  return findBloom(main)?.hue ?? 0x9a7cf0
+  const dye = dyes?.[main] ?? (flower === mixed ? dyes?.[mixed] : undefined)
+  return dye ? steep(dye) : (findBloom(main)?.hue ?? 0x9a7cf0)
 }
 export const wrappedId = 14,
   letterId = 15
@@ -48,10 +52,15 @@ export const starters: Record<Kind, Keepsake> = {
 // Links and saved scenes are data from outside, so everything is checked.
 export function validKeepsake(raw: unknown): Keepsake | undefined {
   if (!raw || typeof raw !== 'object') return
-  const { kind, flower, text, seal, wrap, paper, mix, opens } = raw as Record<string, unknown>
+  const { kind, flower, text, seal, wrap, paper, mix, opens, dyes, own } = raw as Record<string, unknown>
   if (kind !== 'wrapped' && kind !== 'letter') return
-  const known = blooms.some((b) => b.id === flower) || flower === mixed
+  const owns = validOwns(own)
+  const known = blooms.some((b) => b.id === flower) || flower === mixed || !!owns?.[flower as string]
   const chosen = flower === mixed ? validMix(mix) : undefined
+  // A saved flower that came without its description is left out of a mix.
+  if (chosen) for (const id of Object.keys(chosen)) if (ownKey.test(id) && !owns?.[id]) delete chosen[id]
+  const used = Object.entries(owns ?? {}).filter(([id]) => id === flower || chosen?.[id])
+  const colors = validDyes(dyes)
   const minute = Number(opens)
   const tied = kind === 'wrapped' || flower === mixed || (wrap === true && known)
   return {
@@ -61,7 +70,9 @@ export function validKeepsake(raw: unknown): Keepsake | undefined {
     ...(kind === 'letter' && seal !== 'heart' && findSeal(seal) ? { seal: seal as string } : {}),
     ...(kind === 'letter' && wrap === true && known && flower !== mixed ? { wrap: true as const } : {}),
     ...(tied && paper === 'kraft' ? { paper: 'kraft' as const } : {}),
-    ...(chosen ? { mix: chosen } : {}),
+    ...(chosen && Object.keys(chosen).length ? { mix: chosen } : {}),
+    ...(used.length ? { own: Object.fromEntries(used) } : {}),
+    ...(colors ? { dyes: colors } : {}),
     // Until the year 2100.
     ...(kind === 'letter' && Number.isInteger(minute) && minute > 0 && minute < 68374080 ? { opens: minute } : {}),
   }

@@ -2,12 +2,16 @@ import { type Layer, arrangementId, encodeLayers, decodeLayers } from './arrange
 import { validateShape } from './design.ts'
 import { type Keepsake, keepsakeIds, mixText, validKeepsake } from './keepsake.ts'
 import { validPlace } from './backdrops.ts'
+import { type Dyes, dyeText, validDyes } from './dye.ts'
+import { ownsText, parseOwns } from './own.ts'
 import { previewOf } from './share.ts'
 export type Note = { prefix?: string; to: string; message: string; from: string }
 export type Gift = {
   note: Note
   layers?: Layer[]
   keepsake?: Keepsake
+  // Colors chosen for a garden flower.
+  dyes?: Dyes
   shape?: number[]
   prompt?: string
   specimen: number
@@ -37,6 +41,8 @@ export function giftLink(gift: Gift, base: string) {
   if (gift.backdrop) params.set('place', gift.backdrop)
   if (gift.shade) params.set('shade', gift.shade)
   if (gift.note.prefix !== undefined) params.set('prefix', gift.note.prefix)
+  const dyes = gift.keepsake ? gift.keepsake.dyes : gift.dyes
+  if (dyes) params.set('dye', dyeText(dyes))
   if (gift.layers) params.set('bouquet', encodeLayers(gift.layers))
   if (gift.keepsake) {
     params.set('flower', String(keepsakeIds[gift.keepsake.kind]))
@@ -46,6 +52,7 @@ export function giftLink(gift: Gift, base: string) {
     if (gift.keepsake.wrap) params.set('wrap', '1')
     if (gift.keepsake.paper) params.set('paper', gift.keepsake.paper)
     if (gift.keepsake.mix) params.set('mix', mixText(gift.keepsake.mix))
+    if (gift.keepsake.own) params.set('own', ownsText(gift.keepsake.own))
     if (gift.keepsake.opens) params.set('opens', String(gift.keepsake.opens))
   }
   if (gift.shape) params.set('shape', gift.shape.join(','))
@@ -73,7 +80,7 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   const prompt = specimen === designedId ? p.get('design')?.trim().slice(0, 200) : undefined
   const layers = specimen === arrangementId ? decodeLayers(p.get('bouquet') ?? '') : undefined
   const kind = specimen === keepsakeIds.wrapped ? 'wrapped' : specimen === keepsakeIds.letter ? 'letter' : undefined
-  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1', paper: p.get('paper'), mix: p.get('mix'), opens: p.get('opens') })
+  const keepsake = kind && validKeepsake({ kind, flower: p.get('bloom'), text: p.get('words') ?? '', seal: p.get('seal'), wrap: p.get('wrap') === '1', paper: p.get('paper'), mix: p.get('mix'), opens: p.get('opens'), dyes: p.get('dye'), own: parseOwns(p.get('own')) })
   if (!p.get('flower') || (!ids.includes(specimen) && !prompt && !layers && !keepsake)) return
   const read = (key: string, n: number) => (p.get(key) ?? '').trim().slice(0, n)
   const number = (key: string, min: number, max: number, fallback: number) => {
@@ -84,7 +91,9 @@ export function parseGift(hash: string, ids: number[], designedId: number): Gift
   for (const key of ['hue', 'glow', 'speed', 'glyph', 'letters', 'density', 'grain', 'drift', 'force']) {
     if (p.has(key)) settings[key] = p.get(key)!.slice(0, 48)
   }
+  const dyes = keepsake || layers || prompt ? undefined : validDyes(p.get('dye'))
   return {
+    ...(dyes ? { dyes } : {}),
     ...(layers ? { layers } : {}),
     ...(keepsake ? { keepsake } : {}),
     specimen,

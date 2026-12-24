@@ -56,7 +56,7 @@ export const previews: Preview[] = [
 ]
 export function previewOf(gift: { keepsake?: Keepsake; layers?: unknown; specimen: number }): Preview {
   const k = gift.keepsake
-  if (k) return k.kind === 'letter' ? letter(findSeal(k.seal)?.id ?? 'heart') : wrapped(k.flower)
+  if (k) return k.kind === 'letter' ? letter(findSeal(k.seal)?.id ?? 'heart') : wrapped(blooms.some((b) => b.id === k.flower) ? k.flower : mixed)
   if (gift.layers) return arranged
   return flowers[gift.specimen] ? flower(gift.specimen) : made
 }

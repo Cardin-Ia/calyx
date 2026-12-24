@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { bloomOf, colorOf, dyed, keptIn } from './dye'
 import { generate, grow } from './garden'
 import { Cloud, v } from './particles'
 import type { Stage } from './light'
@@ -66,9 +67,12 @@ function sample(source: T.BufferGeometry, l: Layer, count: number) {
   const axis = v(1, 1, 1).normalize(),
     color = v()
   const angle = ((l.hue ?? 0) * Math.PI) / 180
+  const bath = l.dye ? colorOf(l.dye) : undefined,
+    keep = keptIn(bloomOf[l.style])
   for (let i = 0; i < size; i++) {
     const j = Math.floor((i * attr.count) / size)
     for (let k = 0; k < 8; k++) data[i * 8 + k] = raw[j * 8 + k]
+    if (bath) dyed(color.fromArray(data, i * 8 + 3), bath, keep).toArray(data, i * 8 + 3)
     if (angle)
       color
         .fromArray(data, i * 8 + 3)
@@ -89,9 +93,11 @@ function sample(source: T.BufferGeometry, l: Layer, count: number) {
       // A bouquet holds many flowers, so each one is a little coarser.
       const solid: T.BufferGeometry = cast(detail * 0.6)
       const tint = solid.getAttribute('tint') as T.BufferAttribute
-      if (angle)
+      if (angle || bath)
         for (let i = 0; i < tint.count; i++) {
-          color.fromBufferAttribute(tint, i).applyAxisAngle(axis, angle).clampScalar(0, 1)
+          color.fromBufferAttribute(tint, i)
+          if (bath) color.copy(dyed(color, bath, keep))
+          color.applyAxisAngle(axis, angle).clampScalar(0, 1)
           tint.setXYZ(i, color.x, color.y, color.z)
         }
       return solid

@@ -30,6 +30,8 @@ import { loadType } from './words'
 import { looks, lookOf, type Look } from './light'
 import './extras.css'
 import { facts } from './facts'
+import { bloomOf, validDyes, type Dyes } from './dye'
+import { setupWheel } from './wheel'
 import { setupBrowser } from './browser'
 import { setupTilt } from './tilt'
 import { drawCode } from './qr'
@@ -169,6 +171,8 @@ let promptText: string | undefined
 let clean = false
 const canvas = el('garden') as HTMLCanvasElement
 const media = matchMedia('(prefers-reduced-motion: reduce)')
+// Photos and 3D models have no place in the collection.
+const importedId = 99
 const buttons = order.map((i) => {
   const [title] = exhibits[i]
   const b = document.createElement('button')
@@ -357,6 +361,7 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   el('fact').textContent = model ? '' : (facts[id] ?? '')
   el('fact').hidden = !el('fact').textContent
   stage.replace(model ?? grow(id))
+  dyeing(model ? '' : (bloomOf[id] ?? ''))
   if (prompt) magic(stage.cloud, stage, prompt, shape)
   input('depth').value = '100'
   cloud.scale.z = 1
@@ -382,6 +387,53 @@ function select(id: number, model?: BufferGeometry, prompt?: string, shape?: num
   resize()
   transition = paused || kept ? 1 : 0
 }
+// Colors chosen for the flowers of the garden are remembered on this device.
+// A link or a saved view brings its own and leaves these alone.
+let myDyes: Dyes = {}
+try {
+  myDyes = validDyes(JSON.parse(localStorage.getItem('calyx-dyes') ?? '{}')) ?? {}
+} catch {
+  /* Start with the original colors. */
+}
+let bathed = '',
+  bath: string | undefined
+function dyeing(id: string, color = myDyes[id]) {
+  bathed = id
+  bath = id ? color : undefined
+  stage.setDye(id, bath)
+  el('tint').hidden = !id
+  tintFace(bath)
+  // A keepsake reports its own flowers once it is open.
+  wheel?.refresh()
+}
+function tintFace(color?: string) {
+  for (const b of [el('tint'), el('tint-flowers')]) b.style.setProperty('--own', color ? '#' + color : '')
+}
+const wheel = setupWheel({
+  targets: () => {
+    const kept = writer?.targets() ?? []
+    if (kept.length || !bathed) return kept
+    return [{ id: bathed, name: exhibits[index][1], image: './' + index + '.webp' }]
+  },
+  color: (id) => (writer?.current() ? writer.current()!.dyes?.[id] : bath),
+  paint(id, color, done) {
+    if (writer?.current()) {
+      if (done) void writer.paint(id, color)
+      return
+    }
+    bath = color
+    stage.setDye(id, color)
+    tintFace(color)
+    if (!done) return
+    if (color) myDyes[id] = color
+    else delete myDyes[id]
+    try {
+      localStorage.setItem('calyx-dyes', JSON.stringify(myDyes))
+    } catch {
+      /* Private windows may refuse storage. */
+    }
+  },
+})
 function next(step: number) {
   const current = circle.indexOf(index)
   const from = current >= 0 ? current : circle.indexOf(order[0]) - (step > 0 ? step : 0)
@@ -590,6 +642,7 @@ writer = setupWriter({
   address,
   backdrop: (id) => setPlace(validPlace(id, undefined)),
   code: showCode,
+  changed: () => wheel.refresh(),
   paused: () => paused,
   play: () => pause(false),
   link: () =>
@@ -664,6 +717,7 @@ function view(): Omit<Gift, 'note'> {
   return {
     layers,
     keepsake: writer!.current(),
+    ...(bath ? { dyes: { [bathed]: bath } } : {}),
     shape: neuralShape,
     prompt: promptText,
     moonlight: stage.moonlight,
@@ -692,6 +746,7 @@ function scene(title: string, thumbnail: string): Scene {
     method: activeCutout?.method,
     depthMap: activeCutout?.depthMap,
     mask: activeCutout ? pack(activeCutout.mask) : undefined,
+    guests: writer!.guests(),
   }
 }
 el('keep').onclick = async () => {
@@ -821,6 +876,13 @@ function applyView(scene: Scene | Gift) {
   adjust()
   mode(lookOf(scene))
   setPlace(validPlace(scene.backdrop, scene.shade))
+  if (bathed) {
+    // The flower as it was sent or saved, also when that was its original color.
+    bath = validDyes(scene.dyes)?.[bathed]
+    stage.setDye(bathed, bath)
+    tintFace(bath)
+    wheel.refresh()
+  }
   yaw = scene.rotation[1]
   pitch = scene.rotation[0]
   cloud.rotation.set(pitch, yaw, 0)
@@ -916,7 +978,7 @@ async function showModel(made: Sculpture, test = () => true) {
     return false
   }
   tour(false)
-  select(buttons.length, model.points)
+  select(importedId, model.points)
   cloud.add(...model.body(stage))
   activeMade = { ...made, turn: model.turn }
   el('refine').hidden = el('depth-row').hidden = true
@@ -973,6 +1035,7 @@ async function reopen(scene: Scene) {
     const legacyGlow = !scene.photo && scene.specimen === 11
     const kept = validKeepsake(scene.keepsake)
     if (kept) {
+      writer!.bringGuests(scene.guests)
       if (!(await openKeepsake(kept.kind, kept, !!scene.note))) return
     } else if (scene.made) {
       if (!(await showModel(scene.made, () => library.open))) return
@@ -980,7 +1043,7 @@ async function reopen(scene: Scene) {
       if (!(await showAssembly(scene.layers, () => library.open))) return
     } else
       select(
-        scene.photo ? buttons.length : legacyGlow ? 10 : scene.specimen,
+        scene.photo ? importedId : legacyGlow ? 10 : scene.specimen,
         model,
         scene.prompt,
         scene.shape,
@@ -1140,7 +1203,7 @@ async function load(file: File) {
     const geometry = sculpt(cutout)
     dialog.close()
     tour(false)
-    select(buttons.length, geometry)
+    select(importedId, geometry)
     activePhoto = file
     activeCutout = cutout
     if (neural)
@@ -1967,7 +2030,7 @@ function fillNote(note?: Note) {
   input('sender').value = note?.from ?? ''
 }
 function hasPhoto() {
-  return !!activePhoto || !!activeMade || !!layers?.some((l) => l.kind === 'photo')
+  return !!activePhoto || !!activeMade || !!layers?.some((l) => l.kind === 'photo') || !!writer?.local()
 }
 function refreshCard() {
   noteStatus.textContent = ''
@@ -2246,6 +2309,8 @@ window.addEventListener('hashchange', () => {
 new ResizeObserver(() => {
   if (!gift.hidden) resize()
 }).observe(gift)
+// The first flower grew before its remembered color was read.
+if (index === 0) dyeing(bloomOf[0])
 void arrive(() => Promise.all([openLink(), openAddress()]))
 
 window.addEventListener('resize', resize)

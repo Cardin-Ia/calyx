@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { validateShape } from './design.ts'
+import { bloomOf } from './dye.ts'
 import { validatePart, clean, type PartSpec } from './part.ts'
 import type { Scene } from './gallery'
 
@@ -44,6 +45,7 @@ export type Layer = {
   pitch?: number
   yaw?: number
   hue?: number
+  dye?: string
   depth?: number
   photo?: Pick<Scene, 'photo' | 'made' | 'cut' | 'mask' | 'method' | 'depthMap'>
   text?: string
@@ -112,6 +114,8 @@ export function fromGallery(s: Scene): Layer[] {
   item.pitch = s.rotation[0]
   item.yaw = s.rotation[1]
   item.hue = Number(s.settings.hue) || 0
+  const dye = !s.prompt && !picture && s.dyes?.[bloomOf[item.style]]
+  if (dye) item.dye = dye
   item.depth = Number(s.settings.depth) / 100 || 1
   return [item]
 }
@@ -144,6 +148,7 @@ export function encodeLayers(items: Layer[]) {
     l.name,
     l.part,
     l.parent,
+    ...(l.dye ? [l.dye] : []),
   ])
   return btoa(String.fromCharCode(...deflateSync(strToU8(JSON.stringify(raw)))))
     .replaceAll('+', '-')
@@ -192,6 +197,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         name,
         part,
         parent,
+        dye,
       ] = row
       if (
         typeof kind !== 'string' ||
@@ -225,6 +231,7 @@ export function decodeLayers(encoded: string): Layer[] | undefined {
         l.yaw = number(yaw, -1e5, 1e5)
         l.hue = number(hue, -180, 180)
         l.depth = number(depth, 0.1, 2.2, 1)
+        if (style !== 12 && typeof dye === 'string' && /^[0-9a-f]{6}$/.test(dye)) l.dye = dye
       }
       if (typeof id === 'string' && /^[a-z][a-z0-9-]{0,27}$/.test(id)) l.id = id
       const label = clean(name, 32)

@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { blooms, findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
+import { blooms, findBloom, leaves, mixed, type Bloom, type Patch, type Skin } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
+import { tinted, type Dyes } from './dye'
 import { hueOf, wrapLines, type Act, type Mix, type Paper } from './keepsake'
 import { ribbon, typeface } from './words'
 import type { Stage } from './light'
@@ -112,8 +113,55 @@ export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
   return g
 }
 
+// A saved flower flies in as pieces too. Each face belongs to the nearest of a
+// few points spread over the flower.
+export function pieces(skin: Skin, many = 26) {
+  const { position: p, index } = skin
+  const total = p.length / 3
+  const seeds = Array.from({ length: many }, (_, i) => Math.floor(chance(i * 3.1 + 2) * total) * 3)
+  const place = new Map<number, number>()
+  const from: number[] = [],
+    group: number[] = []
+  const cells = new Uint32Array(index.length)
+  for (let i = 0; i < index.length; i += 3) {
+    const [x, y, z] = [0, 1, 2].map((k) => (p[index[i] * 3 + k] + p[index[i + 1] * 3 + k] + p[index[i + 2] * 3 + k]) / 3)
+    let near = 0,
+      least = Infinity
+    seeds.forEach((s, k) => {
+      const d = (p[s] - x) ** 2 + (p[s + 1] - y) ** 2 + (p[s + 2] - z) ** 2
+      if (d < least) [least, near] = [d, k]
+    })
+    for (let k = 0; k < 3; k++) {
+      const key = index[i + k] * many + near
+      let at = place.get(key)
+      if (at === undefined) {
+        place.set(key, (at = from.length))
+        from.push(index[i + k])
+        group.push(near)
+      }
+      cells[i + k] = at
+    }
+  }
+  const pick = (list: Float32Array) => new T.BufferAttribute(Float32Array.from({ length: from.length * 3 }, (_, i) => list[from[Math.floor(i / 3)] * 3 + (i % 3)]), 3)
+  const piece = new Float32Array(from.length * 4),
+    turn = new Float32Array(from.length)
+  group.forEach((k, i) => {
+    piece.set([p[seeds[k]], p[seeds[k] + 1], p[seeds[k] + 2], chance(k * 1.37)], i * 4)
+    turn[i] = p[seeds[k] + 1]
+  })
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', pick(p))
+  g.setAttribute('normal', pick(skin.normal))
+  g.setAttribute('tint', pick(skin.tint))
+  g.setAttribute('piece', new T.BufferAttribute(piece, 4))
+  g.setAttribute('turn', new T.BufferAttribute(turn, 1))
+  g.setAttribute('st', new T.BufferAttribute(new Float32Array(from.length * 2), 2))
+  g.setIndex(new T.BufferAttribute(cells, 1))
+  return g
+}
+
 type Head = { bloom: Bloom; base: V; axis: V; size: number; spin: number; shade: number; birth: number; stem: V[] }
-function arrange(choice: string, chosen?: Mix): Head[] {
+function arrange(choice: string, chosen?: Mix, dyes?: Dyes): Head[] {
   const single = findBloom(choice)
   const list = single
     ? Array.from({ length: single.heads }, () => single)
@@ -128,12 +176,14 @@ function arrange(choice: string, chosen?: Mix): Head[] {
     const spread = Object.entries(chosen!).flatMap(([id, count], k) => Array.from({ length: count }, (_, i) => ({ id, at: (i + 0.5) / count + k * 0.011 })))
     list.splice(0, list.length, ...spread.sort((a, b) => a.at - b.at).map((s) => findBloom(s.id)!))
   }
+  const colored = new Map([...new Set(list)].map((b) => [b, tinted(b, dyes, !single)]))
+  list.forEach((b, i) => (list[i] = colored.get(b)!))
   const n = list.length
   // A few flowers stand close together and larger. Many fill the whole dome.
   const crowd = own ? list.reduce((s, b) => s + 1 / b.heads, 0) : 1
   const open = Math.min(1, 0.16 + crowd)
   const grow = own ? Math.max(0.86, Math.min(1.4, crowd ** -0.3)) : 1
-  const spiky = (b: Bloom) => (b.id === 'lavender' || b.id === 'cherry-blossom' ? 1.8 * b.scale : 0)
+  const spiky = (b: Bloom) => (b.skin ? b.scale : b.id === 'lavender' || b.id === 'cherry-blossom' ? 1.8 * b.scale : 0)
   return list.map((bloom, i) => {
     const spot = single || own ? i : (i * 13) % n
     const rho = Math.sqrt((spot + 0.5) / n) * (0.45 + 0.55 * open),
@@ -172,7 +222,7 @@ function arrange(choice: string, chosen?: Mix): Head[] {
       stem.push(v(knot.x + (base.x - knot.x) * s ** 1.55, knot.y + (base.y - knot.y) * s, knot.z + (base.z - knot.z) * s ** 1.4))
     }
     const shade = (0.6 + 0.45 * smooth(-1, 0.9, depth)) * (tall ? 0.74 + 0.36 * chance(i * 23) : 0.92 + 0.1 * chance(i * 23))
-    return { bloom, base, axis, size, spin: chance(i * 13) * tau, shade, birth: chance(i * 17), stem }
+    return { bloom, base, axis, size, spin: bloom.skin ? (chance(i * 13) - 0.5) * 0.7 : chance(i * 13) * tau, shade, birth: chance(i * 17), stem }
   })
 }
 function tube(path: V[], radius: number, tone: (t: number) => V, sides = 5) {
@@ -512,9 +562,9 @@ export function paintTag(canvas: HTMLCanvasElement, text: string, p: ReturnType<
 }
 
 export const finale = 6.4
-export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string, _wrap?: boolean, paper?: Paper, chosen?: Mix): Act & { hit(x: number, y: number): boolean } {
+export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal?: string, _wrap?: boolean, paper?: Paper, chosen?: Mix, dyes?: Dyes): Act & { hit(x: number, y: number): boolean } {
   const bloom = findBloom(choice)
-  const hue = hueOf(choice, chosen)
+  const hue = hueOf(choice, chosen, dyes)
   const p = palette(hue)
   const group = new T.Group()
   const clock = { value: 0 }
@@ -556,12 +606,12 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
     return () => {}
   }
 
-  const heads = arrange(bloom ? choice : mixed, chosen)
+  const heads = arrange(bloom ? choice : mixed, chosen, dyes)
   for (const kind of new Set(heads.map((h) => h.bloom))) {
     const mine = heads.filter((h) => h.bloom === kind)
     const g = new T.InstancedBufferGeometry()
     const patches = kind.head()
-    const base = solid(patches, 1, finer(patches, (900000 * mine.length) / heads.length, mine.length))
+    const base = kind.skin ? pieces(kind.skin(26000)) : solid(patches, 1, finer(patches, (900000 * mine.length) / heads.length, mine.length))
     for (const [name, a] of Object.entries(base.attributes)) g.setAttribute(name, a)
     g.setIndex(base.index)
     const spot = new Float32Array(mine.length * 4),
@@ -578,7 +628,7 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
     g.setAttribute('pose', new T.InstancedBufferAttribute(pose, 4))
     g.setAttribute('fate', new T.InstancedBufferAttribute(fate, 3))
     g.instanceCount = mine.length
-    const mesh = new T.Mesh(g, material(headVertex, { silk: { value: 1 } }))
+    const mesh = new T.Mesh(g, material(headVertex, { silk: { value: kind.skin ? 0 : 1 } }))
     mesh.frustumCulled = false
     group.add(keep(mesh, Math.min(70000, 620000 / heads.length)))
   }
@@ -766,10 +816,10 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   }
 }
 // A wrapped bouquet for the letter, as surfaces that type can be set along.
-export function posy(choice: string, paper?: Paper, chosen?: Mix) {
-  const hue = hueOf(choice, chosen)
+export function posy(choice: string, paper?: Paper, chosen?: Mix, dyes?: Dyes) {
+  const hue = hueOf(choice, chosen, dyes)
   const p = palette(hue)
-  const heads = arrange(choice, chosen)
+  const heads = arrange(choice, chosen, dyes)
   const green: Patch[] = heads.map((h, i) => {
     const color = mix(rgb(h.bloom.stem), p.strong, 0.1).multiplyScalar(0.8 + 0.25 * chance(i))
     return tube(h.stem, 0.04, () => color)

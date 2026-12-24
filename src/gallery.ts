@@ -3,6 +3,9 @@
 export type Scene = {
   layers?: import('./arrangement').Layer[]
   keepsake?: import('./keepsake').Keepsake
+  // Artworks whose photo or 3D model stands in this keepsake.
+  guests?: Record<string, Scene>
+  dyes?: import('./dye').Dyes
   shape?: number[]
   prompt?: string
   note?: import('./note').Note

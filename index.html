@@ -118,6 +118,7 @@
           <i data-icon="PenLine"></i><span>Write on the tag</span>
         </button>
         <p id="fact" hidden></p>
+        <button id="tint" class="caption-action tint" aria-expanded="false" aria-controls="wheel"><i class="tint-dot"></i>Color</button>
         <button id="moonlight" class="caption-action" aria-pressed="false" hidden>
           <i data-icon="Moon"></i>Moonlight
         </button>
@@ -256,10 +257,13 @@
               <button data-paper="match" aria-pressed="true" title="Paper in the color of the flowers"><i></i><span>Matching paper</span></button>
               <button data-paper="kraft" aria-pressed="false" title="Brown kraft paper"><i></i><span>Kraft paper</span></button>
             </div>
+            <button id="tint-flowers" class="tint" aria-expanded="false" aria-controls="wheel"><i class="tint-dot"></i>Color</button>
             <button id="mix-flowers" aria-pressed="false"><i data-icon="Flower2"></i>Pick a mix</button>
             <div id="seals" role="group" aria-label="Choose a seal" hidden><span>Seal</span></div>
           </div>
-          <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
+          <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label">
+            <button id="from-gallery" title="Use a flower you saved"><i data-icon="Images"></i>My gallery</button>
+          </div>
         </div>
         <nav aria-label="Flower collection"></nav>
       </footer>
@@ -278,6 +282,17 @@
           <button id="gift-save" class="secondary"><i data-icon="BookmarkPlus"></i>Save gift</button>
           <button id="gift-exit" class="secondary">Explore Calyx<i data-icon="ArrowRight"></i></button>
         </div>
+      </section>
+      <section id="wheel" hidden aria-label="Flower color">
+        <div class="panelHead">
+          <span id="wheel-name"></span><button id="wheel-close" aria-label="Close colors"><i data-icon="X"></i></button>
+        </div>
+        <div id="wheel-who" role="group" aria-label="Choose a flower"></div>
+        <div class="wheel-ring">
+          <canvas id="wheel-disk" tabindex="0" role="slider" aria-label="Pastel color" aria-valuemin="0" aria-valuemax="360"></canvas>
+          <i id="wheel-knob" hidden></i>
+        </div>
+        <button id="wheel-reset" class="secondary">Original color</button>
       </section>
       <div id="status" role="status" hidden></div>
     </main>
@@ -588,6 +603,14 @@
         <span id="mixer-total" role="status"></span>
         <button id="mixer-use" class="primary">Use this mix</button>
       </div>
+    </dialog>
+    <dialog id="saved" aria-labelledby="saved-title">
+      <div class="panelHead" id="saved-title">
+        Your saved flowers<button data-close aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <p id="saved-hint">Choose one to use here. To combine several, close this and press Pick a mix.</p>
+      <p id="saved-none" hidden>Nothing saved yet. Open any flower, a Create design, a photo or a 3D model, press Save, and keep it in My gallery. It will then be waiting here.</p>
+      <div id="saved-list"></div>
     </dialog>
     <dialog id="qr" aria-labelledby="qr-title">
       <div class="panelHead" id="qr-title">

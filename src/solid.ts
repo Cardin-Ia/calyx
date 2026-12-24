@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { dyeGLSL } from './dye'
 import type { Stage } from './light'
 
 // The solid look: porcelain-smooth surfaces under one soft key light, with real
@@ -69,9 +70,11 @@ export function firm(geometry: T.BufferGeometry, stage: Stage, motion?: { code: 
       touch: u.touch,
       pointer: u.pointer,
       aspect: u.aspect,
+      dye: u.dye,
+      dyeKeep: u.dyeKeep,
       ...motion?.uniforms,
     },
-    vertexShader: `
+    vertexShader: dyeGLSL + `
 attribute vec3 tint;attribute vec2 st;attribute float pigment;
 uniform float time,breeze${motion?.uniforms ? ',tempo,travel' : ''};
 varying vec3 tone,facingN,eyeAt,home;varying vec2 along;varying float kind;varying vec4 at;
@@ -86,7 +89,7 @@ vec3 move(vec3 from){
   return p;
 }
 void main(){
-  tone=tint;along=st;kind=pigment;home=position;
+  tone=dyed(tint);along=st;kind=pigment;home=position;
   vec3 p=move(position);
   // Moving wings carry their normals with them.
   vec3 a=normalize(abs(normal.y)>.9?cross(normal,vec3(1.,0.,0.)):cross(normal,vec3(0.,1.,0.)));

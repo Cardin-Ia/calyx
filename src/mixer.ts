@@ -1,7 +1,9 @@
 import { blooms } from './blooms'
+import type { Bloom } from './blooms'
 import { mostFlowers, validMix, type Mix } from './keepsake'
 
 // Choose how many of each flower go into the bouquet.
+type Kind = Pick<Bloom, 'id' | 'name'> & { image: string }
 export function setupMixer(use: (mix: Mix) => void) {
   const dialog = document.getElementById('mixer') as HTMLDialogElement
   const list = document.getElementById('mixer-list')!
@@ -9,10 +11,10 @@ export function setupMixer(use: (mix: Mix) => void) {
   const done = document.getElementById('mixer-use') as HTMLButtonElement
   const count: Mix = {}
   const sum = () => Object.values(count).reduce((a, b) => a + b, 0)
-  const rows = blooms.map((bloom) => {
+  const row = (bloom: Kind) => {
     const line = document.createElement('div')
     const img = document.createElement('img')
-    img.src = './blooms/' + bloom.id + '.webp'
+    img.src = bloom.image
     img.alt = ''
     img.loading = 'lazy'
     const name = document.createElement('span')
@@ -31,9 +33,11 @@ export function setupMixer(use: (mix: Mix) => void) {
     less.onclick = () => step(-1)
     more.onclick = () => step(1)
     line.append(img, name, less, n, more)
-    list.append(line)
+    line.title = bloom.name
     return { id: bloom.id, line, less, more, n }
-  })
+  }
+  const known = blooms.map((b) => row({ id: b.id, name: b.name, image: './blooms/' + b.id + '.webp' }))
+  let rows = known
   function draw() {
     const all = sum()
     for (const r of rows) {
@@ -61,7 +65,10 @@ export function setupMixer(use: (mix: Mix) => void) {
     dialog.close()
     if (mix) use(mix)
   }
-  return (mix: Mix) => {
+  // Flowers from the gallery stand above the ones Calyx grows.
+  return (mix: Mix, saved: Kind[] = []) => {
+    rows = [...saved.map(row), ...known]
+    list.replaceChildren(...rows.map((r) => r.line))
     set(mix)
     dialog.showModal()
     dialog.scrollTop = 0

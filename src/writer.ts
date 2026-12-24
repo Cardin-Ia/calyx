@@ -1,5 +1,8 @@
 import { blooms, findBloom, mixed } from './blooms'
 import { emptyGeometry } from './assembly'
+import { listScenes, type Scene } from './gallery'
+import { isGuest, pickOf, welcome, type Pick } from './guest'
+import { mostOwn, travels } from './own'
 import { type Act, type Keepsake, type Kind, type Mix, hueOf, keepsakeIds, longest, starters, tidy, validKeepsake } from './keepsake'
 import type { Stage } from './light'
 import { drawSeal, findSeal, sealGroups } from './seals'
@@ -11,13 +14,13 @@ import { loadType } from './words'
 const el = (id: string) => document.getElementById(id)!
 const label = (id: string, text: string) => (el(id).querySelector('span')!.textContent = text)
 export const kindOf = (id: number) => (Object.keys(keepsakeIds) as Kind[]).find((k) => keepsakeIds[k] === id)
-export const flowerName = (id: string) => (id === mixed ? 'Mixed flowers' : (findBloom(id)?.name ?? ''))
-const mixName = (mix: Mix) => {
-  const names = Object.keys(mix).map(flowerName)
+export const flowerName = (id: string, k?: Keepsake) => (id === mixed ? 'Mixed flowers' : (findBloom(id)?.name ?? k?.own?.[id]?.name ?? ''))
+const mixName = (mix: Mix, k?: Keepsake) => {
+  const names = Object.keys(mix).map((id) => flowerName(id, k))
   return names.length > 3 ? names.length + ' kinds of flowers' : names.join(', ')
 }
 export const keepsakeTitle = (k: Keepsake) =>
-  k.kind === 'letter' ? 'Letter' : k.flower === mixed ? 'Mixed bouquet' : flowerName(k.flower) + ' bouquet'
+  k.kind === 'letter' ? 'Letter' : k.flower === mixed ? 'Mixed bouquet' : flowerName(k.flower, k) + ' bouquet'
 
 type Host = {
   stage: Stage
@@ -33,6 +36,8 @@ type Host = {
   code(link: string, title: string): void
   // The address follows what is open, so a copied one shows the right picture.
   address(path: string): void
+  // The flowers changed, so the color wheel may need to follow.
+  changed(): void
 }
 type Tag = Act & { hit?(x: number, y: number): boolean; bloom?(): void; present?(): void }
 
@@ -144,15 +149,110 @@ export function setupWriter(host: Host) {
     b.onclick = () => void celebrate(o)
     chips.append(b)
   }
+  // ─── Flowers from the visitor's gallery ───
+  type Saved = { scene: Scene; pick: Pick }
+  let saved: Saved[] = []
+  // Artworks that came with a saved keepsake, for when the original is gone.
+  const sources = new Map<string, Scene>()
+  async function look() {
+    try {
+      saved = (await listScenes()).flatMap((scene) => {
+        const pick = pickOf(scene)
+        return pick ? [{ scene, pick }] : []
+      })
+    } catch {
+      saved = []
+    }
+    for (const { scene, pick } of saved) if (pick.own) sources.set(pick.flower, scene)
+    strip()
+  }
+  const faceOf = (id: string) => (id === mixed ? './6.webp' : isGuest(id) ? sources.get(id)?.thumbnail || './calyx.svg' : './blooms/' + id + '.webp')
+  class Missing extends Error {}
+  // Give every saved flower in this keepsake its shape before it is built.
+  async function bring(k: Keepsake) {
+    const waiting = Object.entries(k.own ?? {}).filter(([id]) => !findBloom(id))
+    if (!waiting.length) return
+    host.status('Bringing in your flower…', 60000)
+    if (waiting.some(([id, own]) => !travels(own) && !sources.has(id))) await look()
+    try {
+      for (const [id, own] of waiting) await welcome(id, own, stage, sources.get(id))
+    } catch (error) {
+      console.warn(error)
+      throw new Missing('“' + (k.own![waiting[0][0]].name) + '” could not be opened from your gallery.')
+    }
+    el('status').hidden = true
+  }
+  // Only the flowers in use are kept with a keepsake.
+  function tidyOwn() {
+    if (!now?.own) return
+    const used = Object.entries(now.own).filter(([id]) => id === now!.flower || (now!.flower === mixed && now!.mix?.[id]))
+    if (used.length) now.own = Object.fromEntries(used)
+    else delete now.own
+  }
+  async function use({ pick }: Saved) {
+    if (!now) return
+    savedDialog.close()
+    const before = { ...now }
+    now.flower = pick.flower
+    if (pick.flower === mixed) {
+      delete now.wrap
+      delete now.mix
+    }
+    if (pick.own) now.own = { [pick.flower]: pick.own }
+    const dyes = { ...now.dyes }
+    delete dyes[pick.flower]
+    if (pick.dye) dyes[pick.flower] = pick.dye
+    if (Object.keys(dyes).length) now.dyes = dyes
+    else delete now.dyes
+    if (await regrow(false)) return
+    // Keep what was there if the artwork cannot be read.
+    if (now?.kind === before.kind && now.flower === pick.flower && !findBloom(pick.flower)) {
+      now = before
+      mark()
+      keep()
+    }
+  }
+  const savedDialog = el('saved') as HTMLDialogElement
+  async function browse() {
+    await look()
+    const list = el('saved-list')
+    list.replaceChildren(
+      ...saved.map((s) => {
+        const b = document.createElement('button')
+        const img = document.createElement('img')
+        img.src = s.scene.thumbnail || './calyx.svg'
+        img.alt = ''
+        const name = document.createElement('strong')
+        name.textContent = s.scene.title
+        b.append(img, name)
+        b.onclick = () => void use(s)
+        return b
+      }),
+    )
+    el('saved-none').hidden = !!saved.length
+    el('saved-hint').hidden = !saved.length
+    savedDialog.showModal()
+    savedDialog.scrollTop = 0
+  }
   const mixer = setupMixer((mix) => {
     if (!now) return
+    const own = Object.fromEntries(Object.keys(mix).filter(isGuest).slice(0, mostOwn).flatMap((id) => {
+      const mine = saved.find((s) => s.pick.flower === id)?.pick.own ?? now!.own?.[id]
+      return mine ? [[id, mine]] : []
+    }))
+    for (const id of Object.keys(mix)) if (isGuest(id) && !own[id]) delete mix[id]
+    if (!Object.keys(mix).length) return
+    if (Object.keys(own).length) now.own = own
     now.flower = mixed
     now.mix = mix
     delete now.wrap
     void regrow(false)
   })
-  el('mix-flowers').onclick = () => {
-    if (now) mixer(now.mix ?? (now.flower === mixed ? { rose: 3, 'sego-lily': 2, lavender: 3 } : { [now.flower]: 3 }))
+  el('mix-flowers').onclick = async () => {
+    await look()
+    const mine = saved.filter((s) => s.pick.own).map((s) => ({ id: s.pick.flower, name: s.scene.title, image: s.scene.thumbnail || './calyx.svg' }))
+    for (const [id, own] of Object.entries(now?.own ?? {})) if (!mine.some((m) => m.id === id)) mine.unshift({ id, name: own.name, image: faceOf(id) })
+    if (now) mixer(now.mix ?? (now.flower === mixed ? { rose: 3, 'sego-lily': 2, lavender: 3 } : { [now.flower]: 3 }), mine)
   }
   // Opening on a date.
   const dated = el('opens-on') as HTMLInputElement
@@ -206,6 +306,32 @@ export function setupWriter(host: Host) {
     if (!host.paused()) act?.replay()
   }
   const flowers = el('writer-flowers')
+  // Saved flowers come first, after the button that opens the gallery.
+  function strip() {
+    flowers.querySelectorAll('.mine').forEach((b) => b.remove())
+    const mine = saved.filter((s) => s.pick.own).slice(0, 12)
+    const tiles = mine.map((s) => ({ id: s.pick.flower, name: s.scene.title, run: () => void use(s) }))
+    for (const [id, own] of Object.entries(now?.own ?? {})) if (!tiles.some((t) => t.id === id)) tiles.unshift({ id, name: own.name, run: () => void choose(id) })
+    door.after(
+      ...tiles.map((t) => {
+        const b = document.createElement('button')
+        b.className = 'mine'
+        b.dataset.flower = t.id
+        b.title = t.name
+        const img = document.createElement('img')
+        img.src = faceOf(t.id)
+        img.alt = ''
+        const name = document.createElement('span')
+        name.textContent = t.name
+        b.append(img, name)
+        b.onclick = t.run
+        return b
+      }),
+    )
+    mark(false)
+  }
+  const door = el('from-gallery')
+  door.onclick = () => void browse()
   for (const id of [...blooms.map((b) => b.id), mixed]) {
     const b = document.createElement('button')
     b.dataset.flower = id
@@ -257,14 +383,16 @@ export function setupWriter(host: Host) {
     form.hidden = wax.hidden || now?.flower === mixed
     form.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.form === 'wrapped') === !!now?.wrap)))
     paper.hidden = !now || (now.kind === 'letter' && !now.wrap && now.flower !== mixed)
-    paper.style.setProperty('--match', '#' + hueOf(now?.flower ?? mixed, now?.mix).toString(16).padStart(6, '0'))
+    paper.style.setProperty('--match', '#' + hueOf(now?.flower ?? mixed, now?.mix, now?.dyes).toString(16).padStart(6, '0'))
     paper.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.paper === 'kraft') === (now?.paper === 'kraft'))))
-    if (now) el('latin').textContent = now.flower === mixed && now.mix ? mixName(now.mix) : flowerName(now.flower)
+    if (now) el('latin').textContent = now.flower === mixed && now.mix ? mixName(now.mix, now) : flowerName(now.flower, now)
     el('mix-flowers').setAttribute('aria-pressed', String(now?.flower === mixed && !!now.mix))
     chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(occasions.some((o) => o.id === b.dataset.occasion && o.words[now?.kind ?? 'letter'] === now?.text))))
   }
   async function build(k: Keepsake) {
     const mineNow = ++job
+    const news = Object.keys(k.own ?? {}).some((id) => !findBloom(id))
+    await bring(k)
     const [make] = await Promise.all([
       k.kind === 'wrapped' ? import('./wrapped').then((m) => m.wrappedBouquet) : import('./loveletter').then((m) => m.loveLetter),
       import('./type-face.css'),
@@ -272,8 +400,9 @@ export function setupWriter(host: Host) {
     await loadType()
     // Another flower or scene may have been chosen while the type loaded.
     if (mineNow !== job || now?.kind !== k.kind) return false
+    if (news) mark(false)
     stage.replace(emptyGeometry())
-    act = make(now.flower, now.text, stage, now.seal, now.wrap, now.paper, now.flower === mixed ? now.mix : undefined) as Tag
+    act = make(now.flower, now.text, stage, now.seal, now.wrap, now.paper, now.flower === mixed ? now.mix : undefined, now.dyes) as Tag
     stage.cloud.add(act.group)
     host.resize()
     return true
@@ -302,11 +431,12 @@ export function setupWriter(host: Host) {
     toggle(shown ?? wide())
     mark(false)
     labels()
+    if (!gift) void look()
     try {
       if (!(await build(now))) return false
     } catch (error) {
       console.warn(error)
-      if (now) host.status('Could not open this. Check your connection and reload Calyx.', 6000)
+      if (now) host.status(error instanceof Missing ? error.message : 'Could not open this. Check your connection and reload Calyx.', 6000)
       return false
     }
     if (host.paused() && !sealed) act!.settle()
@@ -349,19 +479,34 @@ export function setupWriter(host: Host) {
     else delete now.paper
     await regrow(again)
   }
+  // Build again and say so if a saved flower cannot be read.
+  async function rebuild() {
+    if (!now) return false
+    try {
+      return await build(now)
+    } catch (error) {
+      if (error instanceof Missing) host.status(error.message, 6000)
+      else console.warn(error)
+      return false
+    }
+  }
   async function regrow(again: boolean) {
-    if (!now) return
+    if (!now) return false
+    tidyOwn()
+    if (now.own && Object.keys(now.own).some((id) => !flowers.querySelector('[data-flower="' + id + '"]'))) strip()
     mark()
     keep()
     address()
-    if (!again && !(await build(now).catch(() => false))) return
-    if (!act) return
+    host.changed()
+    if (!again && !(await rebuild())) return false
+    if (!act) return false
     if (host.paused()) act.settle()
     // A letter turns straight into the new flower. A bouquet is tied afresh.
     else if (act.bloom) act.bloom()
     else act.replay()
     labels()
     stage.invalidate()
+    return true
   }
   // A new seal is shown on the closed letter, which then opens again.
   async function stamp(id: string) {
@@ -371,7 +516,7 @@ export function setupWriter(host: Host) {
     mark()
     keep()
     address()
-    if (!(await build(now).catch(() => false)) || !act) return
+    if (!(await rebuild()) || !act) return
     act.present?.()
     labels()
     stage.invalidate()
@@ -429,8 +574,15 @@ export function setupWriter(host: Host) {
   el('writer-replay').onclick = el('gift-replay').onclick = replay
   el('writer-read').onclick = () => read(!act?.reading())
   el('gift-play').onclick = () => (sealed ? unseal() : read(!act?.reading()))
-  el('writer-code').onclick = () => host.code(host.link(), now?.kind === 'letter' ? 'A letter for you' : 'A bouquet for you')
+  // A photo or a 3D model stays on this device, so no link can carry it.
+  const home = () => {
+    const kept = Object.values(now?.own ?? {}).find((o) => !travels(o))
+    if (kept) host.status('“' + kept.name + '” is a photo or 3D model that stays on this device, so a link cannot carry it. Save a picture or a video to send instead.', 7500)
+    return !!kept
+  }
+  el('writer-code').onclick = () => !home() && host.code(host.link(), now?.kind === 'letter' ? 'A letter for you' : 'A bouquet for you')
   el('writer-link').onclick = async () => {
+    if (home()) return
     const url = host.link()
     if (navigator.maxTouchPoints && navigator.share) {
       try {
@@ -471,7 +623,39 @@ export function setupWriter(host: Host) {
       else if (act?.hit?.(x, y)) read(true)
     },
     draft: (kind: Kind) => mine[kind],
+    // What the color wheel can change: the flower, or each one in a mix.
+    targets() {
+      if (!now || received) return []
+      const one = (id: string) => ({ id, name: id === mixed ? 'All flowers' : flowerName(id, now), image: faceOf(id) })
+      return now.flower === mixed ? [mixed, ...(now.mix ? Object.keys(now.mix) : blooms.map((b) => b.id))].map(one) : [one(now.flower)]
+    },
+    async paint(id: string, color?: string) {
+      if (!now) return
+      // Coloring all flowers replaces the colors of single ones.
+      const dyes = id === mixed ? {} : { ...now.dyes }
+      if (color) dyes[id] = color
+      else delete dyes[id]
+      if (Object.keys(dyes).length) now.dyes = dyes
+      else delete now.dyes
+      mark(false)
+      keep()
+      if (!(await rebuild()) || !act) return
+      // Show the color at once instead of tying the bouquet again.
+      act.settle()
+      labels()
+      stage.invalidate()
+    },
     locked,
+    // Whether something in it cannot leave this device.
+    local: () => Object.values(now?.own ?? {}).some((o) => !travels(o)),
+    // Artworks a saved keepsake needs, so it still opens if they are deleted.
+    guests() {
+      const list = Object.entries(now?.own ?? {}).flatMap(([id, own]) => (travels(own) || !sources.has(id) ? [] : [[id, sources.get(id)!] as const]))
+      return list.length ? Object.fromEntries(list) : undefined
+    },
+    bringGuests(list?: Record<string, Scene>) {
+      for (const [id, scene] of Object.entries(list ?? {})) if (!sources.has(id)) sources.set(id, scene)
+    },
     // The same scene for a film: from the start, one step at a time.
     film() {
       const mine = act

@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { findBloom, leaves, mixed, type Bloom, type Patch } from './blooms'
+import { leaves, mixed, type Bloom, type Patch, type Skin } from './blooms'
 import { rgb, sat, smooth, tau, PI, v, type V } from './particles'
+import { dyedBloom, type Dyes } from './dye'
 import { hueOf, wrapLines, type Act, type Mix, type Paper } from './keepsake'
 import { letterAtlas, ribbon, typeface } from './words'
 import type { Stage } from './light'
@@ -117,11 +118,127 @@ function compose(patches: Patch[], kind: number, gap: number, out: Drop[], start
   }
   return nth
 }
+// A flower from the visitor's gallery, and where it stands. Its green parts grow
+// with the stem. Everything else opens like petals from a bud.
+type Body = { skin: Skin; at: T.Matrix4; shade: number; grows: boolean }
+const pinch = (skin: Skin, i: number) => v(skin.position[i] * 0.22, 0.12 + skin.position[i + 1] * 0.62, skin.position[i + 2] * 0.22)
+function leafy(b: Body, i: number) {
+  const [r, g, l] = [b.skin.tint[i], b.skin.tint[i + 1], b.skin.tint[i + 2]]
+  return b.grows && b.skin.position[i + 1] < 0.55 && g > r * 1.04 && g > l * 1.04
+}
+// Type set evenly over a surface that has no rows of its own.
+function cover(b: Body, gap: number, out: Drop[], start: number) {
+  const { position, normal, tint, index } = b.skin
+  const size = b.at.getMaxScaleOnAxis()
+  const at = (i: number) => v(position[i], position[i + 1], position[i + 2])
+  const sums = new Float64Array(index.length / 3)
+  let area = 0
+  for (let i = 0; i < sums.length; i++) {
+    const [p, q, r] = [0, 1, 2].map((k) => at(index[i * 3 + k] * 3))
+    sums[i] = area += (q.sub(p).cross(r.sub(p)).length() / 2) * size * size
+  }
+  const near = gap * 0.86
+  const taken = new Map<string, V[]>()
+  const tries = Math.min(260000, Math.round((area / (gap * gap)) * 4))
+  const found: Drop[] = []
+  for (let n = 0; n < tries; n++) {
+    const goal = ((n + chance(n * 0.71)) / tries) * area
+    let low = 0,
+      high = sums.length - 1
+    while (low < high) {
+      const mid = (low + high) >> 1
+      if (sums[mid] < goal) low = mid + 1
+      else high = mid
+    }
+    let s = chance(n * 1.13 + 0.3),
+      t = chance(n * 2.17 + 0.9)
+    if (s + t > 1) [s, t] = [1 - s, 1 - t]
+    const c = [0, 1, 2].map((k) => index[low * 3 + k] * 3)
+    const blend = (list: ArrayLike<number>) => v(...([0, 1, 2].map((k) => list[c[0] + k] * (1 - s - t) + list[c[1] + k] * s + list[c[2] + k] * t) as [number, number, number]))
+    const here = blend(position)
+    const p = here.clone().applyMatrix4(b.at)
+    const cell = [p.x, p.y, p.z].map((x) => Math.floor(x / near))
+    let free = true
+    for (let i = -1; i <= 1 && free; i++) for (let j = -1; j <= 1 && free; j++) for (let k = -1; k <= 1 && free; k++) free = !taken.get(cell[0] + i + ',' + (cell[1] + j) + ',' + (cell[2] + k))?.some((q) => q.distanceTo(p) < near)
+    if (!free) continue
+    const key = cell.join()
+    taken.set(key, [...(taken.get(key) ?? []), p])
+    const green = leafy(b, c[0])
+    const bud = green ? p.clone() : v(here.x * 0.22, 0.12 + here.y * 0.62, here.z * 0.22).applyMatrix4(b.at)
+    found.push({ at: p, bud, tint: blend(tint).multiplyScalar(b.shade), normal: blend(normal).transformDirection(b.at), order: green ? here.y : here.y * 0.6, kind: +green, nth: 0 })
+  }
+  // Words read from left to right and top to bottom.
+  found.sort((p, q) => Math.round((q.at.y - p.at.y) / gap) || p.at.x - q.at.x)
+  for (const d of found) out.push({ ...d, nth: start++ })
+  return start
+}
+function flesh(bodies: Body[]) {
+  const points = bodies.reduce((n, b) => n + b.skin.position.length / 3, 0)
+  const fill = (n: number) => new Float32Array(points * n)
+  const [position, normal, bud, budN, tint, info, st] = [fill(3), fill(3), fill(3), fill(3), fill(3), fill(2), fill(2)]
+  const index = new Uint32Array(bodies.reduce((n, b) => n + b.skin.index.length, 0))
+  let n = 0,
+    k = 0
+  for (const b of bodies) {
+    for (const i of b.skin.index) index[k++] = i + n
+    for (let i = 0; i < b.skin.position.length; i += 3, n++) {
+      const green = leafy(b, i)
+      const y = b.skin.position[i + 1]
+      const p = v().fromArray(b.skin.position, i).applyMatrix4(b.at)
+      p.toArray(position, n * 3)
+      ;(green ? p : pinch(b.skin, i).applyMatrix4(b.at)).toArray(bud, n * 3)
+      const facing = v().fromArray(b.skin.normal, i).transformDirection(b.at)
+      facing.toArray(normal, n * 3)
+      facing.toArray(budN, n * 3)
+      for (let j = 0; j < 3; j++) tint[n * 3 + j] = b.skin.tint[i + j] * b.shade
+      info.set([green ? y : y * 0.6, +green], n * 2)
+    }
+  }
+  const g = new T.BufferGeometry()
+  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['bud', bud, 3], ['budN', budN, 3], ['tint', tint, 3], ['info', info, 2], ['st', st, 2]] as const) g.setAttribute(name, new T.BufferAttribute(list, size))
+  g.setIndex(new T.BufferAttribute(index, 1))
+  return g
+}
 const moved = (patches: Patch[], bud: T.Matrix4, bloom: T.Matrix4): Patch[] =>
   patches.map((p) => ({ ...p, at: (u, t, open) => p.at(u, t, open).applyMatrix4(open ? bloom : bud) }))
 
+// A saved flower with a stem of its own fills the picture. A flower head alone,
+// or anything else as wide as it is tall, is given one.
+function potted(bloom: Bloom) {
+  const skin = bloom.skin!(60000)
+  let wide = 0,
+    tall = 0
+  for (let i = 0; i < skin.position.length; i += 3) {
+    wide = Math.max(wide, Math.abs(skin.position[i]) * 2)
+    tall = Math.max(tall, skin.position[i + 1])
+  }
+  const top = 3.72,
+    foot = -3.78
+  const own = tall / wide > 1.12
+  const size = own ? Math.min((top - foot) / tall, 5.4 / wide) : 4.1
+  const base = own ? (top + foot - size * tall) / 2 : top - size * tall
+  const at = new T.Matrix4().compose(v(0, base, 0), new T.Quaternion().setFromEuler(new T.Euler(0, 0.12, 0)), v(size, size, size))
+  const bodies: Body[] = [{ skin, at, shade: 1, grows: own }]
+  if (own) return { head: [], green: [], bodies }
+  const curve = (t: number) => v(0.13 * Math.sin(t * PI), foot + (base + 0.5 - foot) * t, 0.06 * Math.sin(t * PI))
+  const color = rgb(bloom.stem)
+  const green: Patch[] = [
+    {
+      grid: [8, 40],
+      order: 0,
+      tone: (_, t) => color.clone().multiplyScalar(0.8 + 0.25 * t),
+      at: (u, t) => {
+        const r = 0.1 * (1.1 - 0.25 * t)
+        return curve(t).add(v(Math.cos(u * tau) * r, 0, Math.sin(u * tau) * r))
+      },
+    },
+    ...leaves('oval', curve, bloom.stem),
+  ]
+  return { head: [], green, bodies }
+}
 // The whole plant: one stem, or a small spray for flowers that grow in spikes.
-function plant(bloom: Bloom) {
+function plant(bloom: Bloom): { head: Patch[]; green: Patch[]; bodies?: Body[] } {
+  if (bloom.skin) return potted(bloom)
   const spray = bloom.id === 'lavender' ? [0, -1, 1, -2, 2] : bloom.id === 'cherry-blossom' ? [0, -1, 1] : [0]
   const head: Patch[] = [],
     green: Patch[] = []
@@ -177,15 +294,18 @@ function plant(bloom: Bloom) {
 
 // The whole bouquet, tied and wrapped, for a letter that becomes more than one
 // flower.
-function bunch(choice: string, paper?: Paper, mix?: Mix) {
-  const { heads, green } = posy(choice, paper, mix)
+function bunch(choice: string, paper?: Paper, mix?: Mix, dyes?: Dyes) {
+  const { heads, green } = posy(choice, paper, mix, dyes)
+  const bodies: Body[] = []
+  const crowd = heads.filter((h) => h.bloom.skin).length
   const head = heads.flatMap((h) => {
     const turn = new T.Quaternion().setFromUnitVectors(v(0, 1, 0), h.axis).multiply(new T.Quaternion().setFromAxisAngle(v(0, 1, 0), h.spin))
     const at = (s: number) => new T.Matrix4().compose(h.base, turn, v(s, s, s))
+    if (h.bloom.skin) bodies.push({ skin: h.bloom.skin(Math.max(5000, Math.round(130000 / crowd / 1000) * 1000)), at: at(h.size), shade: h.shade, grows: false })
     return moved(h.bloom.head(), at(h.size * 0.7), at(h.size)).map((p) => ({ ...p, tone: (u: number, t: number) => p.tone(u, t).multiplyScalar(h.shade) }))
   })
   // Paper and ribbon open with the leaves.
-  return { head, green: green.map((p) => ({ ...p, order: Math.min(1, p.order / 4) })) }
+  return { head, bodies, green: green.map((p) => ({ ...p, order: Math.min(1, p.order / 4) })) }
 }
 
 const noise = `
@@ -244,10 +364,10 @@ void main(){
   gl_FragColor=vec4(ink,a);
 }`
 
-export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false, paper?: Paper, mix?: Mix): Act & { bloom(): void; present(): void } {
+export function loveLetter(choice: string, text: string, stage: Stage, sealed?: string, wrap = false, paper?: Paper, mix?: Mix, dyes?: Dyes): Act & { bloom(): void; present(): void } {
   const bouquet = wrap || choice === mixed
-  const bloom = findBloom(choice) ?? findBloom('rose')!
-  const hue = rgb(hueOf(choice === mixed ? mixed : bloom.id, mix))
+  const bloom = dyedBloom(choice, dyes) ?? dyedBloom('rose')!
+  const hue = rgb(hueOf(choice === mixed ? mixed : bloom.id, mix, dyes))
   const seal = findSeal(sealed) ?? seals[0]
   const group = new T.Group()
   let words = ribbon(text, 'withallmylove')
@@ -532,12 +652,13 @@ void main(){
   letter.frustumCulled = false
 
   // ─── Flower ───
-  const { head, green } = bouquet ? bunch(choice, paper, mix) : plant(bloom)
+  const { head, green, bodies = [] } = bouquet ? bunch(choice, paper, mix, dyes) : plant(bloom)
   let drops: Drop[] = []
   // Intricate flowers get slightly larger type instead of more of it.
   for (let gap = step; ; gap *= 1.12) {
     drops = []
-    const reached = compose(head, 0, gap, drops, 0)
+    let reached = compose(head, 0, gap, drops, 0)
+    for (const b of bodies) reached = cover(b, gap, drops, reached)
     compose(green, 1, Math.max(step, gap * 0.95), drops, reached)
     if (drops.length < 42000 || gap > 0.13) {
       own.scale.value = own.scale.value
@@ -1091,7 +1212,8 @@ void main(){
   const model = () => {
     if (surfaces) return surfaces
     const whole = finer([...head, ...green], 1100000)
-    const parts = [head, green].map((patches, kind) => {
+    const parts = [head, green].flatMap((patches, kind) => {
+      if (!patches.length) return []
       const g = solid(patches, 1, whole),
         shut = solid(patches, 0, whole)
       g.setAttribute('bud', shut.getAttribute('position'))
@@ -1103,8 +1225,9 @@ void main(){
       g.deleteAttribute('piece')
       g.deleteAttribute('turn')
       const count = (kind ? (bouquet ? 110000 : 42000) : bouquet ? 300000 : 190000) * (small() ? 0.55 : 1)
-      return { g, silk: kind ? 0.2 : 1, count: Math.round(count) }
+      return [{ g, silk: kind ? 0.2 : 1, count: Math.round(count) }]
     })
+    if (bodies.length) parts.push({ g: flesh(bodies), silk: 0, count: Math.round((head.length ? Math.min(240000, bodies.length * 40000) : 300000) * (small() ? 0.55 : 1)) })
     return (surfaces = { stationery: paperwork(), parts })
   }
   const made: { grain?: T.Object3D[]; solid?: T.Object3D[]; scraps?: T.Object3D } = {}

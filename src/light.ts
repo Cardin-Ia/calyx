@@ -1,6 +1,7 @@
 import { dispose } from './assembly'
 import { ribbon, strokes, wordAtlas } from './words'
 import * as T from 'three'
+import { colorOf, dyeGLSL, keptIn } from './dye'
 import { Cloud, rgb, v } from './particles'
 import { Sun, daylight, firm } from './solid'
 import { backdropShader, colorsOf, type Place } from './backdrops'
@@ -24,7 +25,7 @@ vec3 solidLight(vec3 base, vec3 N, vec3 V){
   // Lift near-black materials just enough to separate from the backdrop.
   return base*(.4+.62*key+.2*fill)+edge*(.055+.2*base)+gloss*.07+.012;
 }`
-const vertexShader = lighting + `
+const vertexShader = lighting + dyeGLSL + `
 attribute vec3 tint;
 attribute vec2 info;
 attribute float pigment;
@@ -67,10 +68,11 @@ void main(){
   float light = .95+.05*sin(seed+time*2.6)+glow*.43;
   // Enrich petals and stems before lighting. Preserve the original ASCII
   // input so brightness-based character selection remains identical.
-  vec3 base = tint;
+  vec3 petalTint = dyed(tint);
+  vec3 base = petalTint;
   if(pigment > .5 && pigment < 1.5 && ascii < .5) {
-    float luma = dot(tint, vec3(.2126,.7152,.0722));
-    base = max(vec3(0.), tint + .095*(tint - vec3(luma)));
+    float luma = dot(petalTint, vec3(.2126,.7152,.0722));
+    base = max(vec3(0.), petalTint + .095*(petalTint - vec3(luma)));
   }
   // Open shells and inside-out files are lit from the side you see.
   if(dot(N,eye.xyz)>0.) N=-N;
@@ -345,6 +347,9 @@ export class Stage {
     aspect: { value: 1 },
     scatter: { value: 0 },
     pointer: { value: new T.Vector2(-3, -3) },
+    // A color chosen for the flower. w is 1 while there is one.
+    dye: { value: new T.Vector4() },
+    dyeKeep: { value: new T.Vector4() },
   }
   composite = {
     sceneTex: { value: this.target.texture },
@@ -436,6 +441,7 @@ export class Stage {
       grainSize: { value: 1 },
       touch: { value: 0 },
       scatter: { value: 0 },
+      dye: { value: new T.Vector4() },
     }
     backdrop.depthWrite = false
     this.pollen = new T.Points(stars(), backdrop)
@@ -469,6 +475,12 @@ export class Stage {
     this.composite.tileOrigin.value.set(0, 0)
     this.camera.clearViewOffset()
     this.uniforms.aspect.value = w / h
+  }
+  setDye(id: string, color?: string) {
+    const c = color ? colorOf(color) : undefined
+    this.uniforms.dye.value.set(c?.x ?? 0, c?.y ?? 0, c?.z ?? 0, c ? 1 : 0)
+    this.uniforms.dyeKeep.value.set(...keptIn(id))
+    this.lastFrame = ''
   }
   setLook(look: Look) {
     this.look = look
@@ -588,6 +600,7 @@ export class Stage {
         c.hue.value,
         c.ascii.value,
         c.cell.value.x,
+        ...u.dye.value.toArray(),
         this.look.length,
         this.placed.backdrop?.length ?? 0,
       ]
