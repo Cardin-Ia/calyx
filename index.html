@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#07060c" />
     <link rel="icon" href="./calyx.svg" />
-    <script type="module" crossorigin src="./assets/index-CCk-XHHG.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DzBaa8Hi.css">
+    <script type="module" crossorigin src="./assets/index-D5DGdRBM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-eae_roQX.css">
   </head>
   <body>
     <main>
@@ -162,7 +162,6 @@
         <div class="writer-line">
           <span id="writer-count"></span><button id="writer-done">Done</button>
         </div>
-        <div id="writer-flowers" role="group" aria-label="Choose a flower"></div>
         <div class="writer-actions">
           <button id="writer-replay"><i data-icon="RotateCcw"></i>Replay</button>
           <button id="writer-read"><i data-icon="BookOpen"></i><span>Read tag</span></button>
@@ -173,6 +172,10 @@
         <div class="hint">
           <i data-icon="Move"></i>Drag to rotate<span></span><i data-icon="ScanSearch"></i
           ><span id="zoomText">Scroll to zoom</span>
+        </div>
+        <div id="flower-pick" hidden>
+          <p id="flower-pick-label">Change the flower</p>
+          <div id="writer-flowers" role="group" aria-labelledby="flower-pick-label"></div>
         </div>
         <nav aria-label="Flower collection"></nav>
       </footer>
