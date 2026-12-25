@@ -341,6 +341,14 @@
    "made": "FLUX.2 klein, seed 1361310834 · Upsampler/trellis-2, seed 1124021652 · 62 s",
    "reference": "a-golden-retriever-25dec-2-reference.jpg",
    "views": "a-golden-retriever-25dec-2-views.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": "6, no GPU time left",
+   "day": "2026-12-25",
+   "result": "unfinished",
+   "note": "Second picture service (Z-Image Turbo) refused: not enough free GPU time. Nothing drawn",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 60 seconds and 78 are left. Try again in 23 h 48 min. Signing in with a free Hugging Face account give"
   }
  ]
 }
