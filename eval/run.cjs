@@ -39,8 +39,33 @@ async function one(browser, prompt) {
     let s = await until((s) => s.accept || s.failed || (!s.maker && !s.open), 100000)
     if (!s.accept) throw Error(s.failed ? s.text : 'Not routed to the 3D models')
     // Keep the picture now, so a run that stops at the 3D step still shows what was drawn.
+    const keep = async () => {
     const drawn = await page.evaluate(async () => { const b = await (await fetch(document.getElementById('maker-picture').src)).blob(); return new Promise((f) => { const x = new FileReader(); x.onload = () => f({ type: b.type, data: x.result.split(',')[1] }); x.readAsDataURL(b) }) })
     fs.writeFileSync(path.join(dir, 'reference.' + (drawn.type.split('/')[1] || 'png')), Buffer.from(drawn.data, 'base64'))
+    return drawn
+    }
+    let drawn = await keep()
+    // LOOK=1 waits for someone to look at each picture, as a visitor would: write
+    // "ok" to the file verdict to build it, or "redo" to press Draw another.
+    if (process.env.LOOK) {
+      const verdict = path.join(dir, 'verdict')
+      record.rejected = 0
+      for (;;) {
+        const end = Date.now() + 15 * 60000
+        while (!fs.existsSync(verdict) && Date.now() < end) await page.waitForTimeout(500)
+        const say = fs.existsSync(verdict) ? fs.readFileSync(verdict, 'utf8').trim() : 'stop'
+        fs.rmSync(verdict, { force: true })
+        if (say === 'ok') break
+        const file = path.join(dir, 'reference.' + (drawn.type.split('/')[1] || 'png'))
+        fs.renameSync(file, file.replace('reference.', 'rejected-' + ++record.rejected + '.'))
+        if (say !== 'redo') throw Error('Picture rejected')
+        await page.click('#maker-redraw')
+        await page.waitForTimeout(400)
+        s = await until((s) => s.accept || s.failed, 100000)
+        if (!s.accept) throw Error(s.text)
+        drawn = await keep()
+      }
+    }
     if (process.env.PICTURE_ONLY) await page.locator('#maker').screenshot({ path: path.join(dir, 'panel.png') })
     else {
       await page.click('#maker-accept')

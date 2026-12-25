@@ -31,8 +31,8 @@ function frame(filled: (x: number, y: number) => number, w: number, h: number, r
   return { mask, color }
 }
 // The pictures have a plain studio backdrop. Walk in from the border across
-// anything smooth, which also crosses soft shadows.
-export function subject({ data, width: w, height: h }: Pixels): View | undefined {
+// anything smooth, which also crosses soft shadows. What is left is the subject.
+export function standing({ data, width: w, height: h }: Pixels): Uint8Array {
   const back = new Uint8Array(w * h),
     queue = new Int32Array(w * h)
   let n = 0
@@ -88,7 +88,12 @@ export function subject({ data, width: w, height: h }: Pixels): View | undefined
     sizes.push(end)
   }
   const least = Math.max(...sizes) * 0.01
-  return frame((x, y) => (sizes[piece[y * w + x]] > least ? 1 : 0), w, h, (i, j) => data[i * 4 + j] / 255)
+  return back.map((_, i) => (sizes[piece[i]] > least ? 1 : 0))
+}
+export function subject(picture: Pixels): View | undefined {
+  const { data, width: w, height: h } = picture,
+    mask = standing(picture)
+  return frame((x, y) => mask[y * w + x], w, h, (i, j) => data[i * 4 + j] / 255)
 }
 export function project(position: ArrayLike<number>, tint: ArrayLike<number>, yaw: number, pitch: number): View | undefined {
   const grid = 72,

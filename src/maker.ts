@@ -1,4 +1,5 @@
 import { account, clientId, finishSignIn, signIn, signOut } from './auth'
+import { forShaping } from './scene'
 import { buildMesh, drawPicture, explain, type Picture } from './spaces'
 import { listModels, removeModel, saveDraft, saveModel, takeDraft, type Made } from './models'
 
@@ -110,7 +111,7 @@ export function setupMaker(host: Host) {
     const began = Date.now()
     const mesh = await work(
       'Starting the 3D model…',
-      (signal) => buildMesh(from.blob, number, { token: account()?.token, signal, report }),
+      async (signal) => buildMesh(await forShaping(from.blob), number, { token: account()?.token, signal, report }),
       () => void build(),
     )
     if (!mesh) return

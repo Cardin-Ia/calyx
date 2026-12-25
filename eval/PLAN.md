@@ -4,7 +4,7 @@ Free Hugging Face accounts get about five or six 3D models a day (300 GPU second
 
 ## Each day
 1. Build with `VITE_CALYX_PLANNER_URL` set to the live Worker, into a folder outside the repo. Run `SITE=<build> node eval/run.cjs <out> <attempt> "<prompt>"` until runs are refused. Add `FORCE=1` if a prompt routes to local flowers.
-2. Look at the reference first. A wrong picture is a failed attempt, recorded as such.
+2. Look at the reference first. With `LOOK=1` the run stops at each picture until you write `ok` or `redo` to the file `verdict` in its folder, like a visitor choosing **Draw another**. Every rejected picture is counted in the attempt's note.
 3. `npm run dev`, then `node eval/shoot.cjs <glb>`. Inspect all four views, and `app.png`.
 4. Give the views, with a neutral file name and no prompt, to a fresh reviewer: "What is this? What looks wrong?"
 5. Fail if the subject is misidentified, parts are missing, extra, fused or floating, colors are wrong, or the back is broken or flat.
