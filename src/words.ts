@@ -50,8 +50,9 @@ export function wordAtlas(text: string, width: number, height: number) {
 
 // Letters for points, which appear at any size: one row, with mipmaps.
 export const tile = 64
-export function letterAtlas(text: string) {
-  const letters = [...new Set(text)].slice(0, 60).join('')
+export function letterAtlas(text: string, spelled = false) {
+  // Spelled keeps the words in order, so the nth letter is the nth tile.
+  const letters = spelled ? text.slice(0, 64) : [...new Set(text)].slice(0, 60).join('')
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = tile * 8
   const ctx = canvas.getContext('2d')!

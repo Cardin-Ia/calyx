@@ -6,7 +6,8 @@ import { hueOf, wrapLines, type Act, type Mix, type Paper } from './keepsake'
 import { ribbon, typeface } from './words'
 import type { Stage } from './light'
 import { daylight } from './solid'
-import { finer, glowDot, glowing, small, sprinkle } from './sprinkle'
+import { inkGLSL, typeFragment, typeset } from './lettering'
+import { finer, glowDot, glowing, petalDot, petalGLSL, small, sprinkle } from './sprinkle'
 
 const tie = -1.95,
   foot = -4.05
@@ -61,7 +62,8 @@ export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
     tint = new Float32Array(points * 3),
     piece = new Float32Array(points * 4),
     st = new Float32Array(points * 2),
-    turn = new Float32Array(points)
+    turn = new Float32Array(points),
+    hem = new Float32Array(points)
   const index = new Uint32Array(cells * 6)
   let n = 0,
     k = 0
@@ -72,6 +74,9 @@ export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
     const grid: V[] = []
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) grid.push(patch.at(i / nu, j / nv, open))
     for (const p of grid) middle.addScaledVector(p, 1 / grid.length)
+    // Tubes close on themselves. Only an open petal has edges at its sides.
+    const mid = Math.floor(nv / 2) * (nu + 1)
+    const closed = grid[mid].distanceTo(grid[mid + nu]) < 0.02 * grid[mid].distanceTo(grid[mid + (nu >> 1)]) + 1e-6
     const get = (i: number, j: number) => grid[Math.min(nv, Math.max(0, j)) * (nu + 1) + Math.min(nu, Math.max(0, i))]
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
@@ -90,6 +95,7 @@ export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
         tint.set([color.x, color.y, color.z], n * 3)
         piece.set([middle.x, middle.y, middle.z, chance(id * 1.37)], n * 4)
         turn[n] = patch.order
+        hem[n] = closed ? 0 : Math.max(Math.abs((2 * i) / nu - 1), j / nv)
         // Along and across, the way veins run.
         st.set([j / nv, i / nu], n * 2)
         n++
@@ -109,6 +115,7 @@ export function solid(from: Patch[], open: 0 | 1 = 1, fine = 1) {
   g.setAttribute('piece', new T.BufferAttribute(piece, 4))
   g.setAttribute('turn', new T.BufferAttribute(turn, 1))
   g.setAttribute('st', new T.BufferAttribute(st, 2))
+  g.setAttribute('hem', new T.BufferAttribute(hem, 1))
   g.setIndex(new T.BufferAttribute(index, 1))
   return g
 }
@@ -156,6 +163,7 @@ export function pieces(skin: Skin, many = 26) {
   g.setAttribute('piece', new T.BufferAttribute(piece, 4))
   g.setAttribute('turn', new T.BufferAttribute(turn, 1))
   g.setAttribute('st', new T.BufferAttribute(new Float32Array(from.length * 2), 2))
+  g.setAttribute('hem', new T.BufferAttribute(new Float32Array(from.length), 1))
   g.setIndex(new T.BufferAttribute(cells, 1))
   return g
 }
@@ -342,15 +350,23 @@ function knot(p: ReturnType<typeof palette>): Patch[] {
 }
 
 const common = /* glsl */ `
-uniform float clock,time,breeze,firm,loose;
+uniform float clock,time,breeze,firm,loose,typed;
 varying vec3 tone,facingN,eyeAt;
-varying vec2 along;attribute vec2 st;
+varying vec2 along;varying float edge;uniform float petal;attribute float hem;
+#ifdef TYPE
+const vec2 st=vec2(0.);
+attribute vec2 sort;varying float nth;varying vec3 ink;
+uniform float unit,grainSize,density,touch,aspect,force,typeSize;uniform vec2 pointer;
+#else
+attribute vec2 st;
+#endif
 varying float glint;
 #ifdef GRAIN
 uniform float pixels,grainSize,density,touch,aspect,force;uniform vec2 pointer;
 attribute vec3 mote;varying float spark;
-${glowing}
+${glowing}${petalGLSL}
 #endif
+${inkGLSL}
 vec3 swing(vec3 p){
   float high=smoothstep(-1.9,3.6,p.y);
   p.x+=.05*breeze*high*sin(time*1.1+p.y*.7+p.z*.4);
@@ -365,12 +381,25 @@ float sweep(vec3 p){
 }
 void finish(vec3 p,vec3 n,vec3 color){
   vec4 e=modelViewMatrix*vec4(p,1.);
-  eyeAt=e.xyz;facingN=normalMatrix*n;tone=color;glint=sweep(p);along=st;
+  eyeAt=e.xyz;facingN=normalMatrix*n;tone=color;glint=sweep(p);along=st;edge=hem;
 #ifndef GRAIN
   // Seen as light, a surface is only the shade behind its grains.
   e.z-=.03*loose;
 #endif
+#ifndef TYPE
+  e.z-=.05*typed;
+#endif
   gl_Position=projectionMatrix*e;
+#ifdef TYPE
+  nth=sort.x;
+  if(sort.y>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+  vec2 delta=(gl_Position.xy/gl_Position.w-pointer)*vec2(aspect,1.);
+  float near=exp(-dot(delta,delta)*34.)*touch;
+  ink=inked(tone,facingN,eyeAt)+glint*(.5*tone+.16)+tone*near*.25;
+  e.xy+=delta*1.1*near*force;e.z+=near*.25;
+  gl_Position=projectionMatrix*e;
+  gl_PointSize=max(1.,unit*typeSize*grainSize*20./(-e.z));
+#endif
 #ifdef GRAIN
   if(mote.z>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
   // Points step aside for the pointer, as they do in the garden.
@@ -379,15 +408,18 @@ void finish(vec3 p,vec3 n,vec3 color){
   e.xy+=(delta*1.22+.1*vec2(sin(mote.z*135.),cos(mote.z*910.)))*near*force;e.z+=near*.23;
   gl_Position=projectionMatrix*e;
   tone*=mote.y;
-  float size;glowPoint(mote,pixels,grainSize,time,-e.z,spark,size);
+  float size;
+  if(petal>.5){tone=petalTone(tone,hem,st.x,mote.z);petalPoint(mote,pixels,grainSize,time,-e.z,spark,size);}
+  else glowPoint(mote,pixels,grainSize,time,-e.z,spark,size);
   gl_PointSize=size;
 #endif
 }`
-const surface = lightGLSL + daylight + glowDot + `
+const surface = lightGLSL + daylight + glowDot + petalDot + `
 varying vec3 tone,facingN,eyeAt;
 varying vec2 along;
 varying float glint;
-uniform float clear,firm,silk,loose;
+uniform float clear,firm,silk,loose,typed,petal;
+varying float edge;
 #ifdef GRAIN
 varying float spark;
 #endif
@@ -397,18 +429,28 @@ void main(){
   float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
   float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
   vec3 g=tone*(.5+.8*key+.3*rim)*(1.06-.4*pow(dot(tone,vec3(.333)),2.))+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
-  gl_FragColor=vec4(g,glowDot(spark));
+  if(petal>.5)g=tone*(.62+.66*key+.35*rim)+glint*(.5*tone+.16)+spark*vec3(1.,.85,.75);
+  gl_FragColor=vec4(g,petal>.5?petalDot(spark):glowDot(spark));
   return;
 #endif
   if(loose>.5){
     vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
-    gl_FragColor=vec4(tone*(.2+.34*max(0.,dot(N,normalize(vec3(-.5,.74,.6))))),clear);
+    // Petals thin out toward their edges, so only loose grains are left there.
+    if(petal>.5&&grainAt(gl_FragCoord.xy)<smoothstep(.74,.98,edge))discard;
+    gl_FragColor=vec4(tone*(petal>.5?.13:.2)+tone*(petal>.5?.27:.34)*max(0.,dot(N,normalize(vec3(-.5,.74,.6)))),clear);
+    return;
+  }
+  if(typed>.5){
+    // Nearly dark behind its letters. The alpha asks for faint type between them.
+    gl_FragColor=vec4(tone*(.52+.4*glint),.76);
     return;
   }
   vec3 c=firm>.5?daylit(tone,facingN,eyeAt,along,silk):shade(tone,facingN,eyeAt);
   c+=glint*(.34*tone+.14);
   gl_FragColor=vec4(c,clear);
 }`
+// Smaller than on a single flower, for heads that are smaller too.
+const typeGap = 0.05
 const headVertex = common + `
 attribute vec3 tint;attribute vec4 piece;attribute float turn;
 attribute vec4 spot;attribute vec4 pose;attribute vec3 fate;
@@ -570,30 +612,54 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   const clock = { value: 0 }
   const u = stage.uniforms
   const loose = { value: 0 }
-  const shared = { loose, clock, time: u.time, breeze: u.breeze, firm: stage.composite.firm, ...stage.sun }
+  const typed = stage.composite.typed
+  const shared = { loose, typed, clock, time: u.time, breeze: u.breeze, firm: stage.composite.firm, ...stage.sun }
   const light = { ...shared, pixels: u.pixels, grainSize: u.grainSize, density: u.density, touch: u.touch, aspect: u.aspect, force: u.force, pointer: u.pointer }
   const material = (vertexShader: string, extra: Record<string, T.IUniform> = {}, fragmentShader = surface) =>
-    new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms: { ...shared, clear: { value: 1 }, silk: { value: 0.12 }, ...extra } })
+    new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms: { ...shared, clear: { value: 1 }, silk: { value: 0.12 }, petal: { value: 0 }, ...extra } })
   // Each surface also has a version made of light, made when first seen.
-  const surfaces: { mesh: T.Mesh; count: number; points?: T.Points }[] = []
-  const keep = (mesh: T.Mesh, count: number) => {
-    surfaces.push({ mesh, count: Math.round(count * (small() ? 0.6 : 1)) })
+  const surfaces: { mesh: T.Mesh; count: number; points?: T.Points; type?: T.Points; scale: number }[] = []
+  const keep = (mesh: T.Mesh, count: number, scale = 1) => {
+    surfaces.push({ mesh, scale, count: Math.round(count * (small() ? 0.6 : 1)) })
     return mesh
+  }
+  const many = (from: T.BufferGeometry, g: T.BufferGeometry) => {
+    if (!(from instanceof T.InstancedBufferGeometry)) return g
+    const all = new T.InstancedBufferGeometry()
+    for (const [name, a] of Object.entries(g.attributes)) all.setAttribute(name, a)
+    for (const name of ['spot', 'pose', 'fate']) all.setAttribute(name, from.getAttribute(name))
+    all.instanceCount = from.instanceCount
+    return all
+  }
+  // And one made of letters, set along its petals and folds.
+  let size = 0
+  function inscribe() {
+    if (size === stage.typeScale) return
+    size = stage.typeScale
+    for (const s of surfaces) {
+      if (s.type) {
+        s.type.geometry.dispose()
+        ;(s.type.material as T.Material).dispose()
+        s.type.removeFromParent()
+      }
+      const from = s.mesh.geometry
+      const g = typeset(from, (typeGap * size) / s.scale, 60000)
+      const m = s.mesh.material as T.ShaderMaterial
+      // Thorn, fold or petal, a stem's shader drops what has not grown yet.
+      const front = m.vertexShader === stemVertex ? typeFragment.replace('void main(){', 'varying float up;\nvoid main(){\n  if(up>0.)discard;') : typeFragment
+      s.type = new T.Points(many(from, g), new T.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: front, transparent: true, defines: { TYPE: 1 }, uniforms: { ...m.uniforms, ...light, ...stage.type, unit: u.unit, typeSize: { value: g.userData.gap * s.scale * 1.52 } } }))
+      s.type.frustumCulled = false
+      s.type.renderOrder = s.mesh.renderOrder + 0.05
+      group.add(s.type)
+    }
   }
   function scatter() {
     for (const s of surfaces) {
       if (s.points) continue
       const from = s.mesh.geometry
-      let g: T.BufferGeometry = sprinkle(from, s.count)
-      if (from instanceof T.InstancedBufferGeometry) {
-        const many = new T.InstancedBufferGeometry()
-        for (const [name, a] of Object.entries(g.attributes)) many.setAttribute(name, a)
-        for (const name of ['spot', 'pose', 'fate']) many.setAttribute(name, from.getAttribute(name))
-        many.instanceCount = from.instanceCount
-        g = many
-      }
+      const g = sprinkle(from, s.count)
       const m = s.mesh.material as T.ShaderMaterial
-      s.points = new T.Points(g, new T.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, transparent: true, depthWrite: false, defines: { GRAIN: 1 }, uniforms: { ...m.uniforms, ...light } }))
+      s.points = new T.Points(many(from, g), new T.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, transparent: true, depthWrite: !!m.uniforms.petal.value, defines: { GRAIN: 1 }, uniforms: { ...m.uniforms, ...light } }))
       s.points.frustumCulled = false
       s.points.renderOrder = s.mesh.renderOrder + 0.05
       group.add(s.points)
@@ -602,7 +668,14 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   group.userData.animate = () => {
     loose.value = +(stage.look === 'particles')
     if (loose.value) scatter()
-    for (const s of surfaces) if (s.points) s.points.visible = !!loose.value
+    if (stage.look === 'ascii') inscribe()
+    for (const s of surfaces) {
+      if (s.points) s.points.visible = !!loose.value
+      if (s.type) s.type.visible = stage.look === 'ascii'
+      // Paper set in type is dense enough to hide what it wraps.
+      const m = s.mesh.material as T.ShaderMaterial
+      m.transparent = stage.look !== 'ascii' && m.uniforms.clear.value < 1
+    }
     return () => {}
   }
 
@@ -628,9 +701,9 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
     g.setAttribute('pose', new T.InstancedBufferAttribute(pose, 4))
     g.setAttribute('fate', new T.InstancedBufferAttribute(fate, 3))
     g.instanceCount = mine.length
-    const mesh = new T.Mesh(g, material(headVertex, { silk: { value: kind.skin ? 0 : 1 } }))
+    const mesh = new T.Mesh(g, material(headVertex, { silk: { value: kind.skin ? 0 : 1 }, petal: { value: 1 } }))
     mesh.frustumCulled = false
-    group.add(keep(mesh, Math.min(70000, 620000 / heads.length)))
+    group.add(keep(mesh, Math.min(80000, 700000 / heads.length), mine.reduce((n, h) => n + h.size, 0) / mine.length))
   }
 
   // Stems, with a few leaves tucked under large flowers.
@@ -662,7 +735,7 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
   const height = stems.getAttribute('position'),
     turns = stems.getAttribute('turn')
   for (let i = 0; i < turns.count; i++) turns.setX(i, (height.getY(i) - foot + 0.2) / (3.4 - foot))
-  const stalks = new T.Mesh(stems, material(stemVertex, {}, stemFragment))
+  const stalks = new T.Mesh(stems, material(stemVertex, { petal: { value: 1 } }, stemFragment))
   stalks.frustumCulled = false
   group.add(keep(stalks, 90000))
 
@@ -674,13 +747,13 @@ export function wrappedBouquet(choice: string, text: string, stage: Stage, _seal
       st = g.getAttribute('st')
     for (let k = 0; k < t.count; k++) t.setX(k, st.getX(k))
     const clear = [1, 0.8, 0.8, 0.6, 1][i]
-    const m = material(paperVertex, { begin: { value: 2.75 + [0.1, 0.2, 0.3, 0.42, 0][i] }, clear: { value: clear } })
+    const m = material(paperVertex, { begin: { value: 2.75 + [0.1, 0.2, 0.3, 0.42, 0][i] }, clear: { value: clear }, petal: { value: 1 } })
     if (clear < 1) m.transparent = true
     const mesh = new T.Mesh(g, m)
     mesh.frustumCulled = false
     mesh.renderOrder = 1 + i * 0.1
     // Front sheets are thinner, so the flowers glow through them.
-    group.add(keep(mesh, [120000, 60000, 60000, 26000, 16000][i]))
+    group.add(keep(mesh, [130000, 100000, 100000, 40000, 24000][i]))
   })
   const bow = new T.Mesh(solid(knot(p), 1, 2.4), material(plainVertex, { begin: { value: 3.75 } }))
   bow.renderOrder = 2

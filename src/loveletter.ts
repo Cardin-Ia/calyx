@@ -8,7 +8,7 @@ import type { Stage } from './light'
 import { findSeal, seals, waxAt, waxBody } from './seals'
 import { posy, solid } from './wrapped'
 import { daylight } from './solid'
-import { finer, glowDot, glowing, small, sprinkle } from './sprinkle'
+import { finer, glowDot, glowing, small, sprinkle, petalDot, petalGLSL } from './sprinkle'
 
 // Envelope and paper, in scene units.
 const W = 5.5,
@@ -195,7 +195,7 @@ function flesh(bodies: Body[]) {
     }
   }
   const g = new T.BufferGeometry()
-  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['bud', bud, 3], ['budN', budN, 3], ['tint', tint, 3], ['info', info, 2], ['st', st, 2]] as const) g.setAttribute(name, new T.BufferAttribute(list, size))
+  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['bud', bud, 3], ['budN', budN, 3], ['tint', tint, 3], ['info', info, 2], ['st', st, 2], ['hem', new Float32Array(points), 1]] as const) g.setAttribute(name, new T.BufferAttribute(list, size))
   g.setIndex(new T.BufferAttribute(index, 1))
   return g
 }
@@ -655,12 +655,13 @@ void main(){
   const { head, green, bodies = [] } = bouquet ? bunch(choice, paper, mix, dyes) : plant(bloom)
   let drops: Drop[] = []
   // Intricate flowers get slightly larger type instead of more of it.
-  for (let gap = step; ; gap *= 1.12) {
+  const fill = bouquet && !small() ? 90000 : 42000
+  for (let gap = bouquet ? 0.052 : step; ; gap *= 1.12) {
     drops = []
     let reached = compose(head, 0, gap, drops, 0)
     for (const b of bodies) reached = cover(b, gap, drops, reached)
     compose(green, 1, Math.max(step, gap * 0.95), drops, reached)
-    if (drops.length < 42000 || gap > 0.13) {
+    if (drops.length < fill || gap > 0.13) {
       own.scale.value = own.scale.value
       group.userData.gap = gap
       break
@@ -1050,9 +1051,9 @@ void main(){
 }`
   const flowerVertex =
     life +
-    glowing +
+    petalGLSL +
     `
-attribute vec3 bud,budN,tint;attribute vec2 info,st;uniform float loose;
+attribute vec3 bud,budN,tint;attribute vec2 info,st;attribute float hem;uniform float loose;varying float edge;
 varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;
 uniform vec3 hue;
 #ifdef GRAIN
@@ -1066,12 +1067,12 @@ void main(){
   vec3 home=mix(bud,position,open);
   vec3 n=normalize(mix(budN,normal,open)+1e-5);
   vec3 p=home;
-  tone=tint;pale=0.;along=st;
+  tone=tint;pale=0.;along=st;edge=hem;
   float front=mix(-4.1,4.2,ease(.55,3.1,t));
 #ifdef GRAIN
   gl_PointSize=1.;
   if(t<0.||mote.z>density)return;
-  tone*=mote.y;
+  tone=petalTone(tint*mote.y,hem,st.x,mote.z);
   if(info.y>.5){
     if(home.y>front||(open<.02&&distance(position,bud)>.12))return;
     pale=exp(-(front-home.y)*7.)*(1.-ease(2.8,3.2,t));
@@ -1110,15 +1111,15 @@ void main(){
   float by=exp(-dot(delta,delta)*27.)*touch*ease(5.,6.,t);
   e.xy+=(delta*1.22+.1*vec2(sin(mote.z*135.),cos(mote.z*910.)))*by*force;e.z+=by*.23;
   gl_Position=projectionMatrix*e;
-  float size;glowPoint(mote,pixels,grainSize,time,-e.z,spark,size);
+  float size;petalPoint(mote,pixels,grainSize,time,-e.z,spark,size);
   gl_PointSize=size;
 #endif
 }`
   const flowerFragment =
     daylight +
-    glowDot +
+    petalDot +
     `
-varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale;uniform float silk,loose;
+varying vec3 tone,facingN,eyeAt;varying vec2 along;varying float show,pale,edge;uniform float silk,loose;
 #ifdef GRAIN
 varying float spark;
 #endif
@@ -1127,13 +1128,15 @@ void main(){
   vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
   float key=max(0.,dot(N,normalize(vec3(-.5,.74,.6))));
   float rim=pow(1.-max(0.,dot(N,normalize(-eyeAt))),2.5);
-  gl_FragColor=vec4(tone*(.5+.8*key+.3*rim)*(1.06-.4*pow(dot(tone,vec3(.333)),2.))+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),glowDot(spark));
+  gl_FragColor=vec4(tone*(.62+.66*key+.35*rim)+pale*vec3(.4,.5,.45)+spark*vec3(1.,.85,.75),petalDot(spark));
   return;
 #endif
   if(show<.996&&grainAt(gl_FragCoord.xy)>=show)discard;
   if(loose>.5){
     vec3 N=normalize(facingN);if(dot(N,-eyeAt)<0.)N=-N;
-    gl_FragColor=vec4(tone*(.2+.34*max(0.,dot(N,normalize(vec3(-.5,.74,.6))))),1.);
+    // Petals thin out toward their edges, so only loose grains are left there.
+    if(grainAt(gl_FragCoord.xy)<smoothstep(.74,.98,edge))discard;
+    gl_FragColor=vec4(tone*(.13+.27*max(0.,dot(N,normalize(vec3(-.5,.74,.6))))),1.);
     return;
   }
   gl_FragColor=vec4(daylit(tone,facingN,eyeAt,along,silk),1.);
@@ -1224,7 +1227,7 @@ void main(){
       g.setAttribute('info', new T.BufferAttribute(info, 2))
       g.deleteAttribute('piece')
       g.deleteAttribute('turn')
-      const count = (kind ? (bouquet ? 110000 : 42000) : bouquet ? 300000 : 190000) * (small() ? 0.55 : 1)
+      const count = (kind ? (bouquet ? 150000 : 60000) : bouquet ? 560000 : 260000) * (small() ? 0.55 : 1)
       return [{ g, silk: kind ? 0.2 : 1, count: Math.round(count) }]
     })
     if (bodies.length) parts.push({ g: flesh(bodies), silk: 0, count: Math.round((head.length ? Math.min(240000, bodies.length * 40000) : 300000) * (small() ? 0.55 : 1)) })
@@ -1242,7 +1245,7 @@ void main(){
         for (let i = 0; i < from.length; i++) from[i] = chance(i * 1.31 + 0.7)
         loose.setAttribute('from', new T.BufferAttribute(from, 4))
       }
-      return new T.Points(loose, new T.ShaderMaterial({ defines: { GRAIN: 1 }, transparent: true, depthWrite: false, vertexShader, fragmentShader, uniforms }))
+      return new T.Points(loose, new T.ShaderMaterial({ defines: { GRAIN: 1 }, transparent: true, depthWrite: g !== sheet, vertexShader, fragmentShader, uniforms }))
     }
     const list: T.Object3D[] = [
       make(sheet, small() ? 190000 : 420000, stationeryVertex, stationeryFragment),

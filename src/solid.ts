@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { dyeGLSL } from './dye'
 import type { Stage } from './light'
+import { inkGLSL, typeFragment, typeset } from './lettering'
 
 // The solid look: porcelain-smooth surfaces under one soft key light, with real
 // shadows, light that shines through thin petals, and fine veins up close.
@@ -57,7 +58,28 @@ vec3 daylit(vec3 tint,vec3 n,vec3 eye,vec2 st,float silk){
 
 // The flower, creature or part as one surface. It moves exactly like its
 // particles, so the shared motion code is passed in.
-export function firm(geometry: T.BufferGeometry, stage: Stage, motion?: { code: string; uniforms?: Record<string, T.IUniform>; clear?: boolean }) {
+type Motion = { code: string; uniforms?: Record<string, T.IUniform>; clear?: boolean }
+const moving = (motion?: Motion) => `
+uniform float time,breeze${motion?.uniforms ? ',tempo,travel' : ''};
+attribute float pigment;
+vec3 move(vec3 from){
+  vec3 position=from;
+  vec3 p = position;
+  ${motion?.code ?? ''}
+  float sway=sin(1.25*time+p.y*.83+p.z*.5);
+  p.x+=.044*sway*breeze;
+  p.y+=.029*sin(time+p.x*1.9)*breeze;
+  p.z+=.054*sin(time*.97+p.y*2.+p.x)*breeze;
+  return p;
+}
+// Moving wings carry their normals with them.
+vec3 turned(vec3 p,vec3 at,vec3 n){
+  vec3 a=normalize(abs(n.y)>.9?cross(n,vec3(1.,0.,0.)):cross(n,vec3(0.,1.,0.)));
+  vec3 b=cross(n,a);
+  vec3 c=cross(move(at+a*.002)-p,move(at+b*.002)-p);
+  return dot(c,c)>1e-14?normalize(c):n;
+}`
+export function firm(geometry: T.BufferGeometry, stage: Stage, motion?: Motion) {
   const u = stage.uniforms
   const material = new T.ShaderMaterial({
     side: T.DoubleSide,
@@ -74,28 +96,13 @@ export function firm(geometry: T.BufferGeometry, stage: Stage, motion?: { code: 
       dyeKeep: u.dyeKeep,
       ...motion?.uniforms,
     },
-    vertexShader: dyeGLSL + `
-attribute vec3 tint;attribute vec2 st;attribute float pigment;
-uniform float time,breeze${motion?.uniforms ? ',tempo,travel' : ''};
+    vertexShader: dyeGLSL + moving(motion) + `
+attribute vec3 tint;attribute vec2 st;
 varying vec3 tone,facingN,eyeAt,home;varying vec2 along;varying float kind;varying vec4 at;
-vec3 move(vec3 from){
-  vec3 position=from;
-  vec3 p = position;
-  ${motion?.code ?? ''}
-  float sway=sin(1.25*time+p.y*.83+p.z*.5);
-  p.x+=.044*sway*breeze;
-  p.y+=.029*sin(time+p.x*1.9)*breeze;
-  p.z+=.054*sin(time*.97+p.y*2.+p.x)*breeze;
-  return p;
-}
 void main(){
   tone=dyed(tint);along=st;kind=pigment;home=position;
   vec3 p=move(position);
-  // Moving wings carry their normals with them.
-  vec3 a=normalize(abs(normal.y)>.9?cross(normal,vec3(1.,0.,0.)):cross(normal,vec3(0.,1.,0.)));
-  vec3 b=cross(normal,a);
-  vec3 turned=cross(move(position+a*.002)-p,move(position+b*.002)-p);
-  facingN=normalMatrix*(dot(turned,turned)>1e-14?normalize(turned):normal);
+  facingN=normalMatrix*turned(p,position,normal);
   vec4 e=modelViewMatrix*vec4(p,1.);
   eyeAt=e.xyz;
   gl_Position=at=projectionMatrix*e;
@@ -118,6 +125,80 @@ void main(){
   mesh.frustumCulled = false
   mesh.userData.skin = false
   return mesh
+}
+// The same surface set in type: letters along every petal, over a dark shape of
+// the petal itself.
+export function lettered(geometry: T.BufferGeometry, stage: Stage, motion?: Motion, gap = 0.06, limit = 60000) {
+  const u = stage.uniforms
+  const type = typeset(geometry, gap, limit)
+  const uniforms = {
+    ...stage.type,
+    time: u.time, breeze: u.breeze, scatter: u.scatter, density: u.density, drift: u.drift, touch: u.touch, pointer: u.pointer, aspect: u.aspect, force: u.force, unit: u.unit, grainSize: u.grainSize, dye: u.dye, dyeKeep: u.dyeKeep,
+    ...motion?.uniforms,
+  }
+  const start = dyeGLSL + moving(motion) + `
+attribute vec3 tint;uniform float scatter,density,touch,aspect;uniform vec2 pointer;`
+  const body = new T.Mesh(
+    geometry,
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms,
+      vertexShader: start + `
+varying vec3 c;varying vec4 at;
+void main(){
+  c=dyed(tint);
+  vec4 e=modelViewMatrix*vec4(move(position),1.);
+  e.z-=.05;
+  gl_Position=at=projectionMatrix*e;
+}`,
+      fragmentShader: `
+uniform float scatter,density,touch,aspect,drift;uniform vec2 pointer;varying vec3 c;varying vec4 at;
+float grainAt(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005837))));}
+void main(){
+  if(grainAt(gl_FragCoord.xy)<scatter*3.+drift*1.4)discard;
+  vec2 delta=(at.xy/at.w-pointer)*vec2(aspect,1.);
+  float open=exp(-dot(delta,delta)*34.)*touch;
+  // About three quarters asks the final pass for faint letters here.
+  gl_FragColor=vec4(c*.52*mix(.35,1.,density)*(1.-.5*open),.76);
+}`,
+    }),
+  )
+  const letters = new T.Points(
+    type,
+    new T.ShaderMaterial({
+      transparent: true,
+      uniforms,
+      vertexShader: start + inkGLSL + `
+attribute vec2 sort;uniform float unit,grainSize,force,drift;
+varying vec3 ink;varying float nth;
+void main(){
+  nth=sort.x;
+  if(sort.y>density){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+  float seed=sort.y*135.68;
+  vec3 p=move(position);
+  vec3 n=normalMatrix*turned(p,position,normal);
+  p+=vec3(sin(seed),cos(seed*9.),cos(seed*5.+time))*scatter*4.;
+  if(drift>0.){
+    float a=.85*time+seed;
+    p+=drift*drift*(.16+1.7*pow(sort.y,4.))*vec3(sin(a+p.y),cos(a*.86+p.z),sin(a*.64+p.x));
+  }
+  vec4 e=modelViewMatrix*vec4(p,1.);
+  vec4 clip=projectionMatrix*e;
+  vec2 delta=(clip.xy/clip.w-pointer)*vec2(aspect,1.);
+  float near=exp(-dot(delta,delta)*34.)*touch;
+  vec3 c=dyed(tint);
+  ink=inked(c,n,e.xyz)+c*near*.25;
+  e.xy+=delta*1.1*near*force;e.z+=near*.25;
+  gl_Position=projectionMatrix*e;
+  // Letters shrink with a flower that stands small in a group.
+  gl_PointSize=max(1.,unit*${(type.userData.gap * 1.52).toFixed(4)}*length(modelViewMatrix[1].xyz)*grainSize*20./(-e.z));
+}`,
+      fragmentShader: typeFragment,
+    }),
+  )
+  if (!motion?.clear) letters.add(body)
+  letters.frustumCulled = body.frustumCulled = false
+  return letters
 }
 // The key light looks at the garden from the upper left of the viewer.
 export class Sun {

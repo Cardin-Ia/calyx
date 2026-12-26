@@ -20,6 +20,7 @@ export function sprinkle(from: T.BufferGeometry, count: number, dust = 0.1) {
   const lists = Object.entries(from.attributes)
     .filter(([, a]) => !(a instanceof T.InstancedBufferAttribute))
     .map(([name, a]) => ({ name, size: a.itemSize, from: a.array as Float32Array, to: new Float32Array(count * a.itemSize) }))
+  const hem = from.getAttribute('hem')?.array as Float32Array | undefined
   // Size, brightness and an even random number for the density slider.
   const mote = new Float32Array(count * 3)
   let t = 0
@@ -39,13 +40,15 @@ export function sprinkle(from: T.BufferGeometry, count: number, dust = 0.1) {
       for (let j = 0; j < n; j++) l.to[i * n + j] = l.from[a * n + j] * w + l.from[b * n + j] * u + l.from[c * n + j] * v
     }
     const kind = rand()
+    // Petals come apart toward their edges, where most of the glitter is.
+    const rim = hem ? Math.max(0, (hem[a] * w + hem[b] * u + hem[c] * v - 0.72) / 0.28) : 0
     // A few points float off the edges, and fewer still glitter.
-    const loose = kind < 0.05 ? dust * rand() ** 1.8 : 0
+    const loose = kind < 0.05 + 0.2 * rim * rim ? dust * (1 + 0.5 * rim) * rand() ** 1.8 : 0
     if (loose) {
       const push = [(rand() - 0.5) * 2 * loose, (rand() - 0.5) * 2 * loose, (rand() - 0.5) * 2 * loose]
       for (const l of lists) if (l.name === 'position' || l.name === 'bud') for (let j = 0; j < 3; j++) l.to[i * 3 + j] += push[j]
     }
-    mote[i * 3] = kind > 0.998 ? -1.15 : loose ? 0.3 + 0.5 * rand() : 0.66 + 0.7 * rand()
+    mote[i * 3] = kind > 0.998 - 0.0035 * rim ? -1.15 : loose ? 0.3 + 0.5 * rand() : 0.66 + 0.7 * rand()
     mote[i * 3 + 1] = 0.72 + 0.5 * rand()
     mote[i * 3 + 2] = rand()
   }
@@ -68,6 +71,30 @@ void glowPoint(vec3 mote,float pixels,float grainSize,float time,float z,out flo
   // Soft and never tiny: hard specks a pixel wide flicker whenever they move.
   size=max(3.4,1.5*grainSize*pixels*abs(mote.x)*20./z)*(1.+spark*(1.6+shine*4.));
   spark*=.32+shine;
+}
+`
+// Petals and leaves are drawn as the garden draws them: small crisp grains, dark
+// hollows, and pale edges that dissolve into the night.
+export const petalGLSL = `
+void petalPoint(vec3 mote,float pixels,float grainSize,float time,float z,out float spark,out float size){
+  spark=step(mote.x,0.);
+  float shine=pow(max(0.,sin(time*2.+mote.z*135.)),6.);
+  size=max(2.,1.12*grainSize*pixels*abs(mote.x)*20./z)*(1.+spark*(2.2+shine*5.));
+  spark*=.32+shine;
+}
+vec3 petalTone(vec3 c,float hem,float along,float seed){
+  float r=smoothstep(.76,1.02,hem+.1*(fract(seed*57.3)-.5));
+  c*=mix(.7,1.,smoothstep(0.,.45,along));
+  return mix(c,mix(c,vec3(1.),.55)*1.06,r*(.22+.66*fract(seed*91.7)));
+}
+`
+export const petalDot = `
+float petalDot(float spark){
+  vec2 q=abs(gl_PointCoord*2.-1.);float r=length(q);
+  if(r>1.)discard;
+  float a=spark>.01?exp(-r*5.)+pow(1.-min(q.x,q.y),19.)*(1.-r):1.-smoothstep(.66,1.,r);
+  if(a<.065)discard;
+  return a;
 }
 `
 export const glowDot = `

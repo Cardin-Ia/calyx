@@ -539,6 +539,7 @@ function letterSize() {
   // Woven words read best small. Letters keep their size on any screen.
   const cell = Math.max(5, Math.round([0, 0.72, 0.86, 1, 1.4, 1.9][level] * ratio * (narrow ? 2.25 : 3.4)))
   c.cell.value.set(cell, Math.round(cell * 1.48))
+  stage.typeScale = [0, 0.72, 0.86, 1, 1.4, 1.9][level]
 }
 function adjust() {
   letterSize()

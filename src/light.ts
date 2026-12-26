@@ -1,9 +1,9 @@
 import { dispose } from './assembly'
-import { ribbon, strokes, wordAtlas } from './words'
+import { letterAtlas, ribbon, strokes, wordAtlas } from './words'
 import * as T from 'three'
 import { colorOf, dyeGLSL, keptIn } from './dye'
 import { Cloud, rgb, v } from './particles'
-import { Sun, daylight, firm } from './solid'
+import { Sun, daylight, firm, lettered } from './solid'
 import { backdropShader, colorsOf, type Place } from './backdrops'
 
 // The three ways to see everything.
@@ -117,6 +117,8 @@ uniform vec2 res, cell, tileOrigin, frameSize;
 // ASCII weaves words over solid color everywhere. A weave of 1 is a wrapped
 // bouquet with smoke behind it, 2 leaves the letter scene's own type alone.
 uniform float weave,wordCount,time;
+// typed is 1 when the scene has set its own letters along its surfaces.
+uniform float typed;
 // firm is 1 in the solid look. placed is 1 when a backdrop replaces the night.
 uniform float firm,placed,near,far;
 uniform sampler2D depth,place;
@@ -140,7 +142,7 @@ vec3 hueShift(vec3 c){
 // Type set over type. Each layer is shifted by half a letter, so the gaps in
 // one row are filled by the letters behind it, never by flat color.
 float set(vec2 pixel,vec2 shift,out vec2 center,out vec2 block,float skip){
-  vec2 k=weave>1.5?floor(cell*1.6):cell;
+  vec2 k=typed>.5?floor(cell*1.6):cell;
   vec2 st=(pixel+shift)/k;
   block=floor(st);
   center=((block+.5)*k-shift-tileOrigin)/res;
@@ -180,7 +182,7 @@ void main(){
     // Alpha one half marks print, such as the message on a tag. It stays sharp.
     bool print=weave>.5&&raw.a>.36&&raw.a<.64;
     covered=print?1.:smoothstep(.0,.5,raw.a);
-    if(weave<1.5&&ascii>.5&&!print){
+    if(typed<.5&&weave<1.5&&ascii>.5&&!print){
       vec2 st=(p*res+tileOrigin)/cell;
       vec2 block=floor(st);
       vec2 q=cell/res;
@@ -223,18 +225,20 @@ void main(){
       }
       c=mix(c,woven,body);
     }else{
-      // The letter types its own flower. Its card and leaves ask for letters
-      // between those with an alpha of about three quarters.
-      if(weave>1.5&&ascii>.5&&raw.a>.68&&raw.a<.99){
+      // Surfaces set in type ask for smaller letters between their own with an
+      // alpha of about three quarters.
+      if(typed>.5&&ascii>.5){
         vec2 half_=floor(cell*.8),c1,c2,b1,b2;
         float i1=set(pixel,half_,c1,b1,3.),i2=set(pixel,vec2(0.),c2,b2,5.);
-        c*=mix(mix(mix(.14,.7,i2),1.35,i1),1.,smoothstep(.78,.96,raw.a));
+        if(raw.a>.68&&raw.a<.99)c*=mix(mix(mix(.14,.7,i2),1.35,i1),1.,smoothstep(.78,.96,raw.a));
+        // A place is typed as well, more quietly than what stands before it.
+        if(placed>.5&&weave<1.5)yonder.rgb=mix(mix(yonder.rgb*.34,texture2D(place,c2).rgb*.66,i2),texture2D(place,c1).rgb*1.15,i1);
       }
       if(placed<.5)c+=haze(middle)*(1.-covered);
     }
   }else if(placed>.5)covered=raw.a;
   vec3 aura = texture2D(halo,p).rgb*.34+texture2D(mist,p).rgb*.39;
-  vec3 color = c+aura*bloom*(1.-.49*ascii)*(firm>.5?.34:weave>1.5?.5:weave>.5&&ascii>.5||ascii>.5?.62:1.);
+  vec3 color = c+aura*bloom*(1.-.49*ascii)*(firm>.5?.34:typed>.5?.5:weave>1.5?.85:weave>.5&&ascii>.5||ascii>.5?.62:1.);
   if(moon>0.){
     vec3 fog=texture2D(mist,p).rgb;
     float charge=dot(fog,vec3(.2,.4,.4));
@@ -367,6 +371,7 @@ export class Stage {
     cutout: { value: 0 },
     solid: { value: 0 },
     weave: { value: 0 },
+    typed: { value: 0 },
     words: { value: null as T.Texture | null },
     wordCount: { value: 1 },
     smoke: { value: new T.Color(0, 0, 0) },
@@ -378,6 +383,10 @@ export class Stage {
     depth: { value: null as T.Texture | null },
     place: { value: null as T.Texture | null },
   }
+  // The words, as tiles for letters that lie on a surface.
+  type = { letters: { value: null as T.Texture | null }, letterCount: { value: 1 } }
+  // How large those letters are, 1 as designed.
+  typeScale = 1
   private sunlight = new Sun()
   sun = this.sunlight.uniforms
   look: Look = 'particles'
@@ -524,6 +533,41 @@ export class Stage {
       o.add(body)
     }
   }
+  // The same surfaces set in type. Models keep their woven picture, because
+  // their detail is in their texture, so one in the scene decides for all.
+  private inscribe() {
+    const list: T.Points[] = []
+    let able = true
+    this.cloud.traverseVisible((o) => {
+      if (o instanceof T.Mesh && !o.userData.firmBody && !o.parent?.userData.lettered) able = false
+      if (!(o instanceof T.Points) || o.userData.lettered) return
+      if (o.geometry.userData.cast) list.push(o)
+      // Sparks and dust have no surface. They stay points of light.
+      else if (o.geometry.getAttribute('info')) o.layers.enable(layer.type)
+    })
+    if (!able || !list.length) return false
+    const narrow = innerWidth <= 760
+    const limit = Math.round((narrow ? 55000 : 110000) / Math.sqrt(list.length) / (list.length > 6 ? 1.6 : 1))
+    for (const o of list) {
+      const key = o.geometry.id + '×' + this.typeScale
+      if (o.userData.typed === key) continue
+      const old = o.children.find((x) => x.userData.lettered)
+      if (old) dispose(old, this.cloud.material)
+      o.userData.typed = key
+      const made = lettered(o.geometry.userData.cast(narrow ? 0.62 : 1), this, o.userData.motion, 0.058 * this.typeScale, limit / this.typeScale)
+      made.userData.lettered = true
+      made.traverse((x) => {
+        x.layers.set(layer.type)
+        x.renderOrder = o.renderOrder
+        if (o.onBeforeRender !== T.Object3D.prototype.onBeforeRender) {
+          x.onBeforeRender = o.onBeforeRender
+          x.onAfterRender = o.onAfterRender
+        }
+      })
+      o.add(made)
+    }
+    return true
+  }
   private letters = ''
   setCharacters(text: string) {
     const clean = text.replace(/[^!-~]/g, '').slice(0, 48)
@@ -541,11 +585,12 @@ export class Stage {
   }
   // Call when the typeface arrives, so letters drawn with a stand-in are redone.
   refreshType() {
-    this.woven = ''
+    this.woven = this.spelled = ''
     this.lastFrame = ''
   }
   private phrase = ''
   private woven = ''
+  private spelled = ''
   // Dress the frame as a keepsake: 1 weaves the phrase through the picture, 2
   // keeps the scene's own letters, 0 returns to the garden.
   dress(style: 0 | 1 | 2, phrase = '', smoke = 0) {
@@ -563,8 +608,15 @@ export class Stage {
     if (!c.ascii.value) return
     const text = this.letters || (c.weave.value && this.phrase) || this.subject
     // The letter is typed larger than the garden.
-    const s = c.weave.value > 1 ? 1.6 : 1
+    const s = c.typed.value ? 1.6 : 1
     const [w, h] = [Math.floor(c.cell.value.x * s), Math.floor(c.cell.value.y * s)]
+    const spelled = text.slice(0, 64)
+    if (this.spelled !== spelled) {
+      this.spelled = spelled
+      this.type.letters.value?.dispose()
+      this.type.letters.value = letterAtlas(spelled, true).map
+      this.type.letterCount.value = spelled.length
+    }
     const key = text + '\n' + w + '×' + h
     if (key === this.woven) return
     this.woven = key
@@ -600,6 +652,7 @@ export class Stage {
         c.hue.value,
         c.ascii.value,
         c.cell.value.x,
+        this.typeScale,
         ...u.dye.value.toArray(),
         this.look.length,
         this.placed.backdrop?.length ?? 0,
@@ -617,6 +670,8 @@ export class Stage {
       camera.projectionMatrix.elements[8] = -this.offsetX * 2
       camera.projectionMatrix.elements[9] = this.offsetY * 2
     }
+    const inscribed = this.look === 'ascii' && !c.weave.value && this.inscribe()
+    c.typed.value = +(this.look === 'ascii' && (c.weave.value > 0 || inscribed))
     this.setType()
     const size = c.frameSize.value.y / this.height
     u.unit.value = size * this.zoom
@@ -630,7 +685,7 @@ export class Stage {
     // Keep the drifting stars behind paper, tags and solid petals.
     this.pollen.position.z = firm || c.weave.value ? -4 : 0
     c.firm.value = +firm
-    const show = [0, ...(firm || woven ? [layer.solid] : [layer.grain]), ...(woven ? [layer.type] : [])]
+    const show = [0, inscribed ? layer.type : firm || woven ? layer.solid : layer.grain, ...(woven ? [layer.type] : [])]
     let target = this.target
     if (firm) {
       const { width, height } = this.target
