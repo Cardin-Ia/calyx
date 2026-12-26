@@ -1,4 +1,4 @@
-import { picturePrompt } from './picture.ts'
+import { picturePrompt, plainPrompt } from './picture.ts'
 
 // Draws a reference picture, then turns it into a textured mesh. The site's own
 // Worker draws when there is one, which leaves the visitor's few daily Hugging
@@ -245,7 +245,7 @@ export type Picture = { blob: Blob; space: string; name: string; seed: number }
 export function pictureEndpoint(planner = import.meta.env?.VITE_CALYX_PLANNER_URL as string | undefined) {
   return planner && /^https:\/\/[^?#@]+\/plan$/.test(planner) ? planner.replace(/plan$/, 'picture') : undefined
 }
-async function workerPicture(url: string, text: string, seed: number, o: Options): Promise<Picture> {
+async function workerPicture(url: string, text: string, seed: number, o: Options, second: boolean): Promise<Picture> {
   o.report('Drawing a reference picture')
   const stop = new AbortController()
   try {
@@ -253,7 +253,7 @@ async function workerPicture(url: string, text: string, seed: number, o: Options
       const response = await (o.fetch ?? fetch)(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ v: 1, text: text.trim().slice(0, 1200), seed }),
+        body: JSON.stringify(second ? { v: 1, text: plainPrompt(text), seed, model: 'schnell' } : { v: 1, text: text.trim().slice(0, 1200), seed }),
         signal: stop.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
@@ -271,16 +271,19 @@ async function workerPicture(url: string, text: string, seed: number, o: Options
     stop.abort()
   }
 }
-export async function drawPicture(text: string, seed: number, o: Options): Promise<Picture> {
+// Each picture model has its own blind spots, so “Draw another” can ask for the
+// second one. If only that one is unavailable, the first draws instead.
+export async function drawPicture(text: string, seed: number, o: Options, second = false): Promise<Picture> {
   const url = 'pictures' in o ? o.pictures : pictureEndpoint()
   if (url)
     try {
-      return await workerPicture(url, text, seed, o)
+      return await workerPicture(url, text, seed, o, second)
     } catch (error) {
       // The shared allowance and the visitor's own are separate, so when the
       // Worker cannot draw, the visitor's own run is used instead.
       const e = explain(error)
       if (e.kind === 'cancelled' || e.kind === 'refused') throw e
+      if (second && e.kind !== 'quota') return drawPicture(text, seed, o)
     }
   return firstUp(imageSpaces, async (space) => {
     const session = await open(space.id, o)

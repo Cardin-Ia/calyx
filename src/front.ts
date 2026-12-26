@@ -67,11 +67,15 @@ export function standing({ data, width: w, height: h }: Pixels): Uint8Array {
       if (step < 5 && tinted < 22 && Math.max(...away) < lighter && Math.min(...away) > -70) add(q)
     }
   }
-  // One stray pixel would throw off the framing, so skip specks.
+  return solid(back.map((b) => 1 - b), w, h)
+}
+// One stray pixel would throw off the framing, so skip specks.
+function solid(mask: Uint8Array, w: number, h: number, share = 0.01): Uint8Array {
+  const queue = new Int32Array(w * h)
   const piece = new Int32Array(w * h),
     sizes = [0]
   for (let start = 0; start < w * h; start++) {
-    if (back[start] || piece[start]) continue
+    if (!mask[start] || piece[start]) continue
     const name = sizes.length
     piece[start] = name
     queue[0] = start
@@ -80,19 +84,47 @@ export function standing({ data, width: w, height: h }: Pixels): Uint8Array {
       const i = queue[k],
         x = i % w
       for (const q of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-        if (q >= 0 && q < w * h && !back[q] && !piece[q]) {
+        if (q >= 0 && q < w * h && mask[q] && !piece[q]) {
           piece[q] = name
           queue[end++] = q
         }
     }
     sizes.push(end)
   }
-  const least = Math.max(...sizes) * 0.01
-  return back.map((_, i) => (sizes[piece[i]] > least ? 1 : 0))
+  const least = Math.max(...sizes) * share
+  return mask.map((_, i) => (sizes[piece[i]] > least ? 1 : 0))
 }
-export function subject(picture: Pixels): View | undefined {
-  const { data, width: w, height: h } = picture,
-    mask = standing(picture)
+// A hard shadow on the floor looks like part of the subject: gray, smooth and
+// darker than the backdrop. Gray subjects look the same, so this is only a guess
+// to be compared with the whole outline.
+function unshaded({ data, width: w, height: h }: Pixels, mask: Uint8Array): Uint8Array | undefined {
+  let wall = 0
+  for (let x = 0; x < w; x++) wall += (data[x * 4] + data[x * 4 + 1] + data[x * 4 + 2]) / 3 / w
+  const tone = (i: number) => (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3
+  const gray = (i: number) => Math.max(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) - Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) < 16 && tone(i) < wall - 4
+  const left = mask.slice()
+  let gone = 0,
+    all = 0
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue
+    all++
+    const x = i % w
+    if (!gray(i) || tone(i) < wall - 130) continue
+    if ([x ? i - 1 : i, x < w - 1 ? i + 1 : i, Math.max(i - w, x), Math.min(i + w, (h - 1) * w + x)].some((q) => Math.abs(tone(q) - tone(i)) > 9)) continue
+    // Take the shadow's own soft edge along with it.
+    for (let y = -2; y <= 2; y++)
+      for (let k = -2; k <= 2; k++) {
+        const q = i + y * w + k
+        if (left[q] && gray(q)) {
+          left[q] = 0
+          gone++
+        }
+      }
+  }
+  return gone > all * 0.03 && gone < all * 0.6 ? solid(left, w, h, 0.05) : undefined
+}
+export function subject(picture: Pixels, mask = standing(picture)): View | undefined {
+  const { data, width: w, height: h } = picture
   return frame((x, y) => mask[y * w + x], w, h, (i, j) => data[i * 4 + j] / 255)
 }
 export function project(position: ArrayLike<number>, tint: ArrayLike<number>, yaw: number, pitch: number): View | undefined {
@@ -144,23 +176,27 @@ export function likeness(a: View, b: View) {
 // The turn, in radians about the upright axis, that brings the pictured side
 // to the front. Zero when no side is clearly better.
 export function findFront(position: ArrayLike<number>, tint: ArrayLike<number>, picture: Pixels): number {
-  const goal = subject(picture)
+  const mask = standing(picture),
+    goal = subject(picture, mask)
   if (!goal) return 0
-  const rate = (yaw: number) =>
-    Math.max(
-      ...[0, 0.12, 0.24, 0.42].map((pitch) => {
-        const view = project(position, tint, yaw, pitch)
-        return view ? likeness(goal, view) : 0
-      }),
-    )
-  let best = 0,
-    score = rate(0) + 0.03
-  for (let k = 1; k < 48; k++) {
-    const yaw = (k * Math.PI) / 24
-    // From behind, an outline is the mirror image of the front and scores
-    // almost as well, so turning a model fully around takes clear evidence.
-    const s = rate(yaw) - (Math.cos(yaw) < -0.6 ? 0.08 : 0)
-    if (s > score) [best, score] = [yaw, s]
+  const views = Array.from({ length: 48 }, (_, k) => [0, 0.12, 0.24, 0.42].map((pitch) => project(position, tint, (k * Math.PI) / 24, pitch)))
+  const search = (goal: View) => {
+    const rate = (k: number) => Math.max(...views[k].map((view) => (view ? likeness(goal, view) : 0)))
+    let best = 0,
+      score = rate(0) + 0.03
+    for (let k = 1; k < 48; k++) {
+      const yaw = (k * Math.PI) / 24
+      // From behind, an outline is the mirror image of the front and scores
+      // almost as well, so turning a model fully around takes clear evidence.
+      const s = rate(k) - (Math.cos(yaw) < -0.6 ? 0.08 : 0)
+      if (s > score) [best, score] = [yaw, s]
+    }
+    return { best, score }
   }
-  return best
+  const whole = search(goal),
+    lit = unshaded(picture, mask),
+    other = lit && subject(picture, lit),
+    second = other && search(other)
+  // Only a clearly better match may replace the plain reading of the picture.
+  return second && second.score > whole.score + 0.1 ? second.best : whole.best
 }

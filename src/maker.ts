@@ -83,7 +83,7 @@ export function setupMaker(host: Host) {
     }
   }
   const seed = () => Math.floor(Math.random() * 2147483647)
-  async function draw(text: string, number = seed()) {
+  async function draw(text: string, second = false) {
     prompt = text
     picture = undefined
     finished = undefined
@@ -91,8 +91,8 @@ export function setupMaker(host: Host) {
     el('maker-title').textContent = text
     const made = await work(
       'Drawing a reference picture',
-      (signal) => drawPicture(text, number, { token: account()?.token, signal, report }),
-      () => void draw(text),
+      (signal) => drawPicture(text, seed(), { token: account()?.token, signal, report }, second),
+      () => void draw(text, second),
     )
     if (!made) return
     picture = made
@@ -184,7 +184,7 @@ export function setupMaker(host: Host) {
   }
   button('maker-cancel').onclick = () => job?.abort()
   button('maker-accept').onclick = () => void build()
-  button('maker-redraw').onclick = () => void draw(prompt)
+  button('maker-redraw').onclick = () => void draw(prompt, !picture?.space.endsWith('schnell'))
   button('maker-retry').onclick = () => again?.()
   button('maker-open').onclick = () => finished && void reveal(finished)
   button('maker-sign').onclick = () => {

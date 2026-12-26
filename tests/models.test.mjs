@@ -239,3 +239,19 @@ test('only descriptions Calyx fully understands stay on the device', async () =>
   for (const text of plants) assert.equal(growsHere(text), true, text)
   assert.deepEqual(correct('a lamb and a handle').fixes, [])
 })
+test('“Draw another” can use the second picture model and falls back to the first', async () => {
+  const sent = []
+  const draw = (reply, text = 'a green mug.') => drawPicture(text, 7, { signal: new AbortController().signal, report() {}, pictures: 'https://w.dev/picture', fetch: async (_, init) => (sent.push(JSON.parse(init.body)), reply(sent.at(-1))) }, true)
+  const ok = (body) => new Response(new Uint8Array(4), { headers: { 'content-type': 'image/jpeg', 'x-calyx-model': body.model ?? 'klein' } })
+  assert.equal((await draw(ok)).space, 'schnell')
+  assert.match(sent[0].text, /^a green mug\. Only this/)
+  const back = await draw((body) => (body.model ? new Response('', { status: 503 }) : ok(body)))
+  assert.equal(back.space, 'klein')
+  assert.equal(sent.at(-1).text, 'a green mug.')
+  const long = 'a mug '.repeat(190).trim()
+  await draw(ok, long)
+  assert.equal(sent.at(-1).text, long, 'a long description is never cut short')
+  const before = sent.length
+  await assert.rejects(draw(() => new Response('', { status: 422 })), (e) => e.kind === 'refused')
+  assert.equal(sent.length, before + 1, 'a refusal is not dodged by switching models')
+})

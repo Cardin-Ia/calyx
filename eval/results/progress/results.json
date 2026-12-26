@@ -349,6 +349,25 @@
    "result": "unfinished",
    "note": "Second picture service (Z-Image Turbo) refused: not enough free GPU time. Nothing drawn",
    "error": "Not enough free Hugging Face GPU time: this step reserves 60 seconds and 78 are left. Try again in 23 h 48 min. Signing in with a free Hugging Face account give"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 7,
+   "day": "2026-12-26",
+   "result": "fail",
+   "note": "Right picture with six pegs, but the 3D model kept four. Red smear on the back. Opened from behind; now fixed",
+   "made": "FLUX.1 schnell, no seed · Upsampler/trellis-2, seed 999787392 · 40 s",
+   "reference": "an-acoustic-guitar-26dec-1-reference.jpg",
+   "views": "an-acoustic-guitar-26dec-1-views.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": "8, no GPU time left",
+   "day": "2026-12-26",
+   "result": "unfinished",
+   "note": "Right picture with six pegs, then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 44 are left. Try again in 18 h 3 min. Signing in with a free Hugging Face account gives",
+   "reference": "an-acoustic-guitar-26dec-2-reference.jpg"
   }
  ]
 }
