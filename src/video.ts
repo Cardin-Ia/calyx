@@ -52,10 +52,16 @@ export async function film(o: Reel): Promise<File> {
       if (renderer.getContext().isContextLost()) throw new Error('Graphics memory unavailable')
       ctx.drawImage(canvas, 0, 0, width, height)
       if (o.mark) {
-        ctx.font = '500 ' + Math.round(Math.min(width, height) * 0.036) + 'px "Cormorant Garamond", serif'
+        const unit = Math.min(width, height),
+          base = height * 0.953
         ctx.textAlign = 'center'
+        ctx.font = '500 ' + Math.round(unit * 0.036) + 'px "Cormorant Garamond", serif'
         ctx.fillStyle = '#ffc4d4b0'
-        ctx.fillText('Calyx', width / 2, height * 0.955)
+        ctx.fillText('Calyx', width / 2, base)
+        ctx.font = '500 ' + Math.round(unit * 0.021) + 'px "Cormorant Garamond", serif'
+        ctx.letterSpacing = unit * 0.0008 + 'px'
+        ctx.fillText('by Cardin Ia', width / 2, base + unit * 0.03)
+        ctx.letterSpacing = '0px'
       }
       await source.add(i / fps, 1 / fps)
       o.progress((i + 1) / frames)
