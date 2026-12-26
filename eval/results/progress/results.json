@@ -368,6 +368,35 @@
    "note": "Right picture with six pegs, then the free GPU time ran out",
    "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 44 are left. Try again in 18 h 3 min. Signing in with a free Hugging Face account gives",
    "reference": "an-acoustic-guitar-26dec-2-reference.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": "9, no GPU time left",
+   "day": "2026-12-26",
+   "result": "unfinished",
+   "note": "First picture had four pegs, so Draw another was used once. Second had six. Then the free GPU time ran out",
+   "error": "Not enough free Hugging Face GPU time: this step reserves 68 seconds and 44 are left. Try again in 2 min. Signing in with a free Hugging Face account gives you ",
+   "reference": "an-acoustic-guitar-26dec-9-reference.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 10,
+   "day": "2026-12-26",
+   "result": "fail",
+   "note": "Six pegs, six strings, right shape; the blind reviewer would accept it. Fails the written rules: stray hook on the back, one string runs past the bridge. Same picture as attempt 9",
+   "made": "FLUX.1 schnell, seed 790901497 · Upsampler/trellis-2, seed 990903093 · 54 s",
+   "reference": "an-acoustic-guitar-26dec-10-reference.jpg",
+   "views": "an-acoustic-guitar-26dec-10-views.jpg"
+  },
+  {
+   "prompt": "an acoustic guitar",
+   "attempt": 11,
+   "day": "2026-12-26",
+   "result": "fail",
+   "note": "Same picture, new 3D seed. Eight pegs, four strings, gray neck, stray bar on the back. Not sent to a reviewer",
+   "made": "FLUX.1 schnell, seed 65914106 · Upsampler/trellis-2, seed 977225434 · 54 s",
+   "reference": "an-acoustic-guitar-26dec-11-reference.jpg",
+   "views": "an-acoustic-guitar-26dec-11-views.jpg"
   }
  ]
 }
