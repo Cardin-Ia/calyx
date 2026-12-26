@@ -1227,7 +1227,7 @@ void main(){
       g.setAttribute('info', new T.BufferAttribute(info, 2))
       g.deleteAttribute('piece')
       g.deleteAttribute('turn')
-      const count = (kind ? (bouquet ? 150000 : 60000) : bouquet ? 560000 : 260000) * (small() ? 0.55 : 1)
+      const count = (kind ? (bouquet ? 150000 : 60000) : bouquet ? 420000 : 260000) * (small() ? 0.55 : 1)
       return [{ g, silk: kind ? 0.2 : 1, count: Math.round(count) }]
     })
     if (bodies.length) parts.push({ g: flesh(bodies), silk: 0, count: Math.round((head.length ? Math.min(240000, bodies.length * 40000) : 300000) * (small() ? 0.55 : 1)) })
