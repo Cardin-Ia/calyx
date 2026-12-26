@@ -22,6 +22,12 @@ async function one(browser, prompt) {
   const record = { prompt, attempt: Number(attempt), started: new Date().toISOString() }
   try {
     if (site) await serve(page)
+    // KEPT=<picture> carries on with a picture drawn earlier for this prompt, when
+    // its 3D run was refused, instead of spending another drawing.
+    if (process.env.KEPT) {
+      record.kept = path.basename(path.dirname(process.env.KEPT)) + '/' + path.basename(process.env.KEPT)
+      await page.route('**/picture', (r) => r.fulfill({ body: fs.readFileSync(process.env.KEPT), contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*' } }))
+    }
     await page.goto(site ? home : process.env.APP || 'http://localhost:5173/'); await page.waitForTimeout(1200)
     await page.click('#create'); await page.fill('#description', prompt)
     // Create routes by itself; the AI 3D button forces it for subjects Calyx also has flowers for.
@@ -70,6 +76,17 @@ async function one(browser, prompt) {
     else {
       await page.click('#maker-accept')
       s = await until((s) => s.failed || !s.open, 240000)
+      // Free GPU time comes back bit by bit. For a short wait, do what a visitor
+      // would: keep the picture on screen and press Try again when told to.
+      for (let n = 0; s.failed && n < 3; n++) {
+        const min = Number(/Try again in (\d+) min/.exec(s.text)?.[1])
+        if (!min || min > 12) break
+        record.waited = (record.waited ?? 0) + min
+        await page.waitForTimeout(min * 60000 + 20000)
+        await page.click('#maker-retry')
+        await page.waitForTimeout(600)
+        s = await until((s) => s.failed || !s.open, 240000)
+      }
       if (s.failed) throw Error(s.text)
       await page.waitForTimeout(1500)
       await page.screenshot({ path: path.join(dir, 'app.png') })
